@@ -1,6 +1,6 @@
 import Fastify from 'fastify';
 import { z, ZodError } from 'zod';
-import { AuthorizationError } from './authorization/policy.js';
+import { AuthorizationError, getAllowedActions, requireAction } from './authorization/policy.js';
 import type { AdminAuthentication } from './authorization/authService.js';
 import { registerMaintenanceRoutes } from './maintenanceRoutes.js';
 import type { CatalogMutationService } from './services/catalogMutationService.js';
@@ -26,6 +26,7 @@ function pageResponse<T>(items: T[], page: Pagination) {
 export interface MaintenanceDependencies {
   auth: AdminAuthentication;
   catalog: CatalogMutationService;
+  reader: CatalogReader;
 }
 
 export function createApp(catalog: CatalogReader, maintenance?: MaintenanceDependencies) {
@@ -86,6 +87,49 @@ export function createApp(catalog: CatalogReader, maintenance?: MaintenanceDepen
     return team;
   });
 
-  if (maintenance) registerMaintenanceRoutes(app, maintenance.auth, maintenance.catalog);
+  app.get<{ Params: { slug: string } }>('/api/v1/public/clubs/:slug', async (request, reply) => {
+    const club = await catalog.getPublishedClub(request.params.slug);
+    if (!club) return reply.status(404).send({ error: { code: 'CLUB_NOT_FOUND' } });
+    return club;
+  });
+
+  app.get<{ Params: { slug: string } }>('/api/v1/public/clubs/:slug/teams', async (request, reply) => {
+    const page = pageSchema.parse(request.query);
+    const club = await catalog.getPublishedClub(request.params.slug);
+    if (!club) return reply.status(404).send({ error: { code: 'CLUB_NOT_FOUND' } });
+    return pageResponse(await catalog.listTeams(club.id, page), page);
+  });
+
+  if (maintenance) {
+    const { auth, reader } = maintenance;
+    registerMaintenanceRoutes(app, auth, maintenance.catalog);
+    app.get<{ Params: { id: string } }>('/api/v1/admin/clubs/:id', async (request, reply) => {
+      const actor = await auth.authenticate(request.headers.authorization);
+      const id = idSchema.parse(request.params.id);
+      const actions = await getAllowedActions(actor, { type: 'club', id }, auth.memberships);
+      if (!actions.includes('club.read')) throw new AuthorizationError(403, 'ACCESS_DENIED');
+      const club = await reader.getClub(id);
+      if (!club) return reply.status(404).send({ error: { code: 'CLUB_NOT_FOUND' } });
+      const teamActions = await getAllowedActions(actor, { type: 'team', id: null, clubId: id }, auth.memberships);
+      return { ...club, actions, teamActions };
+    });
+    app.get<{ Params: { id: string } }>('/api/v1/admin/clubs/:id/teams', async (request, reply) => {
+      const actor = await auth.authenticate(request.headers.authorization);
+      const id = idSchema.parse(request.params.id);
+      const page = pageSchema.parse(request.query);
+      await requireAction(actor, 'club.read', { type: 'club', id }, auth.memberships);
+      if (!(await reader.getClub(id))) {
+        return reply.status(404).send({ error: { code: 'CLUB_NOT_FOUND' } });
+      }
+      const teams = await reader.listTeams(id, page);
+      const clubMembership = await auth.memberships.getMembership(actor.id, id);
+      const memberships = { async getMembership() { return clubMembership; } };
+      const items = await Promise.all(teams.map(async (team) => ({
+        ...team,
+        actions: await getAllowedActions(actor, { type: 'team', id: team.id, clubId: id }, memberships),
+      })));
+      return pageResponse(items, page);
+    });
+  }
   return app;
 }

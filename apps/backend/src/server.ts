@@ -15,7 +15,8 @@ const jwksUri = process.env.OIDC_JWKS_URI;
 const verifier = issuer && audience && jwksUri
   ? createOidcVerifier({ issuer, audience, jwksUri })
   : null;
-const app = createApp(createCatalogRepository(pool), {
+const app = createApp(createCatalogRepository(pool, true), {
+  reader: createCatalogRepository(pool),
   auth: createAdminAuthentication(pool, verifier),
   catalog: createCatalogMutationService(pool),
 });

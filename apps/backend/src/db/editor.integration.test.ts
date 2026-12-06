@@ -4,7 +4,12 @@ import { createCatalogRepository } from '../repositories/catalogRepository.js';
 import { createCatalogMutationService, type TeamInput } from '../services/catalogMutationService.js';
 import { createApp } from '../app.js';
 import type { Actor } from '../authorization/policy.js';
-import type { AdminAuthentication } from '../authorization/authService.js';
+import { createAdminAuthentication, type AdminAuthentication } from '../authorization/authService.js';
+
+function authCatalog(pool: pg.Pool) {
+  const { listClubRoles, memberships } = createAdminAuthentication(pool, null);
+  return { listClubRoles, memberships };
+}
 
 let pool: pg.Pool;
 let admin: Actor;
@@ -148,12 +153,11 @@ describe('secured catalog maintenance', () => {
         if (header === 'Bearer outsider') return outsider;
         throw new Error('UNAUTHENTICATED');
       },
-      async listClubRoles() { return []; },
-      memberships: {
-        async getMembership() { return null; },
-      },
+      ...authCatalog(pool),
     };
-    const app = createApp(createCatalogRepository(pool), { auth, catalog });
+    const app = createApp(createCatalogRepository(pool, true), {
+      auth, catalog, reader: createCatalogRepository(pool),
+    });
     try {
       const url = `/api/v1/admin/clubs/${clubId}`;
       const body = {
@@ -173,6 +177,50 @@ describe('secured catalog maintenance', () => {
         method: 'PUT', url, headers: { authorization: 'Bearer manager' }, payload: { ...body, name: '' },
       });
       expect(invalid.statusCode).toBe(400);
+
+      const otherClub = await catalog.createClub(admin, {
+        sportTypeId: sportId, name: 'Second Club', shortName: null,
+        logoUrl: null, primaryColor: null, secondaryColor: null,
+      });
+      try {
+        expect(otherClub.slug).not.toBe(accepted.json().slug);
+        const headers = { authorization: 'Bearer manager' };
+        const me = () => app.inject({ url: '/api/v1/me', headers });
+        expect((await me()).json().clubRoles).toEqual([
+          { clubId, clubName: 'Pirates 2026', role: 'manager' },
+        ]);
+        expect((await app.inject({ url: `${url}/teams`, headers })).json().items)
+          .toMatchObject([{ id: teamId }]);
+        expect((await app.inject({ url: `/api/v1/admin/clubs/${otherClub.id}`, headers })).statusCode)
+          .toBe(403);
+        await pool.query(
+          "INSERT INTO club_staff_memberships (club_id, user_id, role) VALUES ($1, $2, 'editor')",
+          [otherClub.id, manager.id],
+        );
+        expect((await me()).json().clubRoles).toEqual([
+          { clubId, clubName: 'Pirates 2026', role: 'manager' },
+          { clubId: otherClub.id, clubName: 'Second Club', role: 'editor' },
+        ]);
+        expect((await app.inject({ url: `/api/v1/admin/clubs/${otherClub.id}`, headers })).statusCode)
+          .toBe(200);
+
+        const slug = accepted.json().slug as string;
+        const publicUrl = `/api/v1/public/clubs/${slug}`;
+        expect((await app.inject(publicUrl)).statusCode).toBe(404);
+        expect((await app.inject(`/api/v1/teams/${teamId}`)).statusCode).toBe(404);
+        const publication = (published: boolean) => app.inject({
+          method: 'PUT', url: `${url}/publication`, headers, payload: { published },
+        });
+        expect((await publication(true)).json()).toMatchObject({ slug, published: true });
+        expect((await app.inject(`${publicUrl}/teams`)).json().items)
+          .toMatchObject([{ id: teamId, clubId }]);
+        expect((await app.inject(`/api/v1/public/clubs/${otherClub.slug}`)).statusCode).toBe(404);
+        expect((await publication(false)).json()).toMatchObject({ slug, published: false });
+        expect((await app.inject(publicUrl)).statusCode).toBe(404);
+      } finally {
+        await pool.query('DELETE FROM domain_audit_events WHERE club_id = $1', [otherClub.id]);
+        await pool.query('DELETE FROM clubs WHERE id = $1', [otherClub.id]);
+      }
     } finally {
       await app.close();
     }

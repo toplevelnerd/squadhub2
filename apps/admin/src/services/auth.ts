@@ -6,7 +6,7 @@ import { ref } from 'vue';
 export interface AdminProfile {
   userId: string;
   systemAdmin: boolean;
-  clubRoles: { clubId: string; role: 'manager' | 'editor' }[];
+  clubRoles: { clubId: string; clubName: string; role: 'manager' | 'editor' }[];
 }
 
 const authUrl = import.meta.env.VITE_OIDC_AUTHORIZE_URL as string | undefined;
@@ -33,15 +33,6 @@ export function getAccessToken() { return token; }
 export function isAuthConfigured() {
   return Boolean(authUrl && tokenUrl && clientId && redirectUri && audience);
 }
-export function canManageClub(clubId: string) {
-  return Boolean(authProfile.value?.systemAdmin ||
-    authProfile.value?.clubRoles.some((role) => role.clubId === clubId && role.role === 'manager'));
-}
-export function canEditTeam(clubId: string) {
-  return Boolean(authProfile.value?.systemAdmin ||
-    authProfile.value?.clubRoles.some((role) => role.clubId === clubId));
-}
-
 function toBase64Url(bytes: Uint8Array) {
   return btoa(String.fromCharCode(...bytes))
     .replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');

@@ -1,5 +1,11 @@
 export type ClubRole = 'manager' | 'editor';
-export type Action = 'club.create' | 'club.update' | 'team.create' | 'team.update';
+export type CrudAction = 'create' | 'read' | 'update' | 'delete';
+export type Action = `club.${CrudAction | 'publish'}` | `team.${CrudAction}`;
+
+export type Resource =
+  | { type: 'club'; id: string | null }
+  | { type: 'team'; id: string | null; clubId: string };
+
 export interface Actor {
   id: string;
   systemAdmin: boolean;
@@ -12,27 +18,42 @@ export interface MembershipLookup {
   getMembership(userId: string, clubId: string): Promise<ClubMembership | null>;
 }
 
+const grants: Record<ClubRole | 'systemAdmin', readonly Action[]> = {
+  systemAdmin: ['club.create', 'club.read', 'club.update', 'club.publish', 'team.create', 'team.read', 'team.update'],
+  manager: ['club.read', 'club.update', 'club.publish', 'team.create', 'team.read', 'team.update'],
+  editor: ['club.read', 'team.read', 'team.update'],
+};
+
 export class AuthorizationError extends Error {
   constructor(readonly status: 401 | 403 | 503, readonly code: string) {
     super(code);
   }
 }
 
+export async function getAllowedActions(
+  actor: Actor,
+  resource: Resource,
+  memberships: MembershipLookup,
+): Promise<Action[]> {
+  const clubId = resource.type === 'club' ? resource.id : resource.clubId;
+  const role = actor.systemAdmin
+    ? 'systemAdmin'
+    : clubId && (await memberships.getMembership(actor.id, clubId))?.role;
+  if (!role) return [];
+
+  return grants[role].filter((action) =>
+    action.startsWith(`${resource.type}.`) &&
+    action.endsWith('.create') === (resource.id === null),
+  );
+}
+
 export async function requireAction(
   actor: Actor,
   action: Action,
-  clubId: string | null,
+  resource: Resource,
   memberships: MembershipLookup,
 ): Promise<void> {
-  if (actor.systemAdmin) return;
-  if (action === 'club.create' || clubId === null) throw new AuthorizationError(403, 'ACCESS_DENIED');
-  const membership = await memberships.getMembership(actor.id, clubId);
-  if (!membership) throw new AuthorizationError(403, 'ACCESS_DENIED');
-  const actions: Record<ClubRole, Action[]> = {
-    manager: ['club.update', 'team.create', 'team.update'],
-    editor: ['team.update'],
-  };
-  if (!actions[membership.role].includes(action)) {
+  if (!(await getAllowedActions(actor, resource, memberships)).includes(action)) {
     throw new AuthorizationError(403, 'ACCESS_DENIED');
   }
 }

@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createCatalogRepository } from '../repositories/catalogRepository.js';
 import { createCatalogMutationService, type TeamInput } from '../services/catalogMutationService.js';
 import { createApp } from '../app.js';
-import type { Actor } from '../authorization/policy.js';
+import { AuthorizationError, type Actor } from '../authorization/policy.js';
 import type { AdminAuthentication } from '../authorization/authService.js';
 
 let pool: pg.Pool;
@@ -15,6 +15,22 @@ let clubId: string;
 let teamId: string;
 let ageGroupId: string;
 let sportId: string;
+const federationIds: string[] = [];
+const seasonIds: string[] = [];
+
+const auth: AdminAuthentication = {
+  async authenticate(header) {
+    if (header === 'Bearer admin') return admin;
+    if (header === 'Bearer manager') return manager;
+    if (header === 'Bearer editor') return editor;
+    if (header === 'Bearer outsider') return outsider;
+    throw new AuthorizationError(401, 'INVALID_TOKEN');
+  },
+  async listClubRoles() { return []; },
+  memberships: {
+    async getMembership() { return null; },
+  },
+};
 
 const branding: TeamInput['branding'] = {
   logoMode: 'inherit',
@@ -64,6 +80,14 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (!pool) return;
+  if (teamId) {
+    await pool.query('DELETE FROM competition_entries WHERE team_id = $1', [teamId]);
+    await pool.query('DELETE FROM team_seasons WHERE team_id = $1', [teamId]);
+  }
+  await pool.query('DELETE FROM competition_seasons WHERE season_id = ANY($1::uuid[])', [seasonIds]);
+  await pool.query('DELETE FROM competitions WHERE federation_id = ANY($1::uuid[])', [federationIds]);
+  await pool.query('DELETE FROM federations WHERE id = ANY($1::uuid[])', [federationIds]);
+  await pool.query('DELETE FROM seasons WHERE id = ANY($1::uuid[])', [seasonIds]);
   if (clubId) {
     await pool.query('DELETE FROM domain_audit_events WHERE club_id = $1', [clubId]);
     await pool.query('DELETE FROM teams WHERE club_id = $1', [clubId]);
@@ -140,19 +164,6 @@ describe('secured catalog maintenance', () => {
 
   it('checks bearer identity and resource permissions on HTTP writes', async () => {
     const catalog = createCatalogMutationService(pool);
-    const auth: AdminAuthentication = {
-      async authenticate(header) {
-        if (header === 'Bearer admin') return admin;
-        if (header === 'Bearer manager') return manager;
-        if (header === 'Bearer editor') return editor;
-        if (header === 'Bearer outsider') return outsider;
-        throw new Error('UNAUTHENTICATED');
-      },
-      async listClubRoles() { return []; },
-      memberships: {
-        async getMembership() { return null; },
-      },
-    };
     const app = createApp(createCatalogRepository(pool), { auth, catalog });
     try {
       const url = `/api/v1/admin/clubs/${clubId}`;
@@ -173,6 +184,91 @@ describe('secured catalog maintenance', () => {
         method: 'PUT', url, headers: { authorization: 'Bearer manager' }, payload: { ...body, name: '' },
       });
       expect(invalid.statusCode).toBe(400);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('registers one club team in league and cup with one shared season context', async () => {
+    const calendar = await pool.query<{ id: string }>(
+      `INSERT INTO seasons (
+         label, time_zone, starts_on, regular_starts_on, regular_ends_before, ends_before
+       )
+       VALUES ('2026/27', 'UTC', '2026-07-01', '2026-07-01', '2027-07-01', '2027-07-01'),
+              ('2027/28', 'UTC', '2027-07-01', '2027-07-01', '2028-07-01', '2028-07-01')
+       RETURNING id`,
+    );
+    const [season, otherSeason] = calendar.rows;
+    seasonIds.push(season.id, otherSeason.id);
+
+    const { rows: [football] } = await pool.query<{ id: string }>(
+      "SELECT id FROM sport_types WHERE code = 'soccer'",
+    );
+    const { rows: [basketballFederation, footballFederation] } = await pool.query<{ id: string }>(
+      `INSERT INTO federations (sport_type_id, code, name)
+       VALUES ($1, $3, 'Basketball Test Federation'), ($2, $3, 'Football Test Federation')
+       RETURNING id`,
+      [sportId, football.id, crypto.randomUUID()],
+    );
+    federationIds.push(basketballFederation.id, footballFederation.id);
+
+    const { rows: [league, cup, footballLeague] } = await pool.query<{ id: string }>(
+      `INSERT INTO competitions (federation_id, sport_type_id, code, name, kind)
+       VALUES ($1, $2, 'L', 'Test League', 'league'),
+              ($1, $2, 'C', 'Test Cup', 'cup'),
+              ($3, $4, 'L', 'Football Test League', 'league')
+       RETURNING id`,
+      [basketballFederation.id, sportId, footballFederation.id, football.id],
+    );
+    const { rows: [leagueEdition, cupEdition, footballEdition, laterLeagueEdition] } = await pool.query<{ id: string }>(
+      `INSERT INTO competition_seasons (competition_id, season_id, sport_type_id)
+       VALUES ($1, $4, $5), ($2, $4, $5), ($3, $6, $7), ($1, $6, $5)
+       RETURNING id`,
+      [league.id, cup.id, footballLeague.id, season.id, sportId, otherSeason.id, football.id],
+    );
+
+    const app = createApp(createCatalogRepository(pool), { auth, catalog: createCatalogMutationService(pool) });
+    try {
+      const url = `/api/v1/admin/clubs/${clubId}/teams/${teamId}/competition-entries`;
+      const register = (competitionSeasonId: string, bearer = 'manager', path = url) => app.inject({
+        method: 'POST', url: path, headers: { authorization: `Bearer ${bearer}` }, payload: { competitionSeasonId },
+      });
+      expect((await register(leagueEdition.id, 'unknown')).statusCode).toBe(401);
+      expect((await register(leagueEdition.id, 'editor')).statusCode).toBe(403);
+      expect((await register(leagueEdition.id, 'outsider')).statusCode).toBe(403);
+      expect((await register(leagueEdition.id, 'admin', url.replace(clubId, season.id))).statusCode).toBe(404);
+      expect((await register(season.id)).statusCode).toBe(404);
+
+      const registered = await Promise.all([
+        register(leagueEdition.id),
+        register(cupEdition.id),
+      ]);
+      expect(registered.map((response) => response.statusCode)).toEqual([201, 201]);
+      expect(registered.map((response) => response.json())).toMatchObject([
+        { teamId, seasonId: season.id, competitionSeasonId: leagueEdition.id },
+        { teamId, seasonId: season.id, competitionSeasonId: cupEdition.id },
+      ]);
+      expect((await register(leagueEdition.id)).statusCode).toBe(409);
+      expect((await register(footballEdition.id)).statusCode).toBe(400);
+
+      const contexts = await pool.query<{ season_id: string }>(
+        'SELECT season_id FROM team_seasons WHERE team_id = $1',
+        [teamId],
+      );
+      expect(contexts.rows).toEqual([{ season_id: season.id }]);
+      const audited = await pool.query<{ resource_id: string }>(
+        `SELECT resource_id FROM domain_audit_events
+         WHERE club_id = $1 AND action = 'competition.entry.create'`,
+        [clubId],
+      );
+      expect(audited.rows.map((event) => event.resource_id).sort())
+        .toEqual(registered.map((response) => response.json().id).sort());
+
+      await expect(pool.query(
+        `INSERT INTO competition_entries (competition_season_id, team_id, season_id, sport_type_id)
+         VALUES ($1, $2, $3, $4)`,
+        [laterLeagueEdition.id, teamId, season.id, sportId],
+      )).rejects.toMatchObject({ code: '23503' });
     } finally {
       await app.close();
     }

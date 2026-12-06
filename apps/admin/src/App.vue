@@ -16,7 +16,7 @@ import TeamEditor from './components/TeamEditor.vue';
 import { catalogApi, type ClubRecord, type TeamRecord, type ClubDraft, type TeamDraft, type SportType, type AgeGroup } from './services/catalogApi.js';
 import {
   authProfile, authError, authLoading, signIn, signOut, initializeAuth,
-  isAuthConfigured, usesGoogleLogin,
+  isAuthConfigured, refreshClubRoles, usesGoogleLogin,
 } from './services/auth.js';
 
 type Section = 'clubs' | 'teams' | 'players' | 'competitions' | 'games' | 'settings';
@@ -143,13 +143,28 @@ function showClubEditor(club: ClubRecord | null) {
 async function saveClub({ sportTypeId, draft }: { sportTypeId: string; draft: ClubDraft }) {
   saving.value = true;
   try {
-    const result = editedClub.value
-      ? await catalogApi.saveClub(editedClub.value.id, draft)
-      : await catalogApi.createClub(sportTypeId, draft);
+    if (editedClub.value) {
+      const result = await catalogApi.saveClub(editedClub.value.id, draft);
+      clubModalOpen.value = false;
+      toast.value = 'Verein gespeichert.';
+      await loadClubs();
+      if (result.id === activeClubId.value) await selectClub(result.id);
+      return;
+    }
+
+    const profile = authProfile.value;
+    const club = await catalogApi.createClub(sportTypeId, draft);
     clubModalOpen.value = false;
-    toast.value = editedClub.value ? 'Verein gespeichert.' : 'Verein angelegt. Ordne jetzt ein Benutzerkonto zu.';
-    await loadClubs();
-    if (result.id === activeClubId.value) await selectClub(result.id);
+    if (authProfile.value !== profile) return;
+    try {
+      await refreshClubRoles();
+    } catch {
+      toast.value = 'Verein angelegt. Lade die Seite neu, um ihn zu öffnen.';
+      return;
+    }
+    if (authProfile.value !== profile) return;
+    selectWorkspace(club.id);
+    toast.value = 'Verein angelegt.';
   } catch (cause) {
     toast.value = cause instanceof Error ? cause.message : 'Club konnte nicht gespeichert werden.';
   } finally {

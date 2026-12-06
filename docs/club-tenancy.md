@@ -1,6 +1,6 @@
 # Club als Mandant
 
-Ein Club ist ein Mandant. Das angemeldete Konto kann mehreren Clubs angehören. Die Zuordnungen liegen in `club_staff_memberships`. Bei einer Zuordnung öffnet die Pflege den Club direkt, bei mehreren über eine Vereinsauswahl. Plattformadministratoren können Clubs anlegen. Das Anlegen allein ordnet dem angemeldeten Konto keine Clubrolle zu.
+Ein Club ist ein Mandant. Das angemeldete Konto kann mehreren Clubs angehören. Die Zuordnungen liegen in `club_staff_memberships`. Bei einer Zuordnung öffnet die Pflege den Club direkt, bei mehreren über eine Vereinsauswahl. Beim Anlegen eines Clubs erhält der angemeldete Plattformadministrator die Managerrolle für diesen Club. Die Pflege öffnet den neuen Club direkt. Für zuvor angelegte Clubs ohne Zuordnungen holt eine einmalige Migration die Managerrolle nach, wenn genau ein Ersteller im Audit dokumentiert und weiterhin Plattformadministrator ist. Bestehende Zuordnungen behalten ihren Status.
 
 `GET /api/v1/me` liefert die aktiven Clubzuordnungen mit Name und Rolle. Die Pflegeseite liest das Vereinsprofil und seine Teams unter `/api/v1/admin/clubs/:id` und `/api/v1/admin/clubs/:id/teams`. Der Server prüft die Clubrolle. Die bestehende Plattformadmin-Berechtigung bleibt erhalten.
 

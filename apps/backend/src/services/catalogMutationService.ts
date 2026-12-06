@@ -210,6 +210,13 @@ export function createCatalogMutationService(pool: Pool): CatalogMutationService
         const id = result.rows[0].id;
         await setClubBranding(client, id, input);
         await audit(client, actor, 'club.create', 'club', id, id, null, input);
+        await client.query(
+          `INSERT INTO club_staff_memberships (club_id, user_id, role)
+           VALUES ($1, $2, 'manager')`,
+          [id, actor.id],
+        );
+        await audit(client, actor, 'club.membership.assign', 'club', id, id, null,
+          { userId: actor.id, role: 'manager', source: 'club_creation' });
         return id;
       });
       const club = await publicCatalog.getClub(clubId);

@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import pg, { type PoolClient } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -127,6 +128,57 @@ describe('catalog relational invariants', () => {
         [t.rows[0].id],
       )).rejects.toMatchObject({ code: '23514' });
       await client.query('ROLLBACK TO SAVEPOINT invalid_override');
+    });
+  });
+});
+
+describe('club creator membership backfill', () => {
+  it('repairs unassigned clubs with a recorded administrator and preserves existing role states', async () => {
+    const migration = await readFile(new URL('../../migrations/0007_assign_club_creators.sql', import.meta.url), 'utf8');
+    await inTransaction(async (client) => {
+      const sportId = await seedSport(client, 'basketball');
+      const repairable = await seedClub(client, sportId);
+      const alreadyAssigned = await seedClub(client, sportId);
+      const formerAdminClub = await seedClub(client, sportId);
+      const ambiguousClub = await seedClub(client, sportId);
+      const { rows: [creator, otherUser] } = await client.query<{ id: string }>(
+        "INSERT INTO app_users (id) VALUES (gen_random_uuid()), (gen_random_uuid()) RETURNING id",
+      );
+      await client.query('INSERT INTO system_administrators (user_id) VALUES ($1)', [creator.id]);
+      await client.query(
+        `INSERT INTO domain_audit_events (actor_user_id, club_id, resource_type, resource_id, action)
+         VALUES ($1, $3, 'club', $3, 'club.create'),
+           ($1, $4, 'club', $4, 'club.create'), ($2, $5, 'club', $5, 'club.create'),
+           ($1, $6, 'club', $6, 'club.create'), ($2, $6, 'club', $6, 'club.create')`,
+        [creator.id, otherUser.id, repairable, alreadyAssigned, formerAdminClub, ambiguousClub],
+      );
+      await client.query(
+        `INSERT INTO club_staff_memberships (club_id, user_id, role, is_active)
+         VALUES ($1, $2, 'editor', false)`,
+        [alreadyAssigned, otherUser.id],
+      );
+
+      await client.query(migration);
+      await client.query(migration);
+
+      const memberships = await client.query(
+        `SELECT club_id, user_id, role, is_active
+         FROM club_staff_memberships WHERE club_id = ANY($1::uuid[])`,
+        [[repairable, alreadyAssigned, formerAdminClub, ambiguousClub]],
+      );
+      expect(memberships.rows).toHaveLength(2);
+      expect(memberships.rows).toEqual(expect.arrayContaining([
+        { club_id: repairable, user_id: creator.id, role: 'manager', is_active: true },
+        { club_id: alreadyAssigned, user_id: otherUser.id, role: 'editor', is_active: false },
+      ]));
+      const audit = await client.query(
+        `SELECT after_value FROM domain_audit_events
+         WHERE club_id = $1 AND action = 'club.membership.assign'`,
+        [repairable],
+      );
+      expect(audit.rows).toEqual([
+        { after_value: { userId: creator.id, role: 'manager', source: 'club_creation_backfill' } },
+      ]);
     });
   });
 });

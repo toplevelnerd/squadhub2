@@ -1,6 +1,6 @@
 import { generateKeyPairSync, sign } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createOidcVerifier } from './oidc.js';
+import { createGoogleIdTokenVerifier, createOidcVerifier, googleIssuer } from './oidc.js';
 
 const issuer = 'https://login.example.test/';
 const audience = 'squadhub-api';
@@ -34,5 +34,30 @@ describe('OIDC JWT signature and claim checks', () => {
     await expect(verifier.verify(`${valid.slice(0, -5)}abcde`)).rejects.toMatchObject({ status: 401 });
     const expired = makeToken({ iss: issuer, aud: audience, sub: 'provider|user', exp: now - 1 });
     await expect(verifier.verify(expired)).rejects.toMatchObject({ status: 401 });
+  });
+
+  it('accepts a Google ID token only for the intended web client and login nonce', async () => {
+    const fetchKeys = vi.fn().mockResolvedValue({
+      ok: true, json: async () => ({ keys: [{ ...jwk, kid: 'test-key', use: 'sig' }] }),
+    });
+    vi.stubGlobal('fetch', fetchKeys);
+    const verify = createGoogleIdTokenVerifier('squadhub-web-client');
+    const now = Math.floor(Date.now() / 1000);
+    const claims = {
+      iss: 'accounts.google.com',
+      sub: 'google-user',
+      aud: 'squadhub-web-client',
+      nonce: 'squad-login',
+      iat: now,
+      exp: now + 60,
+    };
+    const valid = makeToken(claims);
+    await expect(verify(valid, 'squad-login')).resolves.toEqual({ issuer: googleIssuer, subject: 'google-user' });
+    expect(fetchKeys).toHaveBeenCalledWith('https://www.googleapis.com/oauth2/v3/certs', expect.anything());
+    await expect(verify(valid, 'different-nonce')).rejects.toMatchObject({ code: 'INVALID_TOKEN' });
+    const wrongPresenter = makeToken({ ...claims, azp: 'other-client' });
+    await expect(verify(wrongPresenter, 'squad-login')).rejects.toMatchObject({ code: 'INVALID_TOKEN' });
+    const wrongAudience = makeToken({ ...claims, aud: 'other-client' });
+    await expect(verify(wrongAudience, 'squad-login')).rejects.toMatchObject({ code: 'INVALID_TOKEN' });
   });
 });

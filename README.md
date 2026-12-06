@@ -30,4 +30,4 @@ Nicht entschieden: Stammclubwechsel-Freigabe, Primary Team über Clubgrenzen, Su
 
 ## CI-Deployment
 
-[Deployment-Anleitung](docs/deployment.md) – PR: vollständige CI, auf `main` anschließend automatisches Release für Backend + Ionic-PWA, **nur** wenn die GitHub-Variable `SQUADHUB_DEPLOY_ENABLED=true` und die SSH-/Host-Konfiguration vollständig eingerichtet sind. Das Deployment verwendet `/data/apps/squadhub2/releases/<SHA>`, atomaren `current`-Symlink, Datenbank-Dump vor Migration, Readiness-/HTTPS-Prüfungen und App-Rollback. Die Einrichtung des Servers und der GitHub-Secrets erfolgt einmalig separat.
+[Deployment-Anleitung](docs/deployment.md). Analog Vialiba: erfolgreicher Main-CI-Lauf veröffentlicht ein GitHub-Release-Artefakt, GitHub stößt einen **Forced-Command-SSH-Deploy** an, und `gregor` lädt das geprüfte Release selbst vom GitHub-Release. Nur der fest definierte Datenbank-Vorbereitungsdienst und der Backend-Neustart verwenden gezielte systemd-sudo-Berechtigungen. Aktivierung nach einmaligem Server-/Key-Setup über `SQUADHUB_DEPLOY_ENABLED=true`.

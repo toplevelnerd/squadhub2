@@ -1,0 +1,11 @@
+[Unit]
+Description=SquadHub2 backup and SQL migrations before backend restart
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=squadhub2
+Group=squadhub2
+EnvironmentFile=/etc/squadhub2/backend.env
+ExecStart=/usr/local/bin/node /usr/local/libexec/squadhub2-prepare-db.mjs
+NoNewPrivileges=yes

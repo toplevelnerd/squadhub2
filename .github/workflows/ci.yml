@@ -107,7 +107,7 @@ jobs:
           npm ci --omit=dev --workspace @squadhub2/backend --include-workspace-root=false
 
           bash scripts/package-release.sh "$RUNNER_TEMP/$GITHUB_SHA.tar.gz" "$GITHUB_SHA"
-          echo "sha256=$(sha256sum "$archive" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+          echo "sha256=$(sha256sum "$RUNNER_TEMP/$GITHUB_SHA.tar.gz" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
 
       - name: Deploy backend and PWA to SquadHub host
         if: steps.current.outputs.selected == 'true'

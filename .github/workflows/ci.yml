@@ -5,6 +5,13 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -32,9 +39,119 @@ jobs:
           cache: npm
       - name: Install exact dependencies
         run: npm ci
+      - name: Validate deployment shell script
+        run: bash -n infrastructure/deploy/deploy-squadhub2.sh
       - name: Typecheck, lint, unit tests, builds
         run: npm run check
       - name: Apply PostgreSQL migrations
         run: npm run db:migrate
       - name: Test relational constraints against PostgreSQL
         run: npm run test:db
+
+  deploy:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.SQUADHUB_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 25
+    concurrency:
+      group: squadhub2-production-deploy
+      cancel-in-progress: false
+    env:
+      VITE_API_BASE_URL: ''
+      VITE_OIDC_AUTHORIZE_URL: ${{ vars.SQUADHUB_OIDC_AUTHORIZE_URL }}
+      VITE_OIDC_TOKEN_URL: ${{ vars.SQUADHUB_OIDC_TOKEN_URL }}
+      VITE_OIDC_CLIENT_ID: ${{ vars.SQUADHUB_OIDC_CLIENT_ID }}
+      VITE_OIDC_AUDIENCE: ${{ vars.SQUADHUB_OIDC_AUDIENCE }}
+      VITE_OIDC_REDIRECT_URI: https://app.squadhub.cloud/
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Build immutable production release
+        id: bundle
+        run: |
+          set -Eeuo pipefail
+          npm ci
+          npm run build
+
+          # Only backend production dependencies are needed on the server.
+          npm ci --omit=dev --workspace @squadhub2/backend --include-workspace-root=false
+
+          stage="$RUNNER_TEMP/squadhub2-release"
+          mkdir -p "$stage/apps/backend" "$stage/apps/admin"
+          cp package.json package-lock.json "$stage/"
+          cp apps/backend/package.json "$stage/apps/backend/"
+          cp -a apps/backend/dist apps/backend/migrations "$stage/apps/backend/"
+          cp -a apps/admin/dist "$stage/apps/admin/"
+          cp -a node_modules "$stage/"
+
+          printf '%s\n' "$GITHUB_SHA" > "$stage/release.sha"
+          printf '{"sha":"%s"}\n' "$GITHUB_SHA" > "$stage/apps/admin/dist/deployment.json"
+          archive="$RUNNER_TEMP/$GITHUB_SHA.tar.gz"
+          tar -czf "$archive" -C "$stage" .
+          echo "sha256=$(sha256sum "$archive" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy backend and PWA to SquadHub host
+        env:
+          SSH_HOST: ${{ secrets.SQUADHUB_DEPLOY_HOST }}
+          SSH_USER: ${{ secrets.SQUADHUB_DEPLOY_USER }}
+          SSH_KEY: ${{ secrets.SQUADHUB_DEPLOY_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SQUADHUB_DEPLOY_KNOWN_HOSTS }}
+          RELEASE_SHA256: ${{ steps.bundle.outputs.sha256 }}
+        run: |
+          set -Eeuo pipefail
+          if [[ -z "$SSH_HOST" || -z "$SSH_USER" ||
+                -z "$SSH_KEY" || -z "$SSH_KNOWN_HOSTS" ]]; then
+            echo "::error::SquadHub SSH deploy secrets are incomplete. See docs/deployment.md."
+            exit 1
+          fi
+
+          work="$(mktemp -d)"
+          trap 'rm -rf -- "$work"' EXIT
+          install -m 600 /dev/null "$work/key"
+          printf '%s\n' "$SSH_KEY" > "$work/key"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$work/known_hosts"
+          unset SSH_KEY SSH_KNOWN_HOSTS
+
+          ssh_opts=(
+            -o BatchMode=yes -o IdentitiesOnly=yes
+            -o StrictHostKeyChecking=yes
+            -o ConnectTimeout=15
+            -o ServerAliveInterval=15 -o ServerAliveCountMax=3
+            -o "UserKnownHostsFile=$work/known_hosts"
+            -i "$work/key"
+          )
+          target="$SSH_USER@$SSH_HOST"
+          scp "${ssh_opts[@]}" "$RUNNER_TEMP/$GITHUB_SHA.tar.gz" \
+            "$target:/data/apps/squadhub2/incoming/$GITHUB_SHA.tar.gz"
+          ssh -T "${ssh_opts[@]}" "$target" \
+            sudo -n /usr/local/sbin/deploy-squadhub2 deploy "$GITHUB_SHA" "$RELEASE_SHA256"
+
+          verify_public() {
+            local base=https://app.squadhub.cloud
+            local deployed response
+            response="$(curl -fsS --max-time 10 --retry 2 \
+              "$base/deployment.json?release=$GITHUB_SHA")" || return 1
+            deployed="$(jq -r '.sha // empty' <<< "$response")" || return 1
+            [[ "$deployed" == "$GITHUB_SHA" ]] || return 1
+            curl -fsS --max-time 10 "$base/api/v1/clubs?limit=1" |
+              jq -e '.items | type == "array"' >/dev/null
+          }
+
+          for attempt in {1..10}; do
+            if verify_public; then
+              echo "SquadHub2 PWA and API release $GITHUB_SHA verified over HTTPS."
+              exit 0
+            fi
+            sleep 4
+          done
+
+          echo "::error::Public PWA/API verification failed; rolling back application release."
+          ssh -T "${ssh_opts[@]}" "$target" \
+            sudo -n /usr/local/sbin/deploy-squadhub2 rollback "$GITHUB_SHA"
+          exit 1

@@ -1,4 +1,4 @@
-import { createPublicKey, generateKeyPairSync, sign } from 'node:crypto';
+import { generateKeyPairSync, sign } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createOidcVerifier } from './oidc.js';
 
@@ -7,7 +7,7 @@ const audience = 'squadhub-api';
 const jwksUri = 'https://login.example.test/.well-known/jwks.json';
 
 const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
-const jwk = createPublicKey(publicKey).export({ format: 'jwk' });
+const jwk = publicKey.export({ format: 'jwk' });
 const verifier = createOidcVerifier({ issuer, audience, jwksUri });
 
 function makeToken(payload: Record<string, unknown>) {

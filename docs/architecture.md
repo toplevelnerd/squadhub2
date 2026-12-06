@@ -23,3 +23,10 @@ Catalog schema: `sport_types`, `clubs`, `club_branding`, `age_groups`, `teams`, 
 
 ## Pflege-App / PWA
 Die zentrale Datenpflege erfolgt nicht in Wix, sondern in **Ionic Vue 9 + Capacitor 8**. Web/PWA ist eine einzige Oberfläche, Android/iOS verwenden denselben Frontend-Code über Capacitor. Der Backend-API-Vertrag bleibt unabhängig. Erste App-Version liest öffentliche Clubs/Teams und zeigt einen nicht speicherbaren Detailentwurf; schreibende Endpunkte bleiben blockiert bis zur Auth-/Rechte-Umsetzung. [Feature #23](https://github.com/toplevelnerd/squadhub2/issues/23).
+
+## Saisonkalender
+
+- Jede Saison hat eine stabile ID, ein frei konfigurierbares Anzeigelabel (z. B. `2027` oder `2026/27`) und eine benannte Zeitzone.
+- `seasons` speichert die vier Stichtage. `season_phases` stellt daraus Vor-, Haupt- und Nachsaison als Datumsintervalle bereit. Ein Starttag zählt zur Phase, der nächste Stichtag gehört bereits zur Folgephase oder liegt außerhalb der Saison. Vor- und Nachsaison können entfallen, die Hauptsaison umfasst mindestens einen Tag.
+- `resolveSeason` nimmt eine Saison-ID und einen Zeitpunkt, bestimmt den Kalendertag in der Zeitzone der Saison und liefert die zugehörige Phase. Bei einem Zeitpunkt außerhalb der Saison ist die Phase leer. Eine unbekannte Saison-ID liefert keinen Treffer.
+- Die Auswahl einer aktuellen Saison für Club, Verband oder Wettbewerb wird in den jeweiligen Fachmodulen festgelegt. Der Resolver berücksichtigt die übergebene Saison-ID auch bei überlappenden Kalendern.

@@ -68,6 +68,21 @@ jobs:
           with tarfile.open(sys.argv[1], "r:gz") as archive:
               archive.extractall(path=sys.argv[2], filter="data")
           PY
+          # The extracted release must also be readable by nginx and the
+          # DynamicUser backend. Staging is created with umask 077.
+          python3 - "$RUNNER_TEMP/squadhub2-extract-smoke" <<'PY'
+          import os, stat, sys
+          root = sys.argv[1]
+          for current, dirs, files in os.walk(root):
+              for item in [current, *(os.path.join(current, p) for p in dirs + files)]:
+                  mode = os.lstat(item).st_mode
+                  if stat.S_ISLNK(mode):
+                      continue
+                  if not (mode & stat.S_IROTH):
+                      raise SystemExit(f"Release not world-readable: {item}")
+                  if stat.S_ISDIR(mode) and not (mode & stat.S_IXOTH):
+                      raise SystemExit(f"Release directory not traversable: {item}")
+          PY
 
   deploy:
     needs: verify

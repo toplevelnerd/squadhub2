@@ -1,0 +1,53 @@
+import type { Pool } from 'pg';
+import { AuthorizationError, type Actor, type MembershipLookup } from './policy.js';
+import type { TokenVerifier } from './oidc.js';
+
+export interface AdminAuthentication {
+  authenticate(authorization: string | undefined): Promise<Actor>;
+  listClubRoles(actor: Actor): Promise<{ clubId: string; role: 'manager' | 'editor' }[]>;
+  memberships: MembershipLookup;
+}
+
+export function createAdminAuthentication(
+  pool: Pool,
+  verifier: TokenVerifier | null,
+): AdminAuthentication {
+  return {
+    async authenticate(header) {
+      if (!verifier) throw new AuthorizationError(503, 'AUTH_NOT_CONFIGURED');
+      if (!header?.startsWith('Bearer ') || header.length <= 7) {
+        throw new AuthorizationError(401, 'LOGIN_REQUIRED');
+      }
+      const identity = await verifier.verify(header.slice(7));
+      const result = await pool.query<{ id: string; system_admin: boolean }>(
+        `SELECT u.id,
+           EXISTS (SELECT 1 FROM system_administrators sa WHERE sa.user_id = u.id) AS system_admin
+         FROM app_users u
+         JOIN user_identities i ON i.user_id = u.id
+         WHERE i.issuer = $1 AND i.subject = $2`,
+        [identity.issuer, identity.subject],
+      );
+      const user = result.rows[0];
+      if (!user) throw new AuthorizationError(403, 'ACCOUNT_NOT_PROVISIONED');
+      return { id: user.id, systemAdmin: user.system_admin };
+    },
+    async listClubRoles(actor) {
+      const result = await pool.query<{ club_id: string; role: 'manager' | 'editor' }>(
+        'SELECT club_id, role FROM club_staff_memberships WHERE user_id = $1 AND is_active = true',
+        [actor.id],
+      );
+      return result.rows.map((row) => ({ clubId: row.club_id, role: row.role }));
+    },
+    memberships: {
+      async getMembership(userId, clubId) {
+        const result = await pool.query<{ club_id: string; role: 'manager' | 'editor' }>(
+          `SELECT club_id, role FROM club_staff_memberships
+            WHERE user_id = $1 AND club_id = $2 AND is_active = true`,
+          [userId, clubId],
+        );
+        const row = result.rows[0];
+        return row ? { clubId: row.club_id, role: row.role } : null;
+      },
+    },
+  };
+}

@@ -1,5 +1,9 @@
 import Fastify from 'fastify';
 import { z, ZodError } from 'zod';
+import { AuthorizationError } from './authorization/policy.js';
+import type { AdminAuthentication } from './authorization/authService.js';
+import { registerMaintenanceRoutes } from './maintenanceRoutes.js';
+import type { CatalogMutationService } from './services/catalogMutationService.js';
 import type { CatalogReader, Pagination } from './repositories/catalogRepository.js';
 
 const pageSchema = z.object({
@@ -19,7 +23,12 @@ function pageResponse<T>(items: T[], page: Pagination) {
   };
 }
 
-export function createApp(catalog: CatalogReader) {
+export interface MaintenanceDependencies {
+  auth: AdminAuthentication;
+  catalog: CatalogMutationService;
+}
+
+export function createApp(catalog: CatalogReader, maintenance?: MaintenanceDependencies) {
   const app = Fastify({ logger: true });
 
   app.setErrorHandler((error, request, reply) => {
@@ -27,6 +36,16 @@ export function createApp(catalog: CatalogReader) {
       return reply.status(400).send({
         error: { code: 'INVALID_INPUT', message: 'Invalid request parameters' },
       });
+    }
+    if (error instanceof AuthorizationError) {
+      return reply.status(error.status).send({ error: { code: error.code } });
+    }
+    const pgCode = (error as { code?: string }).code;
+    if (pgCode === '23505' || pgCode === '23P01') {
+      return reply.status(409).send({ error: { code: 'CONFLICT' } });
+    }
+    if (pgCode === '23503' || pgCode === '23514') {
+      return reply.status(400).send({ error: { code: 'INVALID_RELATION' } });
     }
     request.log.error(error);
     return reply.status(500).send({ error: { code: 'INTERNAL_ERROR' } });
@@ -67,5 +86,6 @@ export function createApp(catalog: CatalogReader) {
     return team;
   });
 
+  if (maintenance) registerMaintenanceRoutes(app, maintenance.auth, maintenance.catalog);
   return app;
 }

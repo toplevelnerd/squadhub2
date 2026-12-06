@@ -24,11 +24,16 @@ async function inTransaction(action: (client: PoolClient) => Promise<void>) {
 }
 
 async function seedSport(client: PoolClient, code: string) {
-  const r = await client.query<{ id: string }>(
+  const existing = await client.query<{ id: string }>(
+    'SELECT id FROM sport_types WHERE code = $1',
+    [code],
+  );
+  if (existing.rows[0]) return existing.rows[0].id;
+  const created = await client.query<{ id: string }>(
     'INSERT INTO sport_types (code, label) VALUES ($1, $2) RETURNING id',
     [code, code],
   );
-  return r.rows[0].id;
+  return created.rows[0].id;
 }
 async function seedClub(client: PoolClient, sportId: string) {
   const r = await client.query<{ id: string }>(

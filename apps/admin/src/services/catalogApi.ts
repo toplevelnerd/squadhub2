@@ -1,3 +1,5 @@
+import { getAccessToken } from './auth.js';
+
 export interface Page<T> {
   items: T[];
   page: { limit: number; offset: number; nextOffset: number | null };
@@ -26,6 +28,9 @@ export interface Team {
   secondaryColor: string | null;
 }
 
+export interface SportType { id: string; code: string; label: string }
+export interface AgeGroup { id: string; code: string; label: string }
+
 export interface ClubDraft {
   name: string;
   shortName: string;
@@ -34,31 +39,100 @@ export interface ClubDraft {
   secondaryColor: string;
 }
 
+export type InheritanceMode = 'inherit' | 'override' | 'clear';
+export interface TeamDraft {
+  ageGroupId: string;
+  variantCode: string;
+  titlePrefix: string;
+  titleSuffix: string;
+  titleOverride: string;
+  shortNameOverride: string;
+  branding: {
+    logoMode: InheritanceMode;
+    logoUrl: string;
+    primaryColorMode: InheritanceMode;
+    primaryColor: string;
+    secondaryColorMode: InheritanceMode;
+    secondaryColor: string;
+  };
+}
+
 const baseUrl = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') ?? '';
 
 export class ApiError extends Error {
-  constructor(
-    readonly status: number,
-    readonly code: string,
-  ) {
+  constructor(readonly status: number, readonly code: string) {
     super(`API ${status}: ${code}`);
   }
 }
 
-async function get<T>(path: string): Promise<T> {
+async function request<T>(path: string, method: 'GET' | 'PUT' | 'POST' = 'GET', body?: unknown): Promise<T> {
+  const accessToken = getAccessToken();
   const response = await fetch(`${baseUrl}${path}`, {
-    headers: { Accept: 'application/json' },
+    method,
+    headers: {
+      Accept: 'application/json',
+      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+    },
     cache: 'no-store',
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   if (!response.ok) {
-    const body = (await response.json().catch(() => ({}))) as { error?: { code?: string } };
-    throw new ApiError(response.status, body.error?.code ?? 'HTTP_ERROR');
+    const message = (await response.json().catch(() => ({}))) as { error?: { code?: string } };
+    throw new ApiError(response.status, message.error?.code ?? 'HTTP_ERROR');
   }
-  return (await response.json()) as T;
+  return await response.json() as T;
+}
+
+function emptyToNull(value: string) { return value.trim() ? value.trim() : null; }
+
+export function normalizeClubDraft(draft: ClubDraft) {
+  return {
+    name: draft.name.trim(),
+    shortName: emptyToNull(draft.shortName),
+    logoUrl: emptyToNull(draft.logoUrl),
+    primaryColor: emptyToNull(draft.primaryColor),
+    secondaryColor: emptyToNull(draft.secondaryColor),
+  };
+}
+
+export function normalizeTeamDraft(draft: TeamDraft) {
+  const b = draft.branding;
+  return {
+    ageGroupId: draft.ageGroupId,
+    variantCode: draft.variantCode.trim().toUpperCase(),
+    titlePrefix: emptyToNull(draft.titlePrefix),
+    titleSuffix: emptyToNull(draft.titleSuffix),
+    titleOverride: emptyToNull(draft.titleOverride),
+    shortNameOverride: emptyToNull(draft.shortNameOverride),
+    branding: {
+      logoMode: b.logoMode,
+      logoUrl: b.logoMode === 'override' ? emptyToNull(b.logoUrl) : null,
+      primaryColorMode: b.primaryColorMode,
+      primaryColor: b.primaryColorMode === 'override' ? emptyToNull(b.primaryColor) : null,
+      secondaryColorMode: b.secondaryColorMode,
+      secondaryColor: b.secondaryColorMode === 'override' ? emptyToNull(b.secondaryColor) : null,
+    },
+  };
 }
 
 export const catalogApi = {
-  listClubs: () => get<Page<Club>>('/api/v1/clubs?limit=100'),
+  listClubs: () => request<Page<Club>>('/api/v1/clubs?limit=100'),
   listTeams: (clubId: string) =>
-    get<Page<Team>>(`/api/v1/clubs/${encodeURIComponent(clubId)}/teams?limit=100`),
+    request<Page<Team>>(`/api/v1/clubs/${encodeURIComponent(clubId)}/teams?limit=100`),
+  listSports: () => request<{ items: SportType[] }>('/api/v1/sport-types'),
+  listAgeGroups: (sportTypeId: string) =>
+    request<{ items: AgeGroup[] }>(`/api/v1/age-groups?sportTypeId=${encodeURIComponent(sportTypeId)}`),
+  createClub: (sportTypeId: string, input: ClubDraft) =>
+    request<Club>('/api/v1/admin/clubs', 'POST', { sportTypeId, ...normalizeClubDraft(input) }),
+  saveClub: (id: string, input: ClubDraft) =>
+    request<Club>(`/api/v1/admin/clubs/${encodeURIComponent(id)}`, 'PUT', normalizeClubDraft(input)),
+  createTeam: (clubId: string, input: TeamDraft) =>
+    request<Team>(`/api/v1/admin/clubs/${encodeURIComponent(clubId)}/teams`, 'POST', normalizeTeamDraft(input)),
+  getTeamEditor: (id: string) =>
+    request<TeamDraft & { id: string; clubId: string }>(
+      `/api/v1/admin/teams/${encodeURIComponent(id)}`,
+    ),
+  saveTeam: (id: string, input: TeamDraft) =>
+    request<Team>(`/api/v1/admin/teams/${encodeURIComponent(id)}`, 'PUT', normalizeTeamDraft(input)),
 };

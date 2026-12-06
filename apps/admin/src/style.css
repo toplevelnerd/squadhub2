@@ -10,7 +10,6 @@ button { font: inherit; cursor: pointer; }
 .shell { display: flex; min-height: 100vh; }
 .sidebar { width: 255px; padding: 30px 20px; background: #102033; color: #f0f5fa; flex-shrink: 0; }
 .wordmark { font-weight: 800; letter-spacing: -.03em; font-size: 27px; margin-bottom: 65px; }
-.wordmark span { color: #68b2f5; }
 .section-label { color: #96a9be; font-size: 11px; text-transform: uppercase; letter-spacing: .1em; margin: 0 0 15px 12px; }
 nav { display: grid; gap: 6px; }
 nav a, nav span { padding: 12px; border-radius: 8px; color: #bdcbdb; text-decoration: none; font-size: 14px; }

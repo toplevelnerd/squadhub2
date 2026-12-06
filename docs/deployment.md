@@ -53,7 +53,7 @@ Die OIDC-Variablen sind öffentliche Clientkonfiguration (keine Client-Secrets).
    Systemd wird ausschließlich über den installierten Helfer neu gestartet.
 6. `current` muss ein Symlink auf eine vorhandene Release-/App-Struktur unter `/data/apps/squadhub2/` sein oder für eine Erstinstallation fehlen. Liegt dort ein echtes Verzeichnis, dieses **vorher bewusst sichern und manuell in ein Release verschieben**. Nicht automatisiert überschreiben.
 7. Nginx auf `app.squadhub.cloud` konfigurieren: `root /data/apps/squadhub2/current/apps/admin/dist;` und SPA-Fallback `try_files $uri $uri/ /index.html;`; `/api/` per Proxy zum bestehenden Backend auf 127.0.0.1:3101 (ohne Pfadumschreibung). HTTPS-Zertifikat vorhanden/prüfen. `/deployment.json` mit `Cache-Control: no-store` liefern; `/service-worker.js` nicht langfristig cachen. Die unveränderlichen `/assets/` dürfen langfristig gecacht werden.
-8. GitHub SSH-Secrets setzen und dann **erst** `SQUADHUB_DEPLOY_ENABLED=true` aktivieren. Das nächste grüne `main`-Push führt den Deploy-Job aus. Ein bereits abgeschlossener CI-Lauf wird durch die nachträgliche Variable **nicht rückwirkend** deployed.
+8. GitHub SSH-Secrets setzen und dann **erst** `SQUADHUB_DEPLOY_ENABLED=true` aktivieren. Das nächste grüne `main`-Push führt den Deploy-Job aus. Für einen ersten sofortigen Release nach dem Bootstrap: **Actions → SquadHub2 CI → Run workflow → main**. Dabei wird erneut verifiziert und anschließend deployed. Ein bereits abgeschlossener CI-Lauf wird durch die nachträgliche Variable **nicht rückwirkend** deployed.
 
 Systemd-Referenz (nur bei notwendiger Anpassung an den bereits vorhandenen Dienst):
 ```ini

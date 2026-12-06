@@ -108,8 +108,12 @@ while IFS= read -r entry; do
 done < <(tar -tzf "$archive")
 
 if [[ -e "$candidate" ]]; then
-  echo "release already exists; refusing to reuse mutable release path" >&2
-  exit 1
+  if [[ -L "$current" && "$(readlink "$current")" == "$candidate" ]]; then
+    echo "ALREADY_CURRENT $release_sha"
+    exit 0
+  fi
+  # Retry after a failed, inactive release. Never overwrite an active release.
+  rm -rf --one-file-system -- "$candidate"
 fi
 
 mkdir -p "$ROOT/releases" "$ROOT/rollbacks"

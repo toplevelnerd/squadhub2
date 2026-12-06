@@ -1,6 +1,7 @@
 name: SquadHub2 CI
 
 on:
+  workflow_dispatch:
   pull_request:
   push:
     branches: [main]
@@ -50,7 +51,7 @@ jobs:
 
   deploy:
     needs: verify
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.SQUADHUB_DEPLOY_ENABLED == 'true'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && vars.SQUADHUB_DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
     environment: production
     timeout-minutes: 25
@@ -72,7 +73,20 @@ jobs:
         with:
           node-version: '22'
           cache: npm
+      - name: Confirm main has not moved
+        id: current
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          main_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')"
+          if [[ "$main_sha" == "$GITHUB_SHA" ]]; then
+            echo "selected=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::main advanced to $main_sha; skipping stale release $GITHUB_SHA."
+            echo "selected=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Build immutable production release
+        if: steps.current.outputs.selected == 'true'
         id: bundle
         run: |
           set -Eeuo pipefail
@@ -97,6 +111,7 @@ jobs:
           echo "sha256=$(sha256sum "$archive" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
 
       - name: Deploy backend and PWA to SquadHub host
+        if: steps.current.outputs.selected == 'true'
         env:
           SSH_HOST: ${{ secrets.SQUADHUB_DEPLOY_HOST }}
           SSH_USER: ${{ secrets.SQUADHUB_DEPLOY_USER }}

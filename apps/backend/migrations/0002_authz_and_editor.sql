@@ -50,3 +50,19 @@ INSERT INTO sport_types(code,label) VALUES
   ('volleyball','Volleyball'),
   ('handball','Handball')
 ON CONFLICT(code) DO NOTHING;
+
+-- Basketball baseline from the prior SquadHub roster model.
+-- Federation-specific deviations remain versioned separately.
+INSERT INTO age_groups (sport_type_id, code, label, min_age, max_age, gender_category)
+SELECT s.id, g.code, g.label, g.min_age, g.max_age, g.gender
+FROM sport_types s
+CROSS JOIN (VALUES
+  ('mu16', 'MU16', 14, 16, 'male'),
+  ('mu19', 'MU19', 17, 19, 'male'),
+  ('men', 'Men', 19, NULL, 'male'),
+  ('wu16', 'WU16', 14, 16, 'female'),
+  ('wu19', 'WU19', 17, 19, 'female'),
+  ('women', 'Women', 19, NULL, 'female')
+) AS g(code, label, min_age, max_age, gender)
+WHERE s.code = 'basketball'
+ON CONFLICT (sport_type_id, code) DO NOTHING;

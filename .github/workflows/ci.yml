@@ -38,3 +38,15 @@ jobs:
         run: npm run db:migrate
       - name: Test relational constraints against PostgreSQL
         run: npm run test:db
+      - name: Package verified application
+        run: |
+          tar -czf "$RUNNER_TEMP/squadhub-release.tar.gz" \
+            package.json package-lock.json \
+            apps/admin/package.json apps/admin/dist \
+            apps/backend/package.json apps/backend/dist apps/backend/migrations
+      - name: Upload release package
+        uses: actions/upload-artifact@v4
+        with:
+          name: squadhub-release
+          path: ${{ runner.temp }}/squadhub-release.tar.gz
+          if-no-files-found: error

@@ -1,4 +1,4 @@
-import { createPrivateKey, createPublicKey, generateKeyPairSync, sign } from 'node:crypto';
+import { createPublicKey, generateKeyPairSync, sign } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createOidcVerifier } from './oidc.js';
 
@@ -14,7 +14,7 @@ function makeToken(payload: Record<string, unknown>) {
   const header = Buffer.from(JSON.stringify({ alg: 'RS256', kid: 'test-key' })).toString('base64url');
   const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
   const data = `${header}.${body}`;
-  const signature = sign('RSA-SHA256', Buffer.from(data), createPrivateKey(privateKey))
+  const signature = sign('RSA-SHA256', Buffer.from(data), privateKey)
     .toString('base64url');
   return `${data}.${signature}`;
 }

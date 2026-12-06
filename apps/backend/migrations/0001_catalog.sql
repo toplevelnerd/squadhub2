@@ -73,11 +73,11 @@ CREATE TABLE team_branding_overrides (
     OR (logo_mode <> 'override' AND logo_url IS NULL)
   ),
   CHECK (
-    (primary_color_mode = 'override' AND primary_color IS NOT NULL AND primary_color ~ '^#[A-Fa-f0-9]{6}
+    (primary_color_mode = 'override' AND primary_color IS NOT NULL AND primary_color ~ '^#[A-Fa-f0-9]{6}$')
     OR (primary_color_mode <> 'override' AND primary_color IS NULL)
   ),
   CHECK (
-    (secondary_color_mode = 'override' AND secondary_color IS NOT NULL AND secondary_color ~ '^#[A-Fa-f0-9]{6}
+    (secondary_color_mode = 'override' AND secondary_color IS NOT NULL AND secondary_color ~ '^#[A-Fa-f0-9]{6}$')
     OR (secondary_color_mode <> 'override' AND secondary_color IS NULL)
   )
 );

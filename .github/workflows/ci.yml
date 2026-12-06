@@ -1,0 +1,40 @@
+name: SquadHub2 CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: squadhub2
+          POSTGRES_USER: squadhub2
+          POSTGRES_PASSWORD: squadhub2_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U squadhub2 -d squadhub2"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      DATABASE_URL: postgresql://squadhub2:squadhub2_ci@127.0.0.1:5432/squadhub2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install exact dependencies
+        run: npm ci
+      - name: Typecheck, lint, unit tests, builds
+        run: npm run check
+      - name: Apply PostgreSQL migrations
+        run: npm run db:migrate
+      - name: Test relational constraints against PostgreSQL
+        run: npm run test:db

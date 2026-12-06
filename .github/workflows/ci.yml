@@ -41,13 +41,23 @@ jobs:
       - name: Install exact dependencies
         run: npm ci
       - name: Validate deployment shell script
-        run: bash -n infrastructure/deploy/deploy-squadhub2.sh
+        run: bash -n infrastructure/deploy/deploy-squadhub2.sh scripts/package-release.sh
       - name: Typecheck, lint, unit tests, builds
         run: npm run check
       - name: Apply PostgreSQL migrations
         run: npm run db:migrate
       - name: Test relational constraints against PostgreSQL
         run: npm run test:db
+      - name: Verify production package on GitHub runner
+        run: |
+          set -Eeuo pipefail
+          npm ci --omit=dev --workspace @squadhub2/backend --include-workspace-root=false
+          bash scripts/package-release.sh "$RUNNER_TEMP/squadhub2-ci-smoke.tar.gz" "$GITHUB_SHA"
+          tar -tzf "$RUNNER_TEMP/squadhub2-ci-smoke.tar.gz" > "$RUNNER_TEMP/release-content.txt"
+          grep -Fx './apps/backend/dist/server.js' "$RUNNER_TEMP/release-content.txt"
+          grep -Fx './apps/backend/dist/db/migrate.js' "$RUNNER_TEMP/release-content.txt"
+          grep -Fx './apps/admin/dist/deployment.json' "$RUNNER_TEMP/release-content.txt"
+          grep -Fx './node_modules/pg/package.json' "$RUNNER_TEMP/release-content.txt"
 
   deploy:
     needs: verify
@@ -96,18 +106,7 @@ jobs:
           # Only backend production dependencies are needed on the server.
           npm ci --omit=dev --workspace @squadhub2/backend --include-workspace-root=false
 
-          stage="$RUNNER_TEMP/squadhub2-release"
-          mkdir -p "$stage/apps/backend" "$stage/apps/admin"
-          cp package.json package-lock.json "$stage/"
-          cp apps/backend/package.json "$stage/apps/backend/"
-          cp -a apps/backend/dist apps/backend/migrations "$stage/apps/backend/"
-          cp -a apps/admin/dist "$stage/apps/admin/"
-          cp -a node_modules "$stage/"
-
-          printf '%s\n' "$GITHUB_SHA" > "$stage/release.sha"
-          printf '{"sha":"%s"}\n' "$GITHUB_SHA" > "$stage/apps/admin/dist/deployment.json"
-          archive="$RUNNER_TEMP/$GITHUB_SHA.tar.gz"
-          tar -czf "$archive" -C "$stage" .
+          bash scripts/package-release.sh "$RUNNER_TEMP/$GITHUB_SHA.tar.gz" "$GITHUB_SHA"
           echo "sha256=$(sha256sum "$archive" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
 
       - name: Deploy backend and PWA to SquadHub host

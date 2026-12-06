@@ -165,7 +165,7 @@ onUnmounted(() => {
           <div v-if="busy" class="busy"><IonSpinner name="crescent" /> Daten werden geladen …</div>
 
           <template v-if="section === 'clubs'">
-            <IonSearchbar v-model="search" placeholder="Clubs suchen" debounce="250" />
+            <IonSearchbar v-model="search" placeholder="Clubs suchen" :debounce="250" />
             <div v-if="!busy && !filteredClubs.length" class="empty">
               Keine Clubs vorhanden. Die initiale Datenpflege wird mit dem geschützten Schreib-API freigeschaltet.
             </div>
@@ -205,7 +205,7 @@ onUnmounted(() => {
                 <option v-for="club in clubs" :key="club.id" :value="club.id">{{ club.name }}</option>
               </select>
             </div>
-            <IonSearchbar v-model="search" placeholder="Teams suchen" debounce="250" />
+            <IonSearchbar v-model="search" placeholder="Teams suchen" :debounce="250" />
             <div v-if="!activeClubId" class="empty">Wähle einen Club aus, um seine Teams anzuzeigen.</div>
             <div v-else-if="!busy && !filteredTeams.length" class="empty">Keine aktiven Teams vorhanden.</div>
             <IonList v-else class="records-list">

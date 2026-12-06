@@ -5,7 +5,7 @@ Extern gehostete, normalisierte Plattform für Sportclubs. **Wix ist ausschließ
 ## Workspaces
 
 - `apps/backend` — TypeScript / Fastify / PostgreSQL, versionierte HTTP-API und SQL-Migrationen.
-- `apps/admin` — separate Vue 3 / Vite Dateneditor-Webanwendung (zunächst Read-only Club/Team-Basis).
+- `apps/admin` — separate Ionic Vue / Capacitor / Vite Pflege-App und installierbare PWA (zunächst Read-only Club/Team-Basis).
 - `packages/wix` — reserviert für Wix-Studio-Komponenten nach SDK-Abklärung.
 
 ## Setup

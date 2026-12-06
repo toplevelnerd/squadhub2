@@ -3,7 +3,7 @@
 ## Architecture
 - PostgreSQL is the canonical relational datastore; `apps/backend/migrations/*.sql` own the physical schema. Model entities, foreign keys, constraints, history and uniqueness explicitly.
 - Backend: TypeScript + Fastify + PostgreSQL. HTTP route handlers only handle transport; business rules belong in services, domain, and repositories.
-- Admin: standalone Vue/Vite client. Wix Studio is a separate presentation/API adapter layer; no Wix Collections or Velo business logic.
+- Admin/Pflege: Ionic Vue + Capacitor + Vite, eine installierbare PWA für Web/Android/iOS; Backend bleibt unabhängig. Wix Studio is a separate presentation/API adapter layer; no Wix Collections or Velo business logic.
 - A user-facing API response is a DTO, never a raw private database row. Read actions are scoped; mutations must be checked server-side.
 - Use the Yatrooo/Vialiba pattern: `actor + action + resource`; domain ownership, grants and entitlements remain separate. Every write rechecks authorization. Avoid a second generic ACL truth.
 - External identities are mapped to internal users; identity linking must never rely only on a matching email.

@@ -1,37 +1,44 @@
 :root {
-  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
-  color: #1c2735;
-  background: #f5f7fa;
-  font-synthesis: none;
+  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --ion-color-primary: #205b91;
+  --ion-color-primary-rgb: 32,91,145;
+  --ion-color-primary-contrast: #fff;
+  --ion-background-color: #f5f7fb;
+  --ion-text-color: #152337;
 }
-* { box-sizing: border-box; }
 body { margin: 0; }
-button { font: inherit; cursor: pointer; }
-.shell { display: flex; min-height: 100vh; }
-.sidebar { width: 255px; padding: 30px 20px; background: #102033; color: #f0f5fa; flex-shrink: 0; }
-.wordmark { font-weight: 800; letter-spacing: -.03em; font-size: 27px; margin-bottom: 65px; }
-.wordmark span { color: #68b2f5; }
-.section-label { color: #96a9be; font-size: 11px; text-transform: uppercase; letter-spacing: .1em; margin: 0 0 15px 12px; }
-nav { display: grid; gap: 6px; }
-nav a, nav span { padding: 12px; border-radius: 8px; color: #bdcbdb; text-decoration: none; font-size: 14px; }
-nav .active { color: #fff; background: #294965; }
-nav small { margin-left: 7px; color: #7b90a7; font-size: 10px; }
-main { flex: 1; min-width: 0; padding: 36px clamp(20px, 4vw, 72px); }
-header { display: flex; align-items: start; justify-content: space-between; gap: 20px; margin-bottom: 30px; }
-h1 { font-size: 30px; margin: 3px 0 8px; }
-h2 { font-size: 17px; margin: 0 0 22px; }
-p { color: #6e7c8e; }
-.eyebrow { margin: 0; text-transform: uppercase; font-size: 11px; letter-spacing: .1em; font-weight: 700; }
-.status { border: 1px solid #b8cadb; color: #5a7189; font-size: 10px; border-radius: 6px; padding: 8px 10px; white-space: nowrap; }
-.content-grid { display: grid; grid-template-columns: minmax(220px, 340px) minmax(290px, 1fr); gap: 20px; }
-.panel { background: white; border: 1px solid #e3e9ef; border-radius: 12px; padding: 24px; min-height: 250px; }
-.club-row { background: none; border: 0; width: 100%; display: flex; text-align: left; align-items: center; gap: 12px; padding: 11px 6px; border-radius: 7px; color: inherit; }
-.club-row:hover, .club-row.selected { background: #eef5fc; }
-.club-row strong, .team-row strong { display: block; font-size: 13px; }
-.club-row small, .team-row small { display: block; margin-top: 3px; color: #73849a; font-size: 12px; }
-.team-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid #edf1f5; }
-.team-row img, .logo-placeholder { width: 38px; height: 38px; border-radius: 8px; object-fit: contain; background: #e9eef4; display: inline-grid; place-items: center; color: #4c6580; font-weight: 700; font-size: 12px; flex-shrink: 0; }
-.age { margin-left: auto; color: #8899ac; font-size: 12px; }
-.error { color: #bc3131; background: #fff0f0; padding: 12px; border-radius: 7px; }
-footer { margin-top: 32px; font-size: 12px; color: #8795a6; }
-@media (max-width: 800px) { .sidebar { width: 72px; padding: 20px 8px; } .wordmark { font-size: 13px; } .section-label, nav span, nav a { display: none; } main { padding: 20px; } .content-grid { grid-template-columns: 1fr; } }
+ion-toolbar { --background: #fff; --color: #183045; }
+ion-menu ion-content { --background: #132438; }
+ion-menu ion-item { --background: #132438; --color: #cfdae5; --border-radius: 10px; margin: 3px 10px; }
+ion-menu ion-item.selected-menu-item { --background: #274966; --color: #fff; }
+ion-menu .menu-title { --background: #132438; --color: white; }
+.menu-foot { color: #93aabf; font-size: 12px; padding: 24px; }
+.workspace { max-width: 1180px; margin: 0 auto; padding: 12px 10px 60px; }
+.page-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; flex-wrap: wrap; margin: 0 0 20px; }
+.page-heading h1 { font-size: clamp(24px, 4vw, 34px); font-weight: 760; margin: 6px 0; letter-spacing: -.035em; }
+.page-heading p { margin: 0; max-width: 660px; color: #5e6d7d; line-height: 1.5; }
+.eyebrow { font-size: 11px; letter-spacing: .11em; text-transform: uppercase; font-weight: 800; color: #6e859f; }
+.cards-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 14px; }
+.record-card { margin: 0; border-radius: 16px; }
+.record-header { display: flex; gap: 14px; align-items: center; }
+.record-header ion-card-title { font-size: 17px; }
+.club-mark { width: 54px; height: 54px; color: #fff; display: grid; place-items: center; border-radius: 12px; flex-shrink: 0; font-weight: 700; overflow: hidden; }
+.club-mark img { width: 100%; height: 100%; object-fit: contain; }
+.club-mark.small { width: 42px; height: 42px; border-radius: 10px; }
+.card-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.notice { display: flex; align-items: center; gap: 8px; padding: 14px 16px; border-radius: 10px; background: #e5eef8; margin-bottom: 14px; }
+.notice.danger { color: #98272f; background: #fff0f1; }
+.busy { display: flex; align-items: center; gap: 9px; color: #667a8f; padding: 12px; }
+.empty { margin: 18px 0; border: 1px dashed #bbc6d2; border-radius: 12px; padding: 30px; text-align: center; color: #63788c; }
+.team-toolbar { display: flex; align-items: center; gap: 12px; margin: 16px 0; }
+.team-toolbar label { font-weight: 650; font-size: 13px; }
+.team-toolbar select { min-width: 200px; padding: 11px; border-radius: 8px; border: 1px solid #cbd5e1; background: white; color: #1b2b3f; }
+.records-list { border-radius: 12px; overflow: hidden; }
+.modal-hint { padding: 12px; background: #ecf1f8; border-radius: 10px; color: #526f87; line-height: 1.5; }
+ion-card-title { font-weight: 700; }
+@media (max-width: 560px) {
+  .workspace { padding: 3px 0 48px; }
+  .cards-grid { grid-template-columns: 1fr; }
+  .page-heading { display: block; }
+  .page-heading ion-badge { margin-top: 10px; }
+}

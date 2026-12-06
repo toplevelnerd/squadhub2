@@ -7,6 +7,8 @@ const teamId = '11234567-89ab-4def-8123-456789abcdef';
 
 const club: PublicClub = {
   id: clubId,
+  slug: 'pirates',
+  published: true,
   name: 'Pirates',
   shortName: 'PIR',
   sportCode: 'basketball',
@@ -32,6 +34,7 @@ const reader: CatalogReader = {
   async ready() {},
   async listClubs() { return [club]; },
   async getClub(id) { return id === clubId ? club : null; },
+  async getPublishedClub(slug) { return slug === club.slug ? club : null; },
   async listTeams(id) { return id === clubId ? [team] : []; },
   async getTeam(id) { return id === teamId ? team : null; },
 };

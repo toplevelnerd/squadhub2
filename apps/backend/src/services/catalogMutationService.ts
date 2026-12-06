@@ -5,6 +5,7 @@ import {
   type Action,
   type ClubMembership,
   type MembershipLookup,
+  type Resource,
 } from '../authorization/policy.js';
 import type { PublicClub, PublicTeam } from '../repositories/catalogRepository.js';
 import { createCatalogRepository } from '../repositories/catalogRepository.js';
@@ -46,11 +47,12 @@ export interface CatalogMutationService {
   getTeamEditor(actor: Actor, teamId: string): Promise<TeamEditor | null>;
   createClub(actor: Actor, input: ClubInput & { sportTypeId: string }): Promise<PublicClub>;
   updateClub(actor: Actor, clubId: string, input: ClubInput): Promise<PublicClub | null>;
+  setClubPublication(actor: Actor, clubId: string, published: boolean): Promise<PublicClub | null>;
   createTeam(actor: Actor, clubId: string, input: TeamInput): Promise<PublicTeam>;
   updateTeam(actor: Actor, teamId: string, input: TeamInput): Promise<PublicTeam | null>;
 }
 
-function roleLookup(client: PoolClient): MembershipLookup {
+function roleLookup(client: Pick<Pool, 'query'>): MembershipLookup {
   return {
     async getMembership(userId, clubId): Promise<ClubMembership | null> {
       const result = await client.query<{ role: 'manager' | 'editor' }>(
@@ -68,13 +70,13 @@ export function createCatalogMutationService(pool: Pool): CatalogMutationService
   async function transact<T>(
     actor: Actor,
     action: Action,
-    clubId: string | null,
+    resource: Resource,
     operation: (client: PoolClient) => Promise<T>,
   ): Promise<T> {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      await requireAction(actor, action, clubId, roleLookup(client));
+      await requireAction(actor, action, resource, roleLookup(client));
       const value = await operation(client);
       await client.query('COMMIT');
       return value;
@@ -182,15 +184,7 @@ export function createCatalogMutationService(pool: Pool): CatalogMutationService
       );
       const row = result.rows[0];
       if (!row) return null;
-      await requireAction(actor, 'team.update', row.club_id, {
-        async getMembership(userId, clubId) {
-          const r = await pool.query<{ role: 'manager' | 'editor' }>(
-            'SELECT role FROM club_staff_memberships WHERE user_id = $1 AND club_id = $2 AND is_active = true',
-            [userId, clubId],
-          );
-          return r.rows[0] ? { clubId, role: r.rows[0].role } : null;
-        },
-      });
+      await requireAction(actor, 'team.update', { type: 'team', id: teamId, clubId: row.club_id }, roleLookup(pool));
       return {
         id: row.id, clubId: row.club_id,
         ageGroupId: row.age_group_id,
@@ -208,7 +202,7 @@ export function createCatalogMutationService(pool: Pool): CatalogMutationService
       };
     },
     async createClub(actor, input) {
-      const clubId = await transact(actor, 'club.create', null, async (client) => {
+      const clubId = await transact(actor, 'club.create', { type: 'club', id: null }, async (client) => {
         const result = await client.query<{ id: string }>(
           'INSERT INTO clubs (sport_type_id, name, short_name) VALUES ($1, $2, $3) RETURNING id',
           [input.sportTypeId, input.name, input.shortName],
@@ -223,7 +217,7 @@ export function createCatalogMutationService(pool: Pool): CatalogMutationService
       return club;
     },
     async updateClub(actor, clubId, input) {
-      const updated = await transact(actor, 'club.update', clubId, async (client) => {
+      const updated = await transact(actor, 'club.update', { type: 'club', id: clubId }, async (client) => {
         const existing = await client.query(
           'SELECT id, name, short_name FROM clubs WHERE id = $1 FOR UPDATE',
           [clubId],
@@ -239,8 +233,25 @@ export function createCatalogMutationService(pool: Pool): CatalogMutationService
       });
       return updated ? publicCatalog.getClub(clubId) : null;
     },
+    async setClubPublication(actor, clubId, published) {
+      const found = await transact(actor, 'club.publish', { type: 'club', id: clubId }, async (client) => {
+        const { rows: [club] } = await client.query<{ is_published: boolean }>(
+          'SELECT is_published FROM clubs WHERE id = $1 FOR UPDATE', [clubId],
+        );
+        if (!club) return false;
+        if (club.is_published === published) return true;
+        await client.query(
+          'UPDATE clubs SET is_published = $2, updated_at = now() WHERE id = $1',
+          [clubId, published],
+        );
+        await audit(client, actor, 'club.publication.update', 'club', clubId, clubId,
+          { published: club.is_published }, { published });
+        return true;
+      });
+      return found ? publicCatalog.getClub(clubId) : null;
+    },
     async createTeam(actor, clubId, input) {
-      const teamId = await transact(actor, 'team.create', clubId, async (client) => {
+      const teamId = await transact(actor, 'team.create', { type: 'team', id: null, clubId }, async (client) => {
         const result = await client.query<{ id: string }>(
           `INSERT INTO teams
             (club_id, age_group_id, variant_code, title_prefix, title_suffix,
@@ -271,7 +282,7 @@ export function createCatalogMutationService(pool: Pool): CatalogMutationService
             await client.query('COMMIT');
             return false;
           }
-          await requireAction(actor, 'team.update', previous.club_id, roleLookup(client));
+          await requireAction(actor, 'team.update', { type: 'team', id: teamId, clubId: previous.club_id }, roleLookup(client));
           await client.query(
             `UPDATE teams SET age_group_id = $2, variant_code = $3, title_prefix = $4,
                title_suffix = $5, title_override = $6, short_name_override = $7,

@@ -85,6 +85,15 @@ export function registerMaintenanceRoutes(
     return club;
   });
 
+  app.put<{ Params: { id: string } }>('/api/v1/admin/clubs/:id/publication', async (request, reply) => {
+    const actor = await auth.authenticate(request.headers.authorization);
+    const id = uuid.parse(request.params.id);
+    const { published } = z.strictObject({ published: z.boolean() }).parse(request.body);
+    const club = await catalog.setClubPublication(actor, id, published);
+    if (!club) return reply.status(404).send({ error: { code: 'CLUB_NOT_FOUND' } });
+    return club;
+  });
+
   app.post<{ Params: { id: string } }>('/api/v1/admin/clubs/:id/teams', async (request, reply) => {
     const actor = await auth.authenticate(request.headers.authorization);
     const clubId = uuid.parse(request.params.id);

@@ -7,6 +7,8 @@ export interface Page<T> {
 
 export interface Club {
   id: string;
+  slug: string;
+  published: boolean;
   name: string;
   shortName: string | null;
   sportCode: string;
@@ -27,6 +29,9 @@ export interface Team {
   primaryColor: string | null;
   secondaryColor: string | null;
 }
+
+export type ClubRecord = Club & { actions: string[]; teamActions: string[] };
+export type TeamRecord = Team & { actions: string[] };
 
 export interface SportType { id: string; code: string; label: string }
 export interface AgeGroup { id: string; code: string; label: string }
@@ -117,9 +122,9 @@ export function normalizeTeamDraft(draft: TeamDraft) {
 }
 
 export const catalogApi = {
-  listClubs: () => request<Page<Club>>('/api/v1/clubs?limit=100'),
+  getClub: (clubId: string) => request<ClubRecord>(`/api/v1/admin/clubs/${encodeURIComponent(clubId)}`),
   listTeams: (clubId: string) =>
-    request<Page<Team>>(`/api/v1/clubs/${encodeURIComponent(clubId)}/teams?limit=100`),
+    request<Page<TeamRecord>>(`/api/v1/admin/clubs/${encodeURIComponent(clubId)}/teams?limit=100`),
   listSports: () => request<{ items: SportType[] }>('/api/v1/sport-types'),
   listAgeGroups: (sportTypeId: string) =>
     request<{ items: AgeGroup[] }>(`/api/v1/age-groups?sportTypeId=${encodeURIComponent(sportTypeId)}`),
@@ -127,6 +132,8 @@ export const catalogApi = {
     request<Club>('/api/v1/admin/clubs', 'POST', { sportTypeId, ...normalizeClubDraft(input) }),
   saveClub: (id: string, input: ClubDraft) =>
     request<Club>(`/api/v1/admin/clubs/${encodeURIComponent(id)}`, 'PUT', normalizeClubDraft(input)),
+  setClubPublication: (id: string, published: boolean) =>
+    request<Club>(`/api/v1/admin/clubs/${encodeURIComponent(id)}/publication`, 'PUT', { published }),
   createTeam: (clubId: string, input: TeamDraft) =>
     request<Team>(`/api/v1/admin/clubs/${encodeURIComponent(clubId)}/teams`, 'POST', normalizeTeamDraft(input)),
   getTeamEditor: (id: string) =>

@@ -1,35 +1,37 @@
 import { describe, expect, it } from 'vitest';
-import { AuthorizationError, requireAction, type Actor, type MembershipLookup } from './policy.js';
+import { getAllowedActions, requireAction, type Actor, type ClubRole } from './policy.js';
 
 const actor: Actor = { id: 'user-1', systemAdmin: false };
-const manager: MembershipLookup = {
-  async getMembership() { return { clubId: 'club-1', role: 'manager' }; },
-};
-const editor: MembershipLookup = {
-  async getMembership() { return { clubId: 'club-1', role: 'editor' }; },
-};
-const none: MembershipLookup = {
-  async getMembership() { return null; },
-};
+const rolesInClubOne = (role: ClubRole) => ({
+  async getMembership(_userId: string, clubId: string) {
+    return clubId === 'club-1' ? { clubId, role } : null;
+  },
+});
+const manager = rolesInClubOne('manager');
+const editor = rolesInClubOne('editor');
+const club = { type: 'club', id: 'club-1' } as const;
+const team = { type: 'team', id: 'team-1', clubId: club.id } as const;
 
 describe('resource-specific role policy', () => {
-  it('restricts club creation to system administrators', async () => {
-    await expect(requireAction(actor, 'club.create', null, manager))
-      .rejects.toBeInstanceOf(AuthorizationError);
-    await expect(requireAction({ ...actor, systemAdmin: true }, 'club.create', null, none))
-      .resolves.toBeUndefined();
+  it('reserves new club creation for the platform administrator', async () => {
+    const draft = { type: 'club', id: null } as const;
+    await expect(requireAction(actor, 'club.create', draft, manager)).rejects.toMatchObject({ status: 403 });
+    await expect(requireAction({ ...actor, systemAdmin: true }, 'club.create', draft, manager)).resolves.toBeUndefined();
   });
-  it('allows managers to maintain their own clubs and teams', async () => {
-    await expect(requireAction(actor, 'club.update', 'club-1', manager)).resolves.toBeUndefined();
-    await expect(requireAction(actor, 'team.create', 'club-1', manager)).resolves.toBeUndefined();
+
+  it('grants the matching actions on the record and keeps delete disabled', async () => {
+    await expect(getAllowedActions(actor, club, manager)).resolves.toEqual(['club.read', 'club.update', 'club.publish']);
+    await expect(getAllowedActions(actor, club, editor)).resolves.toEqual(['club.read']);
+    await expect(getAllowedActions(actor, team, editor)).resolves.toEqual(['team.read', 'team.update']);
+    await expect(requireAction(actor, 'team.delete', team, manager)).rejects.toMatchObject({ status: 403 });
+    await expect(requireAction(actor, 'club.update', team, manager)).rejects.toMatchObject({ status: 403 });
   });
-  it('limits editors to team updates', async () => {
-    await expect(requireAction(actor, 'team.update', 'club-1', editor)).resolves.toBeUndefined();
-    await expect(requireAction(actor, 'club.update', 'club-1', editor))
+
+  it('limits team creation to managers and rejects access using another club role', async () => {
+    await expect(requireAction(actor, 'team.create', { ...team, id: null }, manager)).resolves.toBeUndefined();
+    await expect(requireAction(actor, 'team.create', { ...team, id: null }, editor))
       .rejects.toMatchObject({ status: 403 });
-  });
-  it('does not accept roles from another club', async () => {
-    await expect(requireAction(actor, 'team.update', 'club-2', none))
+    await expect(requireAction(actor, 'team.update', { ...team, clubId: 'club-2' }, manager))
       .rejects.toMatchObject({ code: 'ACCESS_DENIED' });
   });
 });

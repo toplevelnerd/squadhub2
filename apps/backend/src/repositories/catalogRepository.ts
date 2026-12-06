@@ -8,6 +8,8 @@ export interface Pagination {
 
 export interface PublicClub {
   id: string;
+  slug: string;
+  published: boolean;
   name: string;
   shortName: string | null;
   sportCode: string;
@@ -33,12 +35,15 @@ export interface CatalogReader {
   ready(): Promise<void>;
   listClubs(page: Pagination): Promise<PublicClub[]>;
   getClub(id: string): Promise<PublicClub | null>;
+  getPublishedClub(slug: string): Promise<PublicClub | null>;
   listTeams(clubId: string, page: Pagination): Promise<PublicTeam[]>;
   getTeam(id: string): Promise<PublicTeam | null>;
 }
 
 interface ClubRow extends QueryResultRow {
   id: string;
+  slug: string;
+  is_published: boolean;
   name: string;
   short_name: string | null;
   sport_code: string;
@@ -71,7 +76,7 @@ interface TeamRow extends QueryResultRow {
 }
 
 const CLUB_QUERY = `
-  SELECT c.id, c.name, c.short_name, s.code AS sport_code,
+  SELECT c.id, c.slug, c.is_published, c.name, c.short_name, s.code AS sport_code,
     b.logo_url, b.primary_color, b.secondary_color
   FROM clubs c
   JOIN sport_types s ON s.id = c.sport_type_id
@@ -97,6 +102,8 @@ const TEAM_QUERY = `
 function mapClub(row: ClubRow): PublicClub {
   return {
     id: row.id,
+    slug: row.slug,
+    published: row.is_published,
     name: row.name,
     shortName: row.short_name,
     sportCode: row.sport_code,
@@ -147,32 +154,42 @@ function mapTeam(row: TeamRow): PublicTeam {
   };
 }
 
-export function createCatalogRepository(pool: Pool): CatalogReader {
+export function createCatalogRepository(
+  pool: Pick<Pool, 'query'>,
+  publishedOnly = false,
+): CatalogReader {
+  const visibleClub = publishedOnly ? 'c.is_published' : 'TRUE';
   return {
     async ready() {
       await pool.query('SELECT 1');
     },
     async listClubs({ limit, offset }) {
       const result = await pool.query<ClubRow>(
-        `${CLUB_QUERY} ORDER BY c.name, c.id LIMIT $1 OFFSET $2`,
+        `${CLUB_QUERY} WHERE ${visibleClub} ORDER BY c.name, c.id LIMIT $1 OFFSET $2`,
         [limit, offset],
       );
       return result.rows.map(mapClub);
     },
     async getClub(id) {
-      const result = await pool.query<ClubRow>(`${CLUB_QUERY} WHERE c.id = $1`, [id]);
+      const result = await pool.query<ClubRow>(`${CLUB_QUERY} WHERE c.id = $1 AND ${visibleClub}`, [id]);
+      return result.rows[0] ? mapClub(result.rows[0]) : null;
+    },
+    async getPublishedClub(slug) {
+      const result = await pool.query<ClubRow>(
+        `${CLUB_QUERY} WHERE c.slug = $1 AND c.is_published`, [slug],
+      );
       return result.rows[0] ? mapClub(result.rows[0]) : null;
     },
     async listTeams(clubId, { limit, offset }) {
       const result = await pool.query<TeamRow>(
-        `${TEAM_QUERY} WHERE t.club_id = $1 AND t.is_active = true
+        `${TEAM_QUERY} WHERE t.club_id = $1 AND t.is_active = true AND ${visibleClub}
           ORDER BY a.label, t.variant_code, t.id LIMIT $2 OFFSET $3`,
         [clubId, limit, offset],
       );
       return result.rows.map(mapTeam);
     },
     async getTeam(id) {
-      const result = await pool.query<TeamRow>(`${TEAM_QUERY} WHERE t.id = $1 AND t.is_active = true`, [id]);
+      const result = await pool.query<TeamRow>(`${TEAM_QUERY} WHERE t.id = $1 AND t.is_active = true AND ${visibleClub}`, [id]);
       return result.rows[0] ? mapTeam(result.rows[0]) : null;
     },
   };

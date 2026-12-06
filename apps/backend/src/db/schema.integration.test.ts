@@ -1,5 +1,6 @@
 import pg, { type PoolClient } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { resolveSeason } from '../services/seasonResolver.js';
 
 let pool: pg.Pool;
 
@@ -127,6 +128,74 @@ describe('catalog relational invariants', () => {
         [t.rows[0].id],
       )).rejects.toMatchObject({ code: '23514' });
       await client.query('ROLLBACK TO SAVEPOINT invalid_override');
+    });
+  });
+});
+
+const insertSeason = `
+  INSERT INTO seasons (
+    label, time_zone, starts_on, regular_starts_on, regular_ends_before, ends_before
+  ) VALUES ($1, $2, $3, $4, $5, $6)
+  RETURNING id
+`;
+
+describe('season calendar', () => {
+  it('switches phases at local midnight across daylight-saving changes', async () => {
+    await inTransaction(async (client) => {
+      await client.query("SET LOCAL TIME ZONE 'America/Los_Angeles'");
+      const { rows: [season] } = await client.query<{ id: string }>(insertSeason, [
+        '2026/27', 'Europe/Vienna', '2026-10-01', '2026-11-01', '2027-04-01', '2027-05-01',
+      ]);
+      const cases = [
+        ['2026-09-30T21:59:59.999Z', '2026-09-30', null],
+        ['2026-09-30T22:00:00.000Z', '2026-10-01', 'pre'],
+        ['2026-10-31T22:59:59.999Z', '2026-10-31', 'pre'],
+        ['2026-10-31T23:00:00.000Z', '2026-11-01', 'regular'],
+        ['2027-03-31T21:59:59.999Z', '2027-03-31', 'regular'],
+        ['2027-03-31T22:00:00.000Z', '2027-04-01', 'post'],
+        ['2027-04-30T21:59:59.999Z', '2027-04-30', 'post'],
+        ['2027-04-30T22:00:00.000Z', '2027-05-01', null],
+      ] as const;
+
+      for (const [at, localDate, phase] of cases) {
+        expect(await resolveSeason(client, season.id, new Date(at))).toEqual({
+          id: season.id, label: '2026/27', timeZone: 'Europe/Vienna', localDate, phase,
+        });
+      }
+    });
+  });
+
+  it('resolves regular-only seasons by ID even when calendars overlap', async () => {
+    await inTransaction(async (client) => {
+      const { rows: [calendar] } = await client.query<{ id: string }>(insertSeason, [
+        '2027', 'UTC', '2027-01-01', '2027-01-01', '2028-01-01', '2028-01-01',
+      ]);
+      await client.query(insertSeason, [
+        '2026/27', 'UTC', '2026-10-01', '2026-11-01', '2027-04-01', '2027-05-01',
+      ]);
+      const at = new Date('2027-01-01T00:00:00Z');
+      expect(await resolveSeason(client, calendar.id, at)).toMatchObject({
+        label: '2027', phase: 'regular',
+      });
+      const phases = await client.query<{ phase: string }>(
+        'SELECT phase FROM season_phases WHERE season_id = $1',
+        [calendar.id],
+      );
+      expect(phases.rows).toEqual([{ phase: 'regular' }]);
+      expect(await resolveSeason(client, '00000000-0000-4000-8000-000000000000', at))
+        .toBeNull();
+    });
+  });
+
+  it.each([
+    ['an empty regular phase', 'UTC', '2026-10-01', '2026-10-01', '2026-10-01', '2027-05-01'],
+    ['a regular phase before the season', 'UTC', '2026-10-01', '2026-09-01', '2027-04-01', '2027-05-01'],
+    ['a regular phase ending after the season', 'UTC', '2026-10-01', '2026-11-01', '2027-06-01', '2027-05-01'],
+    ['an unknown time zone', 'Europe/Unknown', '2026-10-01', '2026-11-01', '2027-04-01', '2027-05-01'],
+  ])('rejects %s', async (_case, timeZone, start, regularStart, regularEnd, end) => {
+    await inTransaction(async (client) => {
+      await expect(client.query(insertSeason, ['2026/27', timeZone, start, regularStart, regularEnd, end]))
+        .rejects.toMatchObject({ code: '23514' });
     });
   });
 });

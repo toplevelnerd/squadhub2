@@ -65,7 +65,7 @@ onMounted(loadClubs);
 <template>
   <div class="shell">
     <aside class="sidebar">
-      <div class="wordmark">SquadHub<span>2</span></div>
+      <div class="wordmark">SquadHub</div>
       <div class="section-label">Administration</div>
       <nav>
         <a href="#clubs" class="active">Clubs & Teams</a>

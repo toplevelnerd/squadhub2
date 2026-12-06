@@ -260,8 +260,11 @@ onUnmounted(() => {
           <IonTitle>{{ sectionTitle }}</IonTitle>
           <IonButtons slot="end">
             <IonButton v-if="authProfile" @click="signOut">Abmelden</IonButton>
-            <IonButton v-if="workspaceClubId && authProfile && authProfile.clubRoles.length > 1"
-              :disabled="busy || saving" @click="selectWorkspace(null)">Verein wechseln</IonButton>
+            <IonButton v-if="workspaceClubId && authProfile &&
+              (authProfile.systemAdmin || authProfile.clubRoles.length > 1)"
+              :disabled="busy || saving" @click="selectWorkspace(null)">
+              {{ authProfile.systemAdmin ? 'Vereine' : 'Verein wechseln' }}
+            </IonButton>
             <IonButton v-if="workspaceClubId" aria-label="Daten neu laden" @click="loadClubs">
               <IonIcon slot="icon-only" :icon="refreshOutline" />
             </IonButton>

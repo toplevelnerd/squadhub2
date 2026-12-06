@@ -28,9 +28,18 @@ export const authProfile = ref<AdminProfile | null>(null);
 export const authError = ref('');
 export const authLoading = ref(false);
 let token: string | null = null;
+const googleEnabled = ref(false);
+const supportsGoogle = !Capacitor.isNativePlatform() &&
+  (!apiBase || new URL(apiBase, window.location.origin).origin === window.location.origin);
+
+export function usesGoogleLogin() { return googleEnabled.value; }
 
 export function getAccessToken() { return token; }
 export function isAuthConfigured() {
+  return googleEnabled.value || isOidcConfigured();
+}
+
+function isOidcConfigured() {
   return Boolean(authUrl && tokenUrl && clientId && redirectUri && audience);
 }
 function toBase64Url(bytes: Uint8Array) {
@@ -48,7 +57,11 @@ async function challenge(verifier: string) {
 }
 
 export async function signIn() {
-  if (!isAuthConfigured()) {
+  if (googleEnabled.value) {
+    window.location.assign(`${apiBase}/api/v1/auth/google`);
+    return;
+  }
+  if (!isOidcConfigured()) {
     authError.value = 'OIDC-Anmeldung ist noch nicht konfiguriert.';
     return;
   }
@@ -74,10 +87,23 @@ export async function signIn() {
   }
 }
 
-export function signOut() {
+function clearAuth() {
   token = null;
   authProfile.value = null;
   authError.value = '';
+}
+
+export async function signOut() {
+  if (googleEnabled.value && !token) {
+    try {
+      const response = await fetch(`${apiBase}/api/v1/auth/logout`, { method: 'POST' });
+      if (!response.ok) throw new Error('Logout failed');
+    } catch {
+      authError.value = 'Die Abmeldung konnte nicht abgeschlossen werden.';
+      return;
+    }
+  }
+  clearAuth();
 }
 
 export async function handleOidcCallback(rawUrl: string) {
@@ -129,7 +155,7 @@ export async function handleOidcCallback(rawUrl: string) {
     if (!me.ok) throw new Error('Anmeldung gültig, aber kein SquadHub-Benutzerrecht vorhanden.');
     authProfile.value = await me.json() as AdminProfile;
   } catch (error) {
-    signOut();
+    clearAuth();
     authError.value = error instanceof Error ? error.message : 'Login fehlgeschlagen.';
   } finally {
     authLoading.value = false;
@@ -137,7 +163,40 @@ export async function handleOidcCallback(rawUrl: string) {
   return true;
 }
 
-export function initializeAuth() {
+async function initializeWebAuth() {
+  if (!supportsGoogle) return false;
+
+  const page = new URL(window.location.href);
+  const loginResult = page.searchParams.get('login');
+  if (loginResult === 'failed' || loginResult === 'unprovisioned') {
+    page.searchParams.delete('login');
+    window.history.replaceState({}, document.title, page.toString());
+    authError.value = loginResult === 'unprovisioned'
+      ? 'Dieses Google-Konto ist noch keinem SquadHub-Konto zugeordnet.'
+      : 'Die Google-Anmeldung ist fehlgeschlagen. Bitte versuche es erneut.';
+  }
+
+  authLoading.value = true;
+  try {
+    const providers = await fetch(`${apiBase}/api/v1/auth/providers`, { cache: 'no-store' });
+    if (!providers.ok) return false;
+    googleEnabled.value = (await providers.json() as { google?: boolean }).google === true;
+    if (!googleEnabled.value) return false;
+
+    const me = await fetch(`${apiBase}/api/v1/me`, { cache: 'no-store' });
+    if (me.ok) authProfile.value = await me.json() as AdminProfile;
+    else if (me.status !== 401) authError.value = 'Die SquadHub-Sitzung konnte nicht geladen werden.';
+    return true;
+  } catch {
+    authError.value = 'Die Anmeldung ist momentan nicht erreichbar.';
+    return googleEnabled.value;
+  } finally {
+    authLoading.value = false;
+  }
+}
+
+export async function initializeAuth() {
+  if (await initializeWebAuth() || !isOidcConfigured()) return;
   void handleOidcCallback(window.location.href);
   if (Capacitor.isNativePlatform()) {
     void CapacitorApp.addListener('appUrlOpen', ({ url }) => {

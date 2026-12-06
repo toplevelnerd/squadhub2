@@ -1,7 +1,8 @@
-import Fastify from 'fastify';
+import Fastify, { type FastifyRequest } from 'fastify';
 import { z, ZodError } from 'zod';
 import { AuthorizationError, getAllowedActions, requireAction } from './authorization/policy.js';
-import type { AdminAuthentication } from './authorization/authService.js';
+import { authenticateRequest, type AdminAuthentication } from './authorization/authService.js';
+import { registerGoogleRoutes, type GoogleLogin } from './authorization/googleRoutes.js';
 import { registerMaintenanceRoutes } from './maintenanceRoutes.js';
 import type { CatalogMutationService } from './services/catalogMutationService.js';
 import type { CatalogReader, Pagination } from './repositories/catalogRepository.js';
@@ -27,10 +28,28 @@ export interface MaintenanceDependencies {
   auth: AdminAuthentication;
   catalog: CatalogMutationService;
   reader: CatalogReader;
+  google?: GoogleLogin;
 }
 
 export function createApp(catalog: CatalogReader, maintenance?: MaintenanceDependencies) {
-  const app = Fastify({ logger: true });
+  const app = Fastify({
+    logger: {
+      serializers: {
+        req(request: FastifyRequest) {
+          return { method: request.method, url: request.url.split('?')[0] };
+        },
+      },
+    },
+  });
+
+  app.addHook('onRequest', (request, reply, done) => {
+    const path = request.url.split('?')[0];
+    if (path === '/api/v1/me' || path.startsWith('/api/v1/admin/') || path.startsWith('/api/v1/auth/')) {
+      reply.header('Cache-Control', 'no-store');
+    }
+    done();
+  });
+  registerGoogleRoutes(app, maintenance?.google);
 
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof ZodError) {
@@ -104,7 +123,7 @@ export function createApp(catalog: CatalogReader, maintenance?: MaintenanceDepen
     const { auth, reader } = maintenance;
     registerMaintenanceRoutes(app, auth, maintenance.catalog);
     app.get<{ Params: { id: string } }>('/api/v1/admin/clubs/:id', async (request, reply) => {
-      const actor = await auth.authenticate(request.headers.authorization);
+      const actor = await authenticateRequest(auth, request);
       const id = idSchema.parse(request.params.id);
       const actions = await getAllowedActions(actor, { type: 'club', id }, auth.memberships);
       if (!actions.includes('club.read')) throw new AuthorizationError(403, 'ACCESS_DENIED');
@@ -114,7 +133,7 @@ export function createApp(catalog: CatalogReader, maintenance?: MaintenanceDepen
       return { ...club, actions, teamActions };
     });
     app.get<{ Params: { id: string } }>('/api/v1/admin/clubs/:id/teams', async (request, reply) => {
-      const actor = await auth.authenticate(request.headers.authorization);
+      const actor = await authenticateRequest(auth, request);
       const id = idSchema.parse(request.params.id);
       const page = pageSchema.parse(request.query);
       await requireAction(actor, 'club.read', { type: 'club', id }, auth.memberships);

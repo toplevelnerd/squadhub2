@@ -1,5 +1,7 @@
 import pg from 'pg';
 import { createApp } from './app.js';
+import { createBrowserSessions } from './authorization/browserSessions.js';
+import { createGoogleOAuth } from './authorization/googleOAuth.js';
 import { createAdminAuthentication } from './authorization/authService.js';
 import { createOidcVerifier } from './authorization/oidc.js';
 import { createCatalogRepository } from './repositories/catalogRepository.js';
@@ -15,9 +17,17 @@ const jwksUri = process.env.OIDC_JWKS_URI;
 const verifier = issuer && audience && jwksUri
   ? createOidcVerifier({ issuer, audience, jwksUri })
   : null;
+const googleClientId = process.env.GOOGLE_OAUTH_CLIENT_ID;
+const googleClientSecret = process.env.GOOGLE_OAUTH_CLIENT_SECRET;
+const googleRedirect = process.env.GOOGLE_OAUTH_REDIRECT_URI;
+const googleOAuth = googleClientId && googleClientSecret && googleRedirect
+  ? createGoogleOAuth(googleClientId, googleClientSecret, googleRedirect)
+  : undefined;
+const sessions = googleOAuth ? createBrowserSessions(pool, googleOAuth.origin) : undefined;
 const app = createApp(createCatalogRepository(pool, true), {
   reader: createCatalogRepository(pool),
-  auth: createAdminAuthentication(pool, verifier),
+  auth: createAdminAuthentication(pool, verifier, sessions),
+  google: googleOAuth && sessions ? { oauth: googleOAuth, sessions } : undefined,
   catalog: createCatalogMutationService(pool),
 });
 

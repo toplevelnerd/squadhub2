@@ -1,9 +1,17 @@
+import type { FastifyRequest } from 'fastify';
 import type { Pool } from 'pg';
 import { AuthorizationError, type Actor, type MembershipLookup } from './policy.js';
 import type { TokenVerifier } from './oidc.js';
+import { readCookie, sessionCookieName, type BrowserSessions } from './browserSessions.js';
+
+type BrowserRequest = Pick<FastifyRequest, 'headers' | 'method'>;
+
+export function authenticateRequest(auth: AdminAuthentication, request: BrowserRequest) {
+  return auth.authenticate(request.headers.authorization, request);
+}
 
 export interface AdminAuthentication {
-  authenticate(authorization: string | undefined): Promise<Actor>;
+  authenticate(authorization: string | undefined, request?: BrowserRequest): Promise<Actor>;
   listClubRoles(actor: Actor): Promise<{ clubId: string; clubName: string; role: 'manager' | 'editor' }[]>;
   memberships: MembershipLookup;
 }
@@ -11,9 +19,21 @@ export interface AdminAuthentication {
 export function createAdminAuthentication(
   pool: Pool,
   verifier: TokenVerifier | null,
+  sessions?: BrowserSessions,
 ): AdminAuthentication {
   return {
-    async authenticate(header) {
+    async authenticate(header, request) {
+      if (!header && sessions) {
+        const token = readCookie(request?.headers.cookie, sessionCookieName);
+        if (!token) throw new AuthorizationError(401, 'LOGIN_REQUIRED');
+        if (request && request.method !== 'GET' && request.method !== 'HEAD' &&
+            request.headers.origin !== sessions.origin) {
+          throw new AuthorizationError(403, 'INVALID_ORIGIN');
+        }
+        const actor = await sessions.resolve(token);
+        if (!actor) throw new AuthorizationError(401, 'LOGIN_REQUIRED');
+        return actor;
+      }
       if (!verifier) throw new AuthorizationError(503, 'AUTH_NOT_CONFIGURED');
       if (!header?.startsWith('Bearer ') || header.length <= 7) {
         throw new AuthorizationError(401, 'LOGIN_REQUIRED');

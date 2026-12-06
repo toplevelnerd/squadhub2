@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import type { AdminAuthentication } from './authorization/authService.js';
+import { authenticateRequest, type AdminAuthentication } from './authorization/authService.js';
 import type { CatalogMutationService } from './services/catalogMutationService.js';
 
 const uuid = z.uuid();
@@ -61,7 +61,7 @@ export function registerMaintenanceRoutes(
   });
 
   app.get('/api/v1/me', async (request) => {
-    const actor = await auth.authenticate(request.headers.authorization);
+    const actor = await authenticateRequest(auth, request);
     return {
       userId: actor.id,
       systemAdmin: actor.systemAdmin,
@@ -70,14 +70,14 @@ export function registerMaintenanceRoutes(
   });
 
   app.post('/api/v1/admin/clubs', async (request, reply) => {
-    const actor = await auth.authenticate(request.headers.authorization);
+    const actor = await authenticateRequest(auth, request);
     const input = newClubSchema.parse(request.body);
     const club = await catalog.createClub(actor, input);
     return reply.status(201).send(club);
   });
 
   app.put<{ Params: { id: string } }>('/api/v1/admin/clubs/:id', async (request, reply) => {
-    const actor = await auth.authenticate(request.headers.authorization);
+    const actor = await authenticateRequest(auth, request);
     const id = uuid.parse(request.params.id);
     const input = clubSchema.parse(request.body);
     const club = await catalog.updateClub(actor, id, input);
@@ -86,7 +86,7 @@ export function registerMaintenanceRoutes(
   });
 
   app.put<{ Params: { id: string } }>('/api/v1/admin/clubs/:id/publication', async (request, reply) => {
-    const actor = await auth.authenticate(request.headers.authorization);
+    const actor = await authenticateRequest(auth, request);
     const id = uuid.parse(request.params.id);
     const { published } = z.strictObject({ published: z.boolean() }).parse(request.body);
     const club = await catalog.setClubPublication(actor, id, published);
@@ -95,7 +95,7 @@ export function registerMaintenanceRoutes(
   });
 
   app.post<{ Params: { id: string } }>('/api/v1/admin/clubs/:id/teams', async (request, reply) => {
-    const actor = await auth.authenticate(request.headers.authorization);
+    const actor = await authenticateRequest(auth, request);
     const clubId = uuid.parse(request.params.id);
     const input = teamSchema.parse(request.body);
     const team = await catalog.createTeam(actor, clubId, input);
@@ -103,7 +103,7 @@ export function registerMaintenanceRoutes(
   });
 
   app.get<{ Params: { id: string } }>('/api/v1/admin/teams/:id', async (request, reply) => {
-    const actor = await auth.authenticate(request.headers.authorization);
+    const actor = await authenticateRequest(auth, request);
     const id = uuid.parse(request.params.id);
     const team = await catalog.getTeamEditor(actor, id);
     if (!team) return reply.status(404).send({ error: { code: 'TEAM_NOT_FOUND' } });
@@ -111,7 +111,7 @@ export function registerMaintenanceRoutes(
   });
 
   app.put<{ Params: { id: string } }>('/api/v1/admin/teams/:id', async (request, reply) => {
-    const actor = await auth.authenticate(request.headers.authorization);
+    const actor = await authenticateRequest(auth, request);
     const id = uuid.parse(request.params.id);
     const input = teamSchema.parse(request.body);
     const team = await catalog.updateTeam(actor, id, input);

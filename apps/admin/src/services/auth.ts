@@ -32,6 +32,22 @@ const googleEnabled = ref(false);
 const supportsGoogle = !Capacitor.isNativePlatform() &&
   (!apiBase || new URL(apiBase, window.location.origin).origin === window.location.origin);
 
+function requestAuthProfile() {
+  return fetch(`${apiBase}/api/v1/me`, {
+    headers: { Accept: 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    cache: 'no-store',
+  });
+}
+
+export async function refreshClubRoles() {
+  const current = authProfile.value;
+  if (!current) return;
+  const response = await requestAuthProfile();
+  if (!response.ok) throw new Error('Die Vereinsliste konnte nicht aktualisiert werden.');
+  const profile = await response.json() as AdminProfile;
+  if (authProfile.value === current) current.clubRoles = profile.clubRoles;
+}
+
 export function usesGoogleLogin() { return googleEnabled.value; }
 
 export function getAccessToken() { return token; }
@@ -148,10 +164,7 @@ export async function handleOidcCallback(rawUrl: string) {
     const payload = await response.json() as { access_token?: string };
     if (!payload.access_token) throw new Error('Kein Access-Token erhalten.');
     token = payload.access_token;
-    const me = await fetch(`${apiBase}/api/v1/me`, {
-      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
-      cache: 'no-store',
-    });
+    const me = await requestAuthProfile();
     if (!me.ok) throw new Error('Anmeldung gültig, aber kein SquadHub-Benutzerrecht vorhanden.');
     authProfile.value = await me.json() as AdminProfile;
   } catch (error) {
@@ -183,7 +196,7 @@ async function initializeWebAuth() {
     googleEnabled.value = (await providers.json() as { google?: boolean }).google === true;
     if (!googleEnabled.value) return false;
 
-    const me = await fetch(`${apiBase}/api/v1/me`, { cache: 'no-store' });
+    const me = await requestAuthProfile();
     if (me.ok) authProfile.value = await me.json() as AdminProfile;
     else if (me.status !== 401) authError.value = 'Die SquadHub-Sitzung konnte nicht geladen werden.';
     return true;

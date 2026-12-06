@@ -90,6 +90,17 @@ describe('secured catalog maintenance', () => {
       logoUrl: null, primaryColor: '#223344', secondaryColor: null,
     });
     clubId = club.id;
+    await expect(authCatalog(pool).listClubRoles(admin)).resolves.toEqual([
+      { clubId, clubName: 'Pirates Test', role: 'manager' },
+    ]);
+    const assignment = await pool.query(
+      `SELECT after_value FROM domain_audit_events
+       WHERE club_id = $1 AND actor_user_id = $2 AND action = 'club.membership.assign'`,
+      [clubId, admin.id],
+    );
+    expect(assignment.rows).toEqual([
+      { after_value: { userId: admin.id, role: 'manager', source: 'club_creation' } },
+    ]);
 
     await expect(service.updateClub(outsider, clubId, {
       name: 'Blocked', shortName: null, logoUrl: null,

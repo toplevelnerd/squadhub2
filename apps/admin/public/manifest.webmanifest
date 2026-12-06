@@ -1,0 +1,20 @@
+{
+  "id": "/",
+  "name": "SquadHub Datenpflege",
+  "short_name": "SquadHub",
+  "description": "Vereins- und Mannschaftsdaten verwalten",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f5f7fb",
+  "theme_color": "#132438",
+  "lang": "de",
+  "icons": [
+    {
+      "src": "/icons/squadhub.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

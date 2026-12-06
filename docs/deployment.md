@@ -44,11 +44,11 @@ Die OIDC-Variablen sind öffentliche Clientkonfiguration (keine Client-Secrets).
    - `incoming/`: Schreibrechte nur für den GitHub-Deploy-SSH-Benutzer, z. B. `gregor`, Modus 0700.
    - `releases/`, `rollbacks/`: root-owned.
    - `backups/`: `squadhub2`-owned, Modus 0700 (Helfer erstellt dies selbst).
-3. `/etc/squadhub2/backend.env` **root-owned, Group `squadhub2`, Modus 0640**; mindestens `DATABASE_URL`, `HOST=127.0.0.1`, `PORT=3101`. Für Editor-Schreibzugriff ferner `OIDC_ISSUER`, `OIDC_AUDIENCE`, `OIDC_JWKS_URI`. Keine Datenbank-Credentials in GitHub-Vite-Variablen.
+3. `/etc/squadhub2/backend.env` **root-owned, Modus 0600**; der feste Benutzer `squadhub2` erhält gezielte Leseberechtigung per ACL sowie Traverse-Recht auf `/etc/squadhub2`; mindestens `DATABASE_URL`, `HOST=127.0.0.1`, `PORT=3101`. Für Editor-Schreibzugriff ferner `OIDC_ISSUER`, `OIDC_AUDIENCE`, `OIDC_JWKS_URI`. Keine Datenbank-Credentials in GitHub-Vite-Variablen.
 4. PostgreSQL-Client `pg_dump`, `flock`, `tar`, `curl` und Node unter `/usr/local/bin/node` installieren/prüfen. `pg_dump` muss zur DB-Version passen; der App-Benutzer benötigt Backup-/Schema-Migrationsrechte.
-5. Root-owned Helfer aus dem geprüften Commit installieren:
+5. Root-owned Helfer aus einem geprüften Commit installieren. **Nur die gehärtete Fassung verwenden:** Sie kopiert das hochgeladene Archiv in einen root-kontrollierten Staging-Bereich und entpackt es als unprivilegierter Benutzer `squadhub2` (niemals als root). Außerdem übergibt sie die DB-Zugangsdaten nicht als `pg_dump`-Argument. Installieren:
    `sudo install -o root -g root -m 0755 infrastructure/deploy/deploy-squadhub2.sh /usr/local/sbin/deploy-squadhub2`.
-   Per sudoers dem SSH-Deploy-Benutzer **nur dieses Kommando** ohne Passwort erlauben. Beispiel sudoers-Regel:
+   Erst nach Installation und Prüfung der gehärteten Fassung per sudoers dem SSH-Deploy-Benutzer **nur dieses Kommando** ohne Passwort erlauben. Beispiel sudoers-Regel:
    `gregor ALL=(root) NOPASSWD: /usr/local/sbin/deploy-squadhub2`.
    Systemd wird ausschließlich über den installierten Helfer neu gestartet.
 6. `current` muss ein Symlink auf eine vorhandene Release-/App-Struktur unter `/data/apps/squadhub2/` sein oder für eine Erstinstallation fehlen. Liegt dort ein echtes Verzeichnis, dieses **vorher bewusst sichern und manuell in ein Release verschieben**. Nicht automatisiert überschreiben.

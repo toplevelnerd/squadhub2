@@ -85,7 +85,7 @@ if [[ -e "$current" && ! -L "$current" ]]; then
   echo "$current must be a symlink; legacy directory requires a one-time controlled migration" >&2
   exit 1
 fi
-if [[ ! -f "$archive" || ! -f "$ENV_FILE" ]]; then
+if [[ ! -f "$archive" || -L "$archive" || ! -f "$ENV_FILE" ]]; then
   echo "missing release archive or $ENV_FILE" >&2
   exit 1
 fi
@@ -93,7 +93,13 @@ if [[ ! -x "$NODE" ]] || ! command -v pg_dump >/dev/null; then
   echo "Node 22+ and pg_dump are required on the deployment host" >&2
   exit 1
 fi
-if [[ "$(sha256sum "$archive" | cut -d ' ' -f 1)" != "$checksum" ]]; then
+# Copy mutable uploads into root-owned staging before validating them.
+# The upload user cannot change the staged file during verification.
+install -d -o root -g "$APP_USER" -m 0750 "$ROOT/staging"
+staged_archive="$ROOT/staging/$release_sha.tar.gz"
+install -o root -g "$APP_USER" -m 0640 -- "$archive" "$staged_archive"
+trap 'rm -f -- "$staged_archive"' EXIT
+if [[ "$(sha256sum "$staged_archive" | cut -d ' ' -f 1)" != "$checksum" ]]; then
   echo "archive checksum mismatch" >&2
   exit 1
 fi
@@ -105,7 +111,7 @@ while IFS= read -r entry; do
       exit 1
       ;;
   esac
-done < <(tar -tzf "$archive")
+done < <(runuser -u "$APP_USER" -- tar -tzf "$staged_archive")
 
 if [[ -e "$candidate" ]]; then
   if [[ -L "$current" && "$(readlink "$current")" == "$candidate" ]]; then
@@ -117,8 +123,12 @@ if [[ -e "$candidate" ]]; then
 fi
 
 mkdir -p "$ROOT/releases" "$ROOT/rollbacks"
-mkdir -m 0755 "$candidate"
-tar -xzf "$archive" -C "$candidate" --no-same-owner
+# Never extract uploaded content as root: archives can contain symlinks and
+# hardlinks. The unprivileged application user owns the unpacked release.
+install -d -o "$APP_USER" -g "$APP_USER" -m 0755 "$candidate"
+runuser -u "$APP_USER" -- tar -xzf "$staged_archive" -C "$candidate" \
+  --no-same-owner --no-same-permissions
+runuser -u "$APP_USER" -- chmod -R a+rX "$candidate"
 test -f "$candidate/apps/backend/dist/server.js"
 test -f "$candidate/apps/backend/dist/db/migrate.js"
 test -f "$candidate/apps/backend/migrations/0001_catalog.sql"
@@ -128,14 +138,29 @@ test "$(cat "$candidate/release.sha")" = "$release_sha"
 
 # A snapshot is taken before schema changes. SQL rollback is not automatic.
 install -d -o "$APP_USER" -g "$APP_USER" -m 0700 "$ROOT/backups"
-db_url="$(runuser -u "$APP_USER" -- "$NODE" --env-file="$ENV_FILE" -p 'process.env.DATABASE_URL || ""')"
-if [[ -z "$db_url" ]]; then
-  echo "DATABASE_URL is missing from backend.env" >&2
-  exit 1
-fi
-runuser -u "$APP_USER" -- pg_dump --format=custom --no-owner \
-  --file="$ROOT/backups/$release_sha.dump" --dbname="$db_url"
-unset db_url
+# Credentials are injected only into the backup process environment,
+# never passed as a command-line connection string visible in process listings.
+runuser -u "$APP_USER" -- "$NODE" --env-file="$ENV_FILE" -e '
+  const { spawnSync } = require("node:child_process");
+  const raw = process.env.DATABASE_URL;
+  if (!raw) throw new Error("DATABASE_URL is required");
+  const db = new URL(raw);
+  const env = {
+    ...process.env,
+    PGHOST: db.hostname,
+    PGPORT: db.port || "5432",
+    PGUSER: decodeURIComponent(db.username),
+    PGPASSWORD: decodeURIComponent(db.password),
+    PGDATABASE: decodeURIComponent(db.pathname.slice(1)),
+  };
+  if (db.searchParams.has("sslmode")) {
+    env.PGSSLMODE = db.searchParams.get("sslmode");
+  }
+  const result = spawnSync("pg_dump", [
+    "--format=custom", "--no-owner", "--file=" + process.argv[1]
+  ], { env, stdio: "inherit" });
+  process.exit(result.status ?? 1);
+' "$ROOT/backups/$release_sha.dump"
 
 (
   cd "$candidate/apps/backend"

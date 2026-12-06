@@ -37,6 +37,8 @@ const brandedValue = z.strictObject({
     }
   }
 });
+const competitionEntrySchema = z.strictObject({ competitionSeasonId: uuid });
+
 const teamSchema = z.strictObject({
   ageGroupId: uuid,
   variantCode: z.string().trim().max(20).regex(/^[A-Z0-9_]*$/),
@@ -92,6 +94,21 @@ export function registerMaintenanceRoutes(
     const team = await catalog.createTeam(actor, clubId, input);
     return reply.status(201).send(team);
   });
+
+  app.post<{ Params: { clubId: string; teamId: string } }>(
+    '/api/v1/admin/clubs/:clubId/teams/:teamId/competition-entries',
+    async (request, reply) => {
+      const actor = await auth.authenticate(request.headers.authorization);
+      const clubId = uuid.parse(request.params.clubId);
+      const teamId = uuid.parse(request.params.teamId);
+      const { competitionSeasonId } = competitionEntrySchema.parse(request.body);
+      const entry = await catalog.createCompetitionEntry(actor, clubId, teamId, competitionSeasonId);
+      if (!entry) {
+        return reply.status(404).send({ error: { code: 'TEAM_OR_COMPETITION_SEASON_NOT_FOUND' } });
+      }
+      return reply.status(201).send(entry);
+    },
+  );
 
   app.get<{ Params: { id: string } }>('/api/v1/admin/teams/:id', async (request, reply) => {
     const actor = await auth.authenticate(request.headers.authorization);

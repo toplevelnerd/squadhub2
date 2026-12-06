@@ -1,5 +1,10 @@
 export type ClubRole = 'manager' | 'editor';
-export type Action = 'club.create' | 'club.update' | 'team.create' | 'team.update';
+export type Action =
+  | 'club.create'
+  | 'club.update'
+  | 'team.create'
+  | 'team.update'
+  | 'competition.entry.create';
 export interface Actor {
   id: string;
   systemAdmin: boolean;
@@ -29,7 +34,7 @@ export async function requireAction(
   const membership = await memberships.getMembership(actor.id, clubId);
   if (!membership) throw new AuthorizationError(403, 'ACCESS_DENIED');
   const actions: Record<ClubRole, Action[]> = {
-    manager: ['club.update', 'team.create', 'team.update'],
+    manager: ['club.update', 'team.create', 'team.update', 'competition.entry.create'],
     editor: ['team.update'],
   };
   if (!actions[membership.role].includes(action)) {

@@ -39,6 +39,13 @@ export interface TeamEditor extends TeamInput {
   clubId: string;
 }
 
+export interface CompetitionEntry {
+  id: string;
+  competitionSeasonId: string;
+  teamId: string;
+  seasonId: string;
+}
+
 export interface CatalogMutationService {
   listSportTypes(): Promise<{ id: string; code: string; label: string }[]>;
   listAgeGroups(sportTypeId: string): Promise<{ id: string; label: string; code: string }[]>;
@@ -48,6 +55,12 @@ export interface CatalogMutationService {
   updateClub(actor: Actor, clubId: string, input: ClubInput): Promise<PublicClub | null>;
   createTeam(actor: Actor, clubId: string, input: TeamInput): Promise<PublicTeam>;
   updateTeam(actor: Actor, teamId: string, input: TeamInput): Promise<PublicTeam | null>;
+  createCompetitionEntry(
+    actor: Actor,
+    clubId: string,
+    teamId: string,
+    competitionSeasonId: string,
+  ): Promise<CompetitionEntry | null>;
 }
 
 function roleLookup(client: PoolClient): MembershipLookup {
@@ -90,7 +103,7 @@ export function createCatalogMutationService(pool: Pool): CatalogMutationService
     client: PoolClient,
     actor: Actor,
     action: string,
-    resourceType: 'club' | 'team',
+    resourceType: 'club' | 'team' | 'competition_entry',
     resourceId: string,
     clubId: string,
     before: unknown,
@@ -257,6 +270,36 @@ export function createCatalogMutationService(pool: Pool): CatalogMutationService
       const team = await publicCatalog.getTeam(teamId);
       if (!team) throw new Error('Team missing after insert');
       return team;
+    },
+    async createCompetitionEntry(actor, clubId, teamId, competitionSeasonId) {
+      return transact(actor, 'competition.entry.create', clubId, async (client) => {
+        const { rows: [registration] } = await client.query<{ season_id: string; sport_type_id: string }>(
+          `SELECT cs.season_id, c.sport_type_id
+           FROM teams t
+           JOIN clubs c ON c.id = t.club_id
+           CROSS JOIN competition_seasons cs
+           WHERE t.id = $1 AND t.club_id = $2 AND t.is_active AND cs.id = $3
+           FOR SHARE OF t, cs`,
+          [teamId, clubId, competitionSeasonId],
+        );
+        if (!registration) return null;
+
+        const { season_id: seasonId, sport_type_id: sportTypeId } = registration;
+        await client.query(
+          `INSERT INTO team_seasons (team_id, season_id, club_id, sport_type_id)
+           VALUES ($1, $2, $3, $4) ON CONFLICT (team_id, season_id) DO NOTHING`,
+          [teamId, seasonId, clubId, sportTypeId],
+        );
+        const { rows: [entry] } = await client.query<CompetitionEntry>(
+          `INSERT INTO competition_entries (competition_season_id, team_id, season_id, sport_type_id)
+           VALUES ($1, $2, $3, $4)
+           RETURNING id, competition_season_id AS "competitionSeasonId",
+             team_id AS "teamId", season_id AS "seasonId"`,
+          [competitionSeasonId, teamId, seasonId, sportTypeId],
+        );
+        await audit(client, actor, 'competition.entry.create', 'competition_entry', entry.id, clubId, null, entry);
+        return entry;
+      });
     },
     async updateTeam(actor, teamId, input) {
       const updated = await (async () => {

@@ -1,16 +1,29 @@
 # SquadHub2
 
-SquadHub2 ist eine eigenständig gehostete Sportvereins-Datenplattform. **Wix ist ausschließlich Präsentations-/Integrationsschicht**, nicht Datenspeicher oder Domain-Backend.
+Extern gehostete, normalisierte Plattform für Sportclubs. **Wix ist ausschließlich Präsentations-/Integrationsschicht.** Architektur nach den übertragbaren Regeln von Yatrooo/Vialiba: Backend/Domain, PostgreSQL, Admin, API-Verträge und GitHub CI sind eigenständig.
 
-## Projekt
+## Workspaces
 
-- [Issues – Epic → Feature → Use Case → Task](https://github.com/toplevelnerd/squadhub2/issues)
-- [Plattformarchitektur #1](https://github.com/toplevelnerd/squadhub2/issues/1)
-- [Relationales Datenmodell #10](https://github.com/toplevelnerd/squadhub2/issues/10)
-- [Clubs, Teams, Verbände #2](https://github.com/toplevelnerd/squadhub2/issues/2)
+- `apps/backend` — TypeScript / Fastify / PostgreSQL, versionierte HTTP-API und SQL-Migrationen.
+- `apps/admin` — separate Vue 3 / Vite Dateneditor-Webanwendung (zunächst Read-only Club/Team-Basis).
+- `packages/wix` — reserviert für Wix-Studio-Komponenten nach SDK-Abklärung.
 
-## Entwicklung
+## Setup
 
-Entwickelt wird über **Feature-Branches, Pull Requests und GitHub-hosted Actions**. Keine direkten Feature-Pushes auf `main`. Fachregeln und Berechtigungen liegen ausschließlich im Backend; die Oberfläche verarbeitet versionierte API-Verträge.
+`npm ci` — abhängigkeiten reproduzierbar installieren.
 
-Die erste technische Ausbaustufe baut das SQL-Schema und die Club-/Team-Domain auf. API, Dateneditor und Wix-Komponenten folgen auf dieser geprüften Basis.
+`DATABASE_URL` per Environment setzen, `npm run db:migrate` für die SQL-Migrationen. `npm run check` führt Typecheck, Lint, Domain-Tests und Builds aus. **CI und Tests werden gemäß [AGENTS.md](AGENTS.md) ausschließlich auf GitHub-hosted Actions ausgeführt.**
+
+## Status
+
+Initialer Vertical Slice: relationale Sportart-/Club-/Altersklasse-/Team- und Verbandsschemata, vererbte Club-Branding-Defaults, öffentliche Read-API, Admin-Read-UI. Mutierende APIs und personenbezogene Daten bleiben bis zur Umsetzung der zentralen Auth/Authorization-Richtlinien deaktiviert.
+
+## Issue-Navigation
+
+- [Architektur #1](https://github.com/toplevelnerd/squadhub2/issues/1)
+- [Datenmodell #10](https://github.com/toplevelnerd/squadhub2/issues/10)
+- [Club-Defaults #12](https://github.com/toplevelnerd/squadhub2/issues/12)
+- [Teams #14](https://github.com/toplevelnerd/squadhub2/issues/14)
+- [Wix SDK Spike #83](https://github.com/toplevelnerd/squadhub2/issues/83)
+
+Nicht entschieden: Stammclubwechsel-Freigabe, Primary Team über Clubgrenzen, Subscription/Auth-Mapping. Keine verdeckte Festlegung.

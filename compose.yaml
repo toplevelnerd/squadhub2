@@ -1,0 +1,19 @@
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: squadhub2
+      POSTGRES_USER: squadhub2
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-squadhub2_dev}
+    ports:
+      - "5432:5432"
+    volumes:
+      - squadhub2_postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U squadhub2 -d squadhub2"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  squadhub2_postgres:

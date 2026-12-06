@@ -1,0 +1,18 @@
+# Reference only: verify/adjust the existing squadhub2-backend.service
+# rather than overwriting the installed unit without review.
+[Unit]
+Description=SquadHub2 backend
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+DynamicUser=yes
+WorkingDirectory=/data/apps/squadhub2/current/apps/backend
+EnvironmentFile=/etc/squadhub2/backend.env
+ExecStart=/usr/local/bin/node dist/server.js
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

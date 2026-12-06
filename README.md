@@ -27,3 +27,7 @@ Initialer Vertical Slice: relationale Sportart-/Club-/Altersklasse-/Team- und Ve
 - [Wix SDK Spike #83](https://github.com/toplevelnerd/squadhub2/issues/83)
 
 Nicht entschieden: Stammclubwechsel-Freigabe, Primary Team über Clubgrenzen, Subscription/Auth-Mapping. Keine verdeckte Festlegung.
+
+## CI-Deployment
+
+[Deployment-Anleitung](docs/deployment.md) – PR: vollständige CI, auf `main` anschließend automatisches Release für Backend + Ionic-PWA, **nur** wenn die GitHub-Variable `SQUADHUB_DEPLOY_ENABLED=true` und die SSH-/Host-Konfiguration vollständig eingerichtet sind. Das Deployment verwendet `/data/apps/squadhub2/releases/<SHA>`, atomaren `current`-Symlink, Datenbank-Dump vor Migration, Readiness-/HTTPS-Prüfungen und App-Rollback. Die Einrichtung des Servers und der GitHub-Secrets erfolgt einmalig separat.

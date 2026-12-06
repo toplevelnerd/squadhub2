@@ -34,6 +34,9 @@ const reader: CatalogReader = {
   async getClub(id) { return id === clubId ? club : null; },
   async listTeams(id) { return id === clubId ? [team] : []; },
   async getTeam(id) { return id === teamId ? team : null; },
+  async listClubFederations() { return []; },
+  async getFederation() { return null; },
+  async listFederationAgeGroups() { return []; },
 };
 
 describe('public catalog API', () => {

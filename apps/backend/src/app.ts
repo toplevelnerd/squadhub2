@@ -11,6 +11,9 @@ const pageSchema = z.object({
   offset: z.coerce.number().int().min(0).default(0),
 });
 const idSchema = z.uuid();
+const asOfSchema = z.object({
+  on: z.iso.date().refine((on) => !on.startsWith('0000-')),
+});
 
 function pageResponse<T>(items: T[], page: Pagination) {
   return {
@@ -84,6 +87,24 @@ export function createApp(catalog: CatalogReader, maintenance?: MaintenanceDepen
     const team = await catalog.getTeam(id);
     if (!team) return reply.status(404).send({ error: { code: 'TEAM_NOT_FOUND' } });
     return team;
+  });
+
+  app.get<{ Params: { id: string } }>('/api/v1/clubs/:id/federations', async (request, reply) => {
+    const id = idSchema.parse(request.params.id);
+    const { on } = asOfSchema.parse(request.query);
+    if (!(await catalog.getClub(id))) {
+      return reply.status(404).send({ error: { code: 'CLUB_NOT_FOUND' } });
+    }
+    return { items: await catalog.listClubFederations(id, on) };
+  });
+
+  app.get<{ Params: { id: string } }>('/api/v1/federations/:id/age-groups', async (request, reply) => {
+    const id = idSchema.parse(request.params.id);
+    const { on } = asOfSchema.parse(request.query);
+    if (!(await catalog.getFederation(id))) {
+      return reply.status(404).send({ error: { code: 'FEDERATION_NOT_FOUND' } });
+    }
+    return { items: await catalog.listFederationAgeGroups(id, on) };
   });
 
   if (maintenance) registerMaintenanceRoutes(app, maintenance.auth, maintenance.catalog);

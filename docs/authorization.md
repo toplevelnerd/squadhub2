@@ -2,12 +2,36 @@
 
 ## Trennung der Verantwortung
 
-- Externer OIDC-Provider verwaltet Passwort und Login; SquadHub2 akzeptiert ausschließlich **RS256-signierte Access-Tokens** mit konfiguriertem Issuer + API-Audience. Verifizierte `(issuer, sub)`-Identität wird gegen `user_identities` aufgelöst. Nur bekannte, ausdrücklich provisionierte Identitäten erhalten Zugriff.
+- Google authentifiziert das Konto über OpenID Connect. SquadHub2 prüft das signierte ID-Token serverseitig und stellt nach Zuordnung der `(issuer, sub)`-Identität eine eigene Browser-Sitzung aus. Der bestehende OIDC-Bearer-Zugang bleibt separat konfigurierbar. Nur ausdrücklich provisionierte Identitäten erhalten Zugriff.
 - API-Backend entscheidet jede Schreibberechtigung für die konkrete Resource und wiederholt die Prüfung bei jeder Mutation. Client-Anzeigen von Actions sind UX, kein Berechtigungsnachweis.
 - `system_administrators` werden ausschließlich kontrolliert über Server-CLI provisioniert; kein automatischer `first-login admin`.
 - Ein Club-Manager darf seinen Club und seine Teams pflegen. Club-Editor darf Teamdaten bearbeiten; Fremdclubs sind nicht editierbar. Rollen/Rechte leben im Backend, nicht in Wix oder Ionic.
 
-## Backend-Konfiguration
+## Google für app.squadhub.cloud einrichten
+
+Im SquadHub-Projekt in der Google Auth Platform einen OAuth-Client vom Typ **Webanwendung** verwenden und als autorisierte Weiterleitungs-URI exakt folgenden Wert eintragen:
+
+```text
+https://app.squadhub.cloud/api/v1/auth/google/callback
+```
+
+Client-ID und Secret in `/etc/squadhub2/backend.env` auf dem Server setzen. Der Google-Client wird zur Laufzeit erkannt und braucht keine Build-Variable.
+
+```dotenv
+GOOGLE_OAUTH_CLIENT_ID=<SquadHub-Web-Client-ID>
+GOOGLE_OAUTH_CLIENT_SECRET=<SquadHub-Web-Client-Secret>
+GOOGLE_OAUTH_REDIRECT_URI=https://app.squadhub.cloud/api/v1/auth/google/callback
+```
+
+Beim ersten Admin wird der bereits verifizierte Google-`sub` als Identität verwendet. Wenn dasselbe Google-Konto in Vialiba angemeldet wurde, kann ein autorisierter Betreiber den `provider_subject` aus dessen `user_identities` für `provider = 'google'` übernehmen. Google verwendet einen stabilen `sub` für das Konto. Die E-Mail-Adresse dient nicht zur Verknüpfung. Die CLI muss mit der SquadHub-`DATABASE_URL` laufen. Im installierten Release ist sie unter `apps/backend/dist/authorization/bootstrapSystemAdmin.js` verfügbar.
+
+```bash
+node /data/apps/squadhub2/current/apps/backend/dist/authorization/bootstrapSystemAdmin.js https://accounts.google.com '<verifizierter-google-sub>'
+```
+
+Dienst nach der Konfiguration neu starten. `GET /api/v1/auth/providers` zeigt `{"google":true}`, sobald die Konfiguration aktiv ist. Danach den Login in der Web-App mit dem provisionierten Konto prüfen. Die App speichert eine widerrufbare Sitzung mit einem zwölf Stunden gültigen Secure-HttpOnly-Cookie. Google-Tokens bleiben beim Backend. Bei HTTP-Logs am Reverse Proxy den Query-String des OAuth-Callbacks auslassen.
+
+## Optionaler OIDC-Bearer-Zugang
 
 Setze serverseitig (nicht im Vite-Bundle):
 
@@ -18,7 +42,7 @@ OIDC_JWKS_URI=https://<dein-issuer>/.well-known/jwks.json
 DATABASE_URL=postgresql://...
 ```
 
-Beim Fehlen der OIDC-Konfiguration antworten Admin-Endpunkte mit **503 AUTH_NOT_CONFIGURED**. Öffentliche Club-/Team-Reads funktionieren weiterhin. Ein nicht bekanntes OIDC-Konto erhält **403 ACCOUNT_NOT_PROVISIONED**, ein ungültiges Token **401 INVALID_TOKEN**.
+Wenn beide Verfahren unkonfiguriert sind, antworten Admin-Endpunkte mit **503 AUTH_NOT_CONFIGURED**. Öffentliche Club-/Team-Reads funktionieren weiterhin. Ein nicht bekanntes OIDC-Konto erhält **403 ACCOUNT_NOT_PROVISIONED**, ein ungültiges Token **401 INVALID_TOKEN**.
 
 Provisions-CLI auf dem Server mit der **verifizierten Provider-Subject-ID**, niemals anhand der E-Mail-Adresse:
 

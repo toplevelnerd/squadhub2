@@ -16,7 +16,7 @@ import TeamEditor from './components/TeamEditor.vue';
 import { catalogApi, type ClubRecord, type TeamRecord, type ClubDraft, type TeamDraft, type SportType, type AgeGroup } from './services/catalogApi.js';
 import {
   authProfile, authError, authLoading, signIn, signOut, initializeAuth,
-  isAuthConfigured,
+  isAuthConfigured, usesGoogleLogin,
 } from './services/auth.js';
 
 type Section = 'clubs' | 'teams' | 'players' | 'competitions' | 'games' | 'settings';
@@ -212,7 +212,7 @@ function setOnlineStatus() { offline.value = !navigator.onLine; }
 onMounted(() => {
   window.addEventListener('online', setOnlineStatus);
   window.addEventListener('offline', setOnlineStatus);
-  initializeAuth();
+  void initializeAuth();
 });
 onUnmounted(() => {
   window.removeEventListener('online', setOnlineStatus);
@@ -268,7 +268,7 @@ onUnmounted(() => {
             <IonIcon :icon="cloudOfflineOutline" /> Offline – Datenänderungen sind nicht verfügbar.
           </div>
           <div v-if="authError" class="notice danger" role="alert">{{ authError }}</div>
-          <div v-if="!isAuthConfigured()" class="notice" role="status">
+          <div v-if="!authLoading && !isAuthConfigured()" class="notice" role="status">
             Die Anmeldung für die Vereinspflege ist noch nicht eingerichtet.
           </div>
           <div v-if="error" class="notice danger" role="alert">{{ error }}</div>
@@ -276,7 +276,7 @@ onUnmounted(() => {
 
           <template v-if="!authProfile">
             <IonButton v-if="isAuthConfigured()" :disabled="authLoading || offline" @click="signIn">
-              Anmelden
+              {{ usesGoogleLogin() ? 'Mit Google anmelden' : 'Anmelden' }}
             </IonButton>
           </template>
 

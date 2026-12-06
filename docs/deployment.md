@@ -83,7 +83,7 @@ Gib den **privaten Schlüssel nicht im Chat aus**. Dessen Inhalt ausschließlich
 | Variable | `SQUADHUB_OIDC_CLIENT_ID` | Öffentliche OIDC SPA Client-ID |
 | Variable | `SQUADHUB_OIDC_AUDIENCE` | Backend-API Audience |
 
-OIDC-Variablen sind für die **Pflege-Anmeldung** erforderlich. Ohne OIDC bleibt die PWA öffentlich lesbar, Änderungen können nicht angemeldet/geschrieben werden. `OIDC_ISSUER`, `OIDC_AUDIENCE` und `OIDC_JWKS_URI` gehören ausschließlich in die Server-`backend.env`.
+Der direkte Google-Login der Web-App wird zur Laufzeit über `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` und `GOOGLE_OAUTH_REDIRECT_URI` in `/etc/squadhub2/backend.env` aktiviert. Callback und Erstadmin stehen in der [Anleitung zur Anmeldung](authorization.md#google-für-appsquadhubcloud-einrichten). Die `SQUADHUB_OIDC_*`-Variablen sind für den optionalen OIDC-Bearer-Zugang bestimmt. Dessen Backend-Konfiguration steht ebenfalls in `backend.env`.
 
 **6. Erstes Deployment:** Unter `Actions → SquadHub2 CI → Run workflow → main` startet ein neuer vollständiger CI-Lauf samt optionalem Deploy. Nach erfolgreichem Smoke ist `https://app.squadhub.cloud` auf dem aktuellen Release.
 

@@ -1,4 +1,5 @@
 import pg from 'pg';
+import { createBrowserSessions } from '../authorization/browserSessions.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createCatalogRepository } from '../repositories/catalogRepository.js';
 import { createCatalogMutationService, type TeamInput } from '../services/catalogMutationService.js';
@@ -224,5 +225,26 @@ describe('secured catalog maintenance', () => {
     } finally {
       await app.close();
     }
+  });
+});
+
+describe('browser sessions in PostgreSQL', () => {
+  it('only issues sessions for mapped identities and removes them on revocation', async () => {
+    const sessions = createBrowserSessions(pool, 'https://app.squadhub.cloud');
+    const identity = { issuer: 'https://accounts.google.com', subject: 'google-session-test' };
+    await expect(sessions.create(identity)).resolves.toBeNull();
+    await pool.query(
+      'INSERT INTO user_identities (user_id, issuer, subject) VALUES ($1, $2, $3)',
+      [admin.id, identity.issuer, identity.subject],
+    );
+    const token = await sessions.create(identity);
+    expect(token).toBeTruthy();
+    await expect(sessions.resolve(token!)).resolves.toEqual(admin);
+    await sessions.destroy(token!);
+    await expect(sessions.resolve(token!)).resolves.toBeNull();
+    const newToken = await sessions.create(identity);
+    await pool.query('DELETE FROM user_identities WHERE issuer = $1 AND subject = $2',
+      [identity.issuer, identity.subject]);
+    await expect(sessions.resolve(newToken!)).resolves.toBeNull();
   });
 });

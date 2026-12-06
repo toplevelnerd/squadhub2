@@ -29,12 +29,38 @@ export interface PublicTeam {
   secondaryColor: string | null;
 }
 
+export interface Federation {
+  id: string;
+  code: string;
+  name: string;
+}
+
+export interface ClubFederation extends Federation {
+  validFrom: string;
+  validTo: string | null;
+}
+
+export interface FederationAgeGroup {
+  id: string;
+  code: string;
+  label: string;
+  minAge: number | null;
+  maxAge: number | null;
+  genderCategory: 'open' | 'mixed' | 'female' | 'male';
+  ruleId: string | null;
+  ruleValidFrom: string | null;
+  ruleValidTo: string | null;
+}
+
 export interface CatalogReader {
   ready(): Promise<void>;
   listClubs(page: Pagination): Promise<PublicClub[]>;
   getClub(id: string): Promise<PublicClub | null>;
   listTeams(clubId: string, page: Pagination): Promise<PublicTeam[]>;
   getTeam(id: string): Promise<PublicTeam | null>;
+  listClubFederations(clubId: string, on: string): Promise<ClubFederation[]>;
+  getFederation(id: string): Promise<Federation | null>;
+  listFederationAgeGroups(federationId: string, on: string): Promise<FederationAgeGroup[]>;
 }
 
 interface ClubRow extends QueryResultRow {
@@ -147,7 +173,7 @@ function mapTeam(row: TeamRow): PublicTeam {
   };
 }
 
-export function createCatalogRepository(pool: Pool): CatalogReader {
+export function createCatalogRepository(pool: Pick<Pool, 'query'>): CatalogReader {
   return {
     async ready() {
       await pool.query('SELECT 1');
@@ -174,6 +200,47 @@ export function createCatalogRepository(pool: Pool): CatalogReader {
     async getTeam(id) {
       const result = await pool.query<TeamRow>(`${TEAM_QUERY} WHERE t.id = $1 AND t.is_active = true`, [id]);
       return result.rows[0] ? mapTeam(result.rows[0]) : null;
+    },
+    async listClubFederations(clubId, on) {
+      const result = await pool.query<ClubFederation>(
+        `SELECT f.id, f.code, f.name,
+           to_char(m.valid_from, 'YYYY-MM-DD') AS "validFrom",
+           to_char(m.valid_to, 'YYYY-MM-DD') AS "validTo"
+         FROM club_federation_memberships m
+         JOIN federations f ON f.id = m.federation_id
+         WHERE m.club_id = $1 AND daterange(m.valid_from, m.valid_to, '[)') @> $2::date
+         ORDER BY f.name, f.id`,
+        [clubId, on],
+      );
+      return result.rows;
+    },
+    async getFederation(id) {
+      const result = await pool.query<Federation>(
+        'SELECT id, code, name FROM federations WHERE id = $1',
+        [id],
+      );
+      return result.rows[0] ?? null;
+    },
+    async listFederationAgeGroups(federationId, on) {
+      const result = await pool.query<FederationAgeGroup>(
+        `SELECT a.id, a.code, COALESCE(r.label_override, a.label) AS label,
+           COALESCE(r.min_age_override, a.min_age) AS "minAge",
+           COALESCE(r.max_age_override, a.max_age) AS "maxAge",
+           COALESCE(r.gender_category_override, a.gender_category) AS "genderCategory",
+           r.id AS "ruleId",
+           to_char(r.valid_from, 'YYYY-MM-DD') AS "ruleValidFrom",
+           to_char(r.valid_to, 'YYYY-MM-DD') AS "ruleValidTo"
+         FROM federations f
+         JOIN age_groups a ON a.sport_type_id = f.sport_type_id
+         LEFT JOIN federation_age_group_rules r
+           ON r.federation_id = f.id
+           AND r.age_group_id = a.id
+           AND daterange(r.valid_from, r.valid_to, '[)') @> $2::date
+         WHERE f.id = $1
+         ORDER BY label, a.code`,
+        [federationId, on],
+      );
+      return result.rows;
     },
   };
 }

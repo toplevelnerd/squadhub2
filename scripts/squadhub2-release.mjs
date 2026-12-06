@@ -58,13 +58,20 @@ function rollback(requestId) {
     return;
   }
   const state = JSON.parse(readFileSync(rollbackFile, 'utf8'));
-  if (state.requestId !== requestId || active() !== state.deployed) {
-    throw new Error('Rollback rejected: different request or active release');
+  if (state.requestId !== requestId) {
+    throw new Error('Rollback rejected: different request');
   }
   if (dirname(state.previous) !== releases || !existsSync(state.previous)) {
     throw new Error('Rollback target missing or outside release directory');
   }
-  switchTo(state.previous);
+  const activeRelease = active();
+  if (activeRelease === state.deployed) {
+    switchTo(state.previous);
+  } else if (activeRelease !== state.previous) {
+    throw new Error('Rollback rejected: unrelated release is active');
+  }
+  // A failed local rollback may have already restored the symlink but not
+  // restarted the service. Retrying must complete the service restart.
   restartBackend();
   rmSync(rollbackFile);
   console.log('ROLLBACK_OK', requestId);
@@ -147,6 +154,9 @@ function deploy(requestId, sha) {
       restartBackend();
     } catch (error) {
       switchTo(previous);
+      // Retain rollback state until the previous service is actually running.
+      // The caller can then retry the same rollback request if sudo/health
+      // temporarily prevents the restart.
       restartBackend();
       rmSync(rollbackFile, { force: true });
       throw error;

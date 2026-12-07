@@ -6,6 +6,7 @@ import { createAdminAuthentication } from './authorization/authService.js';
 import { createOidcVerifier } from './authorization/oidc.js';
 import { createCatalogRepository } from './repositories/catalogRepository.js';
 import { createCatalogMutationService } from './services/catalogMutationService.js';
+import { registerGamesRoutes } from './gamesRoutes.js';
 
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) throw new Error('DATABASE_URL is required');
@@ -24,12 +25,15 @@ const googleOAuth = googleClientId && googleClientSecret && googleRedirect
   ? createGoogleOAuth(googleClientId, googleClientSecret, googleRedirect)
   : undefined;
 const sessions = googleOAuth ? createBrowserSessions(pool, googleOAuth.origin) : undefined;
+const auth = createAdminAuthentication(pool, verifier, sessions);
 const app = createApp(createCatalogRepository(pool, true), {
   reader: createCatalogRepository(pool),
-  auth: createAdminAuthentication(pool, verifier, sessions),
+  auth,
   google: googleOAuth && sessions ? { oauth: googleOAuth, sessions } : undefined,
   catalog: createCatalogMutationService(pool),
 });
+
+registerGamesRoutes(app, pool, auth);
 
 app.addHook('onClose', async () => {
   await pool.end();

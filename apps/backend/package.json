@@ -9,7 +9,7 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run --exclude '**/*.integration.test.ts'",
-    "test:db": "vitest run src/db/schema.integration.test.ts src/db/editor.integration.test.ts",
+    "test:db": "vitest run src/db/schema.integration.test.ts src/db/editor.integration.test.ts src/db/seasonCompetition.integration.test.ts",
     "db:migrate": "tsx src/db/migrate.ts",
     "auth:bootstrap-admin": "tsx src/authorization/bootstrapSystemAdmin.ts"
   },

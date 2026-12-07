@@ -1,4 +1,5 @@
 import Fastify, { type FastifyRequest } from 'fastify';
+import { GameScoreError } from './domain/scoreRules.js';
 import { z, ZodError } from 'zod';
 import { AuthorizationError, getAllowedActions, requireAction } from './authorization/policy.js';
 import { authenticateRequest, type AdminAuthentication } from './authorization/authService.js';
@@ -56,6 +57,9 @@ export function createApp(catalog: CatalogReader, maintenance?: MaintenanceDepen
       return reply.status(400).send({
         error: { code: 'INVALID_INPUT', message: 'Invalid request parameters' },
       });
+    }
+    if (error instanceof GameScoreError) {
+      return reply.status(400).send({ error: { code: 'INVALID_GAME_SCORE', message: error.message } });
     }
     if (error instanceof AuthorizationError) {
       return reply.status(error.status).send({ error: { code: error.code } });

@@ -238,17 +238,17 @@ function registerTeam() {
 
         <div v-if="canManageGlobal && seasonFormOpen" class="section-form">
           <IonList>
-          <IonItem><IonInput :label="t('ui.seasonCode')" label-placement="stacked" :value="newSeason.code"
-            placeholder="2026-27" @ionInput="newSeason.code = String($event.detail.value ?? '')" /></IonItem>
-          <IonItem><IonInput :label="t('ui.name')" label-placement="stacked" :value="newSeason.label"
-            placeholder="2026/27" @ionInput="newSeason.label = String($event.detail.value ?? '')" /></IonItem>
-          <IonItem><IonInput :label="t('ui.startInclusive')" label-placement="stacked" type="date"
-            :value="newSeason.startsOn" @ionInput="newSeason.startsOn = String($event.detail.value ?? '')" /></IonItem>
-          <IonItem><IonInput :label="t('ui.endExclusive')" label-placement="stacked" type="date"
-            :value="newSeason.endsOn" @ionInput="newSeason.endsOn = String($event.detail.value ?? '')" /></IonItem>
-          <IonItem><IonInput :label="t('ui.timezone')" label-placement="stacked" :value="newSeason.timezone"
-            @ionInput="newSeason.timezone = String($event.detail.value ?? '')" /></IonItem>
-        </IonList>
+            <IonItem><IonInput :label="t('ui.seasonCode')" label-placement="stacked" :value="newSeason.code"
+              placeholder="2026-27" @ionInput="newSeason.code = String($event.detail.value ?? '')" /></IonItem>
+            <IonItem><IonInput :label="t('ui.name')" label-placement="stacked" :value="newSeason.label"
+              placeholder="2026/27" @ionInput="newSeason.label = String($event.detail.value ?? '')" /></IonItem>
+            <IonItem><IonInput :label="t('ui.startInclusive')" label-placement="stacked" type="date"
+              :value="newSeason.startsOn" @ionInput="newSeason.startsOn = String($event.detail.value ?? '')" /></IonItem>
+            <IonItem><IonInput :label="t('ui.endExclusive')" label-placement="stacked" type="date"
+              :value="newSeason.endsOn" @ionInput="newSeason.endsOn = String($event.detail.value ?? '')" /></IonItem>
+            <IonItem><IonInput :label="t('ui.timezone')" label-placement="stacked" :value="newSeason.timezone"
+              @ionInput="newSeason.timezone = String($event.detail.value ?? '')" /></IonItem>
+          </IonList>
           <IonButton :disabled="saving || !sportTypeId || !newSeason.code || !newSeason.label ||
             !newSeason.startsOn || !newSeason.endsOn" @click="createSeason">{{ t('ui.seasonSave') }}</IonButton>
         </div>
@@ -257,20 +257,20 @@ function registerTeam() {
           <summary>{{ t('ui.seasonPhase') }} · {{ activeSeason.label }}</summary>
           <div class="season-phase-form">
             <IonNote>{{ t('ui.phaseOverlap') }}</IonNote>
-        <IonList>
-          <IonItem><IonSelect :label="t('ui.phase')" label-placement="stacked" :value="newPhase.code"
-            @ionChange="newPhase.code = $event.detail.value">
-            <IonSelectOption value="pre">{{ t('ui.preseason') }}</IonSelectOption>
-            <IonSelectOption value="regular">{{ t('ui.regularSeason') }}</IonSelectOption>
-            <IonSelectOption value="post">{{ t('ui.postseason') }}</IonSelectOption>
-          </IonSelect></IonItem>
-          <IonItem><IonInput :label="t('ui.start')" type="date" :value="newPhase.startsOn"
-            @ionInput="newPhase.startsOn = String($event.detail.value ?? '')" /></IonItem>
-          <IonItem><IonInput :label="t('ui.endExclusive')" type="date" :value="newPhase.endsOn"
-            @ionInput="newPhase.endsOn = String($event.detail.value ?? '')" /></IonItem>
-        </IonList>
-        <IonButton :disabled="saving || !newPhase.startsOn || !newPhase.endsOn"
-          @click="addPhase">{{ t('ui.phaseSave') }}</IonButton>
+            <IonList>
+              <IonItem><IonSelect :label="t('ui.phase')" label-placement="stacked" :value="newPhase.code"
+                @ionChange="newPhase.code = $event.detail.value">
+                <IonSelectOption value="pre">{{ t('ui.preseason') }}</IonSelectOption>
+                <IonSelectOption value="regular">{{ t('ui.regularSeason') }}</IonSelectOption>
+                <IonSelectOption value="post">{{ t('ui.postseason') }}</IonSelectOption>
+              </IonSelect></IonItem>
+              <IonItem><IonInput :label="t('ui.start')" type="date" :value="newPhase.startsOn"
+                @ionInput="newPhase.startsOn = String($event.detail.value ?? '')" /></IonItem>
+              <IonItem><IonInput :label="t('ui.endExclusive')" type="date" :value="newPhase.endsOn"
+                @ionInput="newPhase.endsOn = String($event.detail.value ?? '')" /></IonItem>
+            </IonList>
+            <IonButton :disabled="saving || !newPhase.startsOn || !newPhase.endsOn"
+              @click="addPhase">{{ t('ui.phaseSave') }}</IonButton>
           </div>
         </details>
       </IonCardContent>
@@ -298,22 +298,22 @@ function registerTeam() {
         <p v-else-if="!loading" class="empty">{{ t('ui.noCompetitions') }}</p>
         <div v-if="canManageGlobal && competitionFormOpen" class="section-form">
           <IonList>
-          <IonItem><IonInput :label="t('ui.competitionName')" label-placement="stacked"
-            :value="newCompetition.name"
-            @ionInput="newCompetition.name = String($event.detail.value ?? '')" /></IonItem>
-          <IonItem>
-            <IonSelect :label="t('ui.type')" label-placement="stacked" :value="newCompetition.kind"
-              @ionChange="newCompetition.kind = $event.detail.value">
-              <IonSelectOption value="league">{{ t('ui.league') }}</IonSelectOption>
-              <IonSelectOption value="cup">{{ t('ui.cup') }}</IonSelectOption>
-              <IonSelectOption value="tournament">{{ t('ui.tournament') }}</IonSelectOption>
-              <IonSelectOption value="friendly">{{ t('ui.friendly') }}</IonSelectOption>
-            </IonSelect>
-          </IonItem>
-        </IonList>
-        <IonButton :disabled="saving || !newCompetition.name" @click="createCompetition">
-          {{ t('ui.competitionCreate') }}
-        </IonButton>
+            <IonItem><IonInput :label="t('ui.competitionName')" label-placement="stacked"
+              :value="newCompetition.name"
+              @ionInput="newCompetition.name = String($event.detail.value ?? '')" /></IonItem>
+            <IonItem>
+              <IonSelect :label="t('ui.type')" label-placement="stacked" :value="newCompetition.kind"
+                @ionChange="newCompetition.kind = $event.detail.value">
+                <IonSelectOption value="league">{{ t('ui.league') }}</IonSelectOption>
+                <IonSelectOption value="cup">{{ t('ui.cup') }}</IonSelectOption>
+                <IonSelectOption value="tournament">{{ t('ui.tournament') }}</IonSelectOption>
+                <IonSelectOption value="friendly">{{ t('ui.friendly') }}</IonSelectOption>
+              </IonSelect>
+            </IonItem>
+          </IonList>
+          <IonButton :disabled="saving || !newCompetition.name" @click="createCompetition">
+            {{ t('ui.competitionCreate') }}
+          </IonButton>
         </div>
 
         <template v-if="activeCompetition">

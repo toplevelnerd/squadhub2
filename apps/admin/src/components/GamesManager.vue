@@ -219,7 +219,7 @@ async function deleteGame() {
               :value="draft.competitionSeasonId"
               @ionChange="draft.competitionSeasonId = String($event.detail.value ?? '')">
               <IonSelectOption v-for="edition in gameEditions"
-                :key="edition.competitionSeasonId" :value="edition.competitionSeasonId">
+                :key="edition.competitionSeasonId ?? edition.id" :value="edition.competitionSeasonId">
                 {{ edition.editionName }} · {{ seasons.find((s) => s.id === edition.seasonId)?.label }}
               </IonSelectOption>
             </IonSelect>

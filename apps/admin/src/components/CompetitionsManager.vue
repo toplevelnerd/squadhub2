@@ -233,7 +233,7 @@ function registerTeam() {
             :value="selectedEdition"
             @ionChange="selectedEdition = String($event.detail.value ?? '')">
             <IonSelectOption v-for="edition in editions.filter((e) => e.competitionSeasonId && e.seasonId === selection)"
-              :key="edition.competitionSeasonId" :value="edition.competitionSeasonId">
+              :key="edition.competitionSeasonId ?? edition.id" :value="edition.competitionSeasonId">
               {{ edition.editionName }}
             </IonSelectOption>
           </IonSelect>

@@ -72,7 +72,7 @@ export function registerPlayerRoutes(app: FastifyInstance, pool: Pool, auth: Adm
     await requireAction(actor, 'club.read', { type: 'club', id: clubId }, auth.memberships);
     return response(await reader.listPrivate(clubId, p.limit, p.offset), p.limit, p.offset);
   });
-  app.get<{ Params: { id: string } }>('/api/v1/admin/players/:id', async (request) => {
+  app.get<{ Params: { id: string } }>('/api/v1/admin/players/:id', async (request, reply) => {
     const actor = await authenticateRequest(auth, request);
     const player = await reader.getPrivate(uuid.parse(request.params.id));
     if (!player) return reply.status(404).send({ error: { code: 'PLAYER_NOT_FOUND' } });

@@ -1,5 +1,9 @@
 {
   "ui": {
+    "clubSettingsHint": "Klubbuppgifter, logotyp och publicering",
+    "dashboardResultsPending": "Senaste matchresultaten visas här i en kommande uppdatering.",
+    "dashboardResults": "Senaste resultat",
+    "dashboard": "Översikt",
     "noEditionsForSeason": "Den här tävlingen har ingen upplaga under den valda säsongen.",
     "selectSeasonForEditions": "Välj en säsong ovan för att se dess upplagor.",
     "noCompetitions": "Det finns inga tävlingar för den här sporten.",

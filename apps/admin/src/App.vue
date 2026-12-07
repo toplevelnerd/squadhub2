@@ -9,7 +9,7 @@ import {
 import {
   peopleOutline, shieldOutline, calendarOutline, trophyOutline, settingsOutline,
   businessOutline, chevronForwardOutline, refreshOutline, pencilOutline,
-  cloudOfflineOutline, addOutline, basketballOutline, logOutOutline, swapHorizontalOutline,
+  cloudOfflineOutline, addOutline, basketballOutline, logOutOutline, swapHorizontalOutline, gridOutline, arrowBackOutline,
 } from 'ionicons/icons';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { setAppLocale } from './i18n/index.js';
@@ -27,8 +27,9 @@ import {
 
 const { t, locale } = useI18n({ useScope: 'global' });
 
-type Section = 'clubs' | 'teams' | 'players' | 'coaches' | 'competitions' | 'games' | 'settings';
-const section = ref<Section>('clubs');
+type Section = 'dashboard' | 'teams' | 'players' | 'coaches' | 'competitions' | 'games' | 'settings';
+const section = ref<Section>('dashboard');
+const settingsView = ref<'menu' | 'club'>('menu');
 const clubs = ref<ClubRecord[]>([]);
 const teams = ref<TeamRecord[]>([]);
 const sports = ref<SportType[]>([]);
@@ -48,7 +49,7 @@ const teamInitial = ref<TeamDraft | null>(null);
 const toast = ref('');
 
 const menuEntries = computed<{ section: Section; label: string; icon: string }[]>(() => [
-  { section: 'clubs', label: t('ui.club'), icon: businessOutline },
+  { section: 'dashboard', label: t('ui.dashboard'), icon: gridOutline },
   { section: 'teams', label: t('ui.teams'), icon: peopleOutline },
   { section: 'players', label: t('ui.playersRoster'), icon: shieldOutline },
   { section: 'coaches', label: t('ui.coaches'), icon: peopleOutline },
@@ -58,7 +59,9 @@ const menuEntries = computed<{ section: Section; label: string; icon: string }[]
 ]);
 const sectionTitle = computed(() =>
   workspaceClubId.value
-    ? menuEntries.value.find((entry) => entry.section === section.value)?.label ?? 'SquadHub'
+    ? section.value === 'settings' && settingsView.value === 'club'
+      ? t('ui.club')
+      : menuEntries.value.find((entry) => entry.section === section.value)?.label ?? 'SquadHub'
     : 'SquadHub',
 );
 const activeClub = computed(() => clubs.value.find((club) => club.id === activeClubId.value) ?? null);
@@ -90,7 +93,8 @@ function selectWorkspace(clubId: string | null) {
   clubs.value = [];
   teams.value = [];
   ageGroups.value = [];
-  section.value = 'clubs';
+  section.value = 'dashboard';
+  settingsView.value = 'menu';
   search.value = '';
   error.value = '';
   toast.value = '';
@@ -138,6 +142,7 @@ async function selectClub(id: string) {
 
 function navigate(next: Section) {
   section.value = next;
+  settingsView.value = 'menu';
   search.value = '';
   if (['teams', 'players', 'coaches', 'competitions', 'games'].includes(next) && workspaceClubId.value) {
     void selectClub(workspaceClubId.value);
@@ -355,7 +360,24 @@ onUnmounted(() => {
               </IonButton>
             </template>
 
-            <template v-else-if="section === 'clubs'">
+            <template v-else-if="section === 'dashboard'">
+              <IonCard class="dashboard-placeholder">
+                <IonCardContent>
+                  <span class="heading-icon" aria-hidden="true"><IonIcon :icon="trophyOutline" /></span>
+                  <div>
+                    <h2>{{ t('ui.dashboardResults') }}</h2>
+                    <p>{{ t('ui.dashboardResultsPending') }}</p>
+                  </div>
+                </IonCardContent>
+              </IonCard>
+            </template>
+
+            <template v-else-if="section === 'settings' && settingsView === 'club'">
+              <div class="settings-back">
+                <IonButton fill="clear" @click="settingsView = 'menu'">
+                  <IonIcon :icon="arrowBackOutline" slot="start" aria-hidden="true" /> {{ t('ui.settings') }}
+                </IonButton>
+              </div>
               <div class="cards-grid">
                 <IonCard v-for="club in clubs" :key="club.id" class="record-card">
                   <IonCardHeader>
@@ -439,13 +461,13 @@ onUnmounted(() => {
                 :sport-code="clubs[0].sportCode" />
             </template>
 
-            <template v-else>
-              <IonCard>
-                <IonCardHeader><IonCardTitle>{{ sectionTitle }}</IonCardTitle></IonCardHeader>
-                <IonCardContent>
-                  {{ t('ui.pendingModule') }}
-                </IonCardContent>
-              </IonCard>
+            <template v-else-if="section === 'settings'">
+              <IonList class="records-list settings-list">
+                <IonItem button :detail="true" @click="settingsView = 'club'">
+                  <IonIcon :icon="businessOutline" slot="start" aria-hidden="true" />
+                  <IonLabel><h2>{{ t('ui.club') }}</h2><p>{{ t('ui.clubSettingsHint') }}</p></IonLabel>
+                </IonItem>
+              </IonList>
             </template>
           </main>
         </IonContent>

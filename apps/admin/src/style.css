@@ -123,3 +123,10 @@ ion-button::part(native):focus-visible, ion-item::part(native):focus-visible, su
   .heading-icon { width: 39px; height: 39px; border-radius: 11px; font-size: 21px; }
   .cards-grid { grid-template-columns: 1fr; }
 }
+.dashboard-placeholder { max-width: 760px; }
+.dashboard-placeholder ion-card-content { display: flex; align-items: center; gap: 16px; padding: clamp(17px, 3vw, 32px); }
+.dashboard-placeholder h2 { font-size: 1.1rem; font-weight: 760; margin: 0 0 5px; color: var(--sh-ink); }
+.dashboard-placeholder p { color: var(--sh-muted); }
+.settings-list { max-width: 760px; }
+.settings-list ion-icon { color: var(--sh-orange-ink); }
+.settings-back { margin: -8px 0 12px; }

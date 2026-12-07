@@ -1,5 +1,9 @@
 {
   "ui": {
+    "clubSettingsHint": "Vereinsdaten, Logo und Veröffentlichung",
+    "dashboardResultsPending": "Aktuelle Spielergebnisse werden künftig hier angezeigt.",
+    "dashboardResults": "Letzte Ergebnisse",
+    "dashboard": "Übersicht",
     "noEditionsForSeason": "Für diesen Wettbewerb gibt es in der gewählten Saison noch keine Austragung.",
     "selectSeasonForEditions": "Wähle oben eine Saison, um ihre Austragungen zu sehen.",
     "noCompetitions": "Für diese Sportart sind noch keine Wettbewerbe hinterlegt.",

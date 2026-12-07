@@ -113,7 +113,7 @@ export function registerPlayerRoutes(app: FastifyInstance, pool: Pool, auth: Adm
       playerDraft.parse(request.body));
     return reply.status(201).send(player);
   });
-  app.put<{ Params: { id: string } }>('/api/v1/admin/players/:id', async (request, reply) => {
+  app.put<{ Params: { id: string } }>('/api/v1/admin/players/:id', async (request) => {
     const actor = await authenticateRequest(auth, request);
     return await service.updatePlayer(actor, uuid.parse(request.params.id),
       playerDraft.parse(request.body));

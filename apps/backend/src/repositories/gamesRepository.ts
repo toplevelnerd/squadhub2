@@ -246,13 +246,9 @@ export function createGamesRepository(pool: Pick<Pool, 'query'>) {
         home_score: number | null; away_score: number | null; went_overtime: boolean;
       }>("SELECT g.id, g.starts_at, g.status, g.home_team_id, g.away_team_id," +
           " g.home_score, g.away_score, g.went_overtime" +
-        " FROM games g JOIN teams ht ON ht.id=g.home_team_id" +
-          " JOIN teams at ON at.id=g.away_team_id" +
-          " JOIN clubs hc ON hc.id=ht.club_id" +
-          " JOIN clubs ac ON ac.id=at.club_id" +
-          " JOIN competition_seasons cs ON cs.id = g.competition_season_id" +
-        " WHERE g.is_published AND hc.is_published AND ac.is_published" +
-          " AND ht.is_active AND at.is_active AND g.status = 'completed'" +
+          ' FROM games g ' + GAME_PARTICIPANTS +
+          ' JOIN competition_seasons cs ON cs.id = g.competition_season_id' +
+          ' WHERE ' + PUBLIC_GAME + " AND g.status = 'completed'" +
           " AND (g.home_team_id = $1 OR g.away_team_id = $1)" +
           (seasonId ? ' AND cs.season_id = $2' : '') +
           ' ORDER BY g.starts_at DESC, g.id DESC', seasonId ? [teamId, seasonId] : [teamId]);

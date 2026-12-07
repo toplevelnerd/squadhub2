@@ -22,7 +22,7 @@ export interface ClubIdentity {
 }
 
 export interface TeamIdentity {
-  variantCode: string;
+  teamName: string;
   titlePrefix: string | null;
   titleSuffix: string | null;
   titleOverride: string | null;
@@ -54,10 +54,10 @@ export function resolveTeamPresentation(
   team: TeamIdentity,
   overrides?: BrandingOverride | null,
 ): TeamPresentation {
-  const baseName = tokens(club.name, team.ageGroupLabel, team.variantCode);
+  const baseName = tokens(club.name, team.ageGroupLabel, team.teamName);
   const name = team.titleOverride || tokens(team.titlePrefix, baseName, team.titleSuffix);
   const shortName =
-    team.shortNameOverride || tokens(club.shortName || club.name, team.ageGroupLabel, team.variantCode);
+    team.shortNameOverride || tokens(club.shortName || club.name, team.ageGroupLabel, team.teamName);
 
   if (!overrides) return { name, shortName, ...club.branding };
 

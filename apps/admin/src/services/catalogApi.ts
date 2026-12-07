@@ -22,7 +22,7 @@ export interface Team {
   clubId: string;
   ageGroupId: string;
   ageGroupLabel: string;
-  variantCode: string;
+  teamName: string;
   name: string;
   shortName: string;
   logoUrl: string | null;
@@ -47,7 +47,7 @@ export interface ClubDraft {
 export type InheritanceMode = 'inherit' | 'override' | 'clear';
 export interface TeamDraft {
   ageGroupId: string;
-  variantCode: string;
+  teamName: string;
   titlePrefix: string;
   titleSuffix: string;
   titleOverride: string;
@@ -105,7 +105,7 @@ export function normalizeTeamDraft(draft: TeamDraft) {
   const b = draft.branding;
   return {
     ageGroupId: draft.ageGroupId,
-    variantCode: draft.variantCode.trim().toUpperCase(),
+    teamName: draft.teamName.trim(),
     titlePrefix: emptyToNull(draft.titlePrefix),
     titleSuffix: emptyToNull(draft.titleSuffix),
     titleOverride: emptyToNull(draft.titleOverride),

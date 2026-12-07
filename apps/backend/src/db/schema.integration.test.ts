@@ -52,20 +52,20 @@ async function seedAgeGroup(client: PoolClient, sportId: string) {
 }
 
 describe('catalog relational invariants', () => {
-  it('allows U16 A/B while rejecting the same team variant twice', async () => {
+  it('allows Pride and Roar in one age group while rejecting case-only duplicates', async () => {
     await inTransaction(async (client) => {
       const sport = await seedSport(client, 'basketball');
       const club = await seedClub(client, sport);
       const ageGroup = await seedAgeGroup(client, sport);
       const insert = 'INSERT INTO teams (club_id, age_group_id, variant_code) VALUES ($1, $2, $3)';
-      await client.query(insert, [club, ageGroup, 'A']);
-      await client.query(insert, [club, ageGroup, 'B']);
+      await client.query(insert, [club, ageGroup, 'Pride']);
+      await client.query(insert, [club, ageGroup, 'Roar']);
       const count = await client.query<{ count: string }>(
         'SELECT count(*)::text AS count FROM teams WHERE club_id = $1', [club],
       );
       expect(count.rows[0].count).toBe('2');
       await client.query('SAVEPOINT duplicate_team');
-      await expect(client.query(insert, [club, ageGroup, 'A']))
+      await expect(client.query(insert, [club, ageGroup, 'PRIDE']))
         .rejects.toMatchObject({ code: '23505' });
       await client.query('ROLLBACK TO SAVEPOINT duplicate_team');
     });

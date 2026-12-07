@@ -30,9 +30,9 @@ const branding: TeamInput['branding'] = {
   secondaryColorMode: 'inherit',
   secondaryColor: null,
 };
-const teamInput = (group: string, variant: string): TeamInput => ({
+const teamInput = (group: string, name: string): TeamInput => ({
   ageGroupId: group,
-  variantCode: variant,
+  teamName: name,
   titlePrefix: null,
   titleSuffix: null,
   titleOverride: null,
@@ -229,6 +229,22 @@ describe('secured catalog maintenance', () => {
         expect((await app.inject(`/api/v1/public/clubs/${otherClub.slug}`)).statusCode).toBe(404);
         expect((await publication(false)).json()).toMatchObject({ slug, published: false });
         expect((await app.inject(publicUrl)).statusCode).toBe(404);
+
+        const createNamedTeam = (name: string) => app.inject({
+          method: 'POST', url: `${url}/teams`, headers, payload: teamInput(ageGroupId, name),
+        });
+        const pride = await createNamedTeam('Pride');
+        const roar = await createNamedTeam('Roar');
+        expect(pride.statusCode).toBe(201);
+        expect(pride.json()).toMatchObject({ teamName: 'Pride', name: 'Pirates 2026 U16 Pride' });
+        expect(roar.statusCode).toBe(201);
+        expect(roar.json()).toMatchObject({ teamName: 'Roar', name: 'Pirates 2026 U16 Roar' });
+        expect((await createNamedTeam('PRIDE')).statusCode).toBe(409);
+
+        const oldTeam = await app.inject({
+          url: `/api/v1/admin/teams/${teamId}`, headers,
+        });
+        expect(oldTeam.json()).toMatchObject({ teamName: 'A', variantCode: 'A' });
       } finally {
         await pool.query('DELETE FROM domain_audit_events WHERE club_id = $1', [otherClub.id]);
         await pool.query('DELETE FROM clubs WHERE id = $1', [otherClub.id]);

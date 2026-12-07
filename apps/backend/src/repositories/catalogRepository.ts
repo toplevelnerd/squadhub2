@@ -23,6 +23,7 @@ export interface PublicTeam {
   clubId: string;
   ageGroupId: string;
   ageGroupLabel: string;
+  teamName: string;
   variantCode: string;
   name: string;
   shortName: string;
@@ -136,7 +137,7 @@ function mapTeam(row: TeamRow): PublicTeam {
     },
     {
       ageGroupLabel: row.age_group_label,
-      variantCode: row.variant_code,
+      teamName: row.variant_code,
       titlePrefix: row.title_prefix,
       titleSuffix: row.title_suffix,
       titleOverride: row.title_override,
@@ -149,6 +150,7 @@ function mapTeam(row: TeamRow): PublicTeam {
     clubId: row.club_id,
     ageGroupId: row.age_group_id,
     ageGroupLabel: row.age_group_label,
+    teamName: row.variant_code,
     variantCode: row.variant_code,
     ...view,
   };
@@ -183,7 +185,7 @@ export function createCatalogRepository(
     async listTeams(clubId, { limit, offset }) {
       const result = await pool.query<TeamRow>(
         `${TEAM_QUERY} WHERE t.club_id = $1 AND t.is_active = true AND ${visibleClub}
-          ORDER BY a.label, t.variant_code, t.id LIMIT $2 OFFSET $3`,
+          ORDER BY a.label, lower(t.variant_code), t.id LIMIT $2 OFFSET $3`,
         [clubId, limit, offset],
       );
       return result.rows.map(mapTeam);

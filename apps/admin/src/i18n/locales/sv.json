@@ -1,5 +1,10 @@
 {
   "ui": {
+    "accountEditor": "Redaktör",
+    "accountManager": "Klubbansvarig",
+    "accountSystemAdmin": "Systemadministratör",
+    "accountProfile": "Min profil",
+    "accountMenu": "Kontomeny",
     "clubSettingsHint": "Klubbuppgifter, logotyp och publicering",
     "dashboardResultsPending": "Senaste matchresultaten visas här i en kommande uppdatering.",
     "dashboardResults": "Senaste resultat",

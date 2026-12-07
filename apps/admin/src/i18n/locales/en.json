@@ -1,5 +1,10 @@
 {
   "ui": {
+    "accountEditor": "Editor",
+    "accountManager": "Club manager",
+    "accountSystemAdmin": "System administrator",
+    "accountProfile": "My profile",
+    "accountMenu": "Account menu",
     "clubSettingsHint": "Club details, logo and publishing",
     "dashboardResultsPending": "Recent game results will appear here in a future update.",
     "dashboardResults": "Latest results",

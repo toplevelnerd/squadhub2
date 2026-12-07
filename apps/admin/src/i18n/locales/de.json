@@ -1,5 +1,10 @@
 {
   "ui": {
+    "accountEditor": "Redaktion",
+    "accountManager": "Vereinsleitung",
+    "accountSystemAdmin": "Systemadministrator",
+    "accountProfile": "Mein Profil",
+    "accountMenu": "Kontomenü",
     "clubSettingsHint": "Vereinsdaten, Logo und Veröffentlichung",
     "dashboardResultsPending": "Aktuelle Spielergebnisse werden künftig hier angezeigt.",
     "dashboardResults": "Letzte Ergebnisse",

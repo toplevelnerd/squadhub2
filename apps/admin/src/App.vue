@@ -4,12 +4,12 @@ import {
   IonSelect, IonSelectOption, IonApp, IonPage, IonHeader, IonToolbar, IonTitle, IonButtons, IonMenuButton,
   IonMenu, IonMenuToggle, IonSplitPane, IonContent, IonList, IonItem, IonLabel, IonIcon, IonButton,
   IonCard, IonCardHeader, IonCardTitle, IonCardContent, IonSpinner,
-  IonChip, IonSearchbar, IonToast,
+  IonChip, IonSearchbar, IonToast, IonPopover,
 } from '@ionic/vue';
 import {
   peopleOutline, shieldOutline, calendarOutline, trophyOutline, settingsOutline,
   businessOutline, chevronForwardOutline, refreshOutline, pencilOutline,
-  cloudOfflineOutline, addOutline, basketballOutline, logOutOutline, swapHorizontalOutline, gridOutline, arrowBackOutline,
+  cloudOfflineOutline, addOutline, basketballOutline, logOutOutline, swapHorizontalOutline, gridOutline, arrowBackOutline, personOutline,
 } from 'ionicons/icons';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { setAppLocale } from './i18n/index.js';
@@ -64,6 +64,11 @@ const sectionTitle = computed(() =>
       : menuEntries.value.find((entry) => entry.section === section.value)?.label ?? 'SquadHub'
     : 'SquadHub',
 );
+const workspaceRole = computed(() => {
+  if (authProfile.value?.systemAdmin) return t('ui.accountSystemAdmin');
+  const role = authProfile.value?.clubRoles.find((membership) => membership.clubId === workspaceClubId.value)?.role;
+  return role === 'manager' ? t('ui.accountManager') : role === 'editor' ? t('ui.accountEditor') : '';
+});
 const activeClub = computed(() => clubs.value.find((club) => club.id === activeClubId.value) ?? null);
 const filteredTeams = computed(() => teams.value.filter((team) =>
   `${team.name} ${team.shortName}`.toLocaleLowerCase().includes(search.value.toLocaleLowerCase()),
@@ -294,23 +299,43 @@ onUnmounted(() => {
                 <IonSelectOption value="en">{{ t('ui.english') }}</IonSelectOption>
                 <IonSelectOption value="sv">{{ t('ui.swedish') }}</IonSelectOption>
               </IonSelect>
-              <IonButton v-if="authProfile" :aria-label="t('ui.signOut')" @click="signOut">
-                <IonIcon slot="start" :icon="logOutOutline" aria-hidden="true" />
-                <span class="toolbar-label">{{ t('ui.signOut') }}</span>
-              </IonButton>
-              <IonButton v-if="workspaceClubId && authProfile &&
-                (authProfile.systemAdmin || authProfile.clubRoles.length > 1)"
-                :disabled="busy || saving" :aria-label="authProfile.systemAdmin ? t('ui.clubs') : t('ui.switchClub')"
-                @click="selectWorkspace(null)">
-                <IonIcon slot="start" :icon="swapHorizontalOutline" aria-hidden="true" />
-                <span class="toolbar-label">{{ authProfile.systemAdmin ? t('ui.clubs') : t('ui.switchClub') }}</span>
-              </IonButton>
               <IonButton v-if="workspaceClubId" :aria-label="t('ui.reloadData')" @click="loadClubs">
                 <IonIcon slot="icon-only" :icon="refreshOutline" />
+              </IonButton>
+              <IonButton v-if="authProfile" id="account-menu-trigger" class="account-trigger"
+                :aria-label="t('ui.accountMenu')" aria-haspopup="dialog">
+                <span class="account-avatar" aria-hidden="true"><IonIcon :icon="personOutline" /></span>
               </IonButton>
             </IonButtons>
           </IonToolbar>
         </IonHeader>
+
+        <IonPopover v-if="authProfile" trigger="account-menu-trigger" side="bottom" alignment="end"
+          :dismiss-on-select="true" class="account-popover" :aria-label="t('ui.accountMenu')">
+          <IonContent>
+            <div class="account-menu-heading">
+              <span class="account-avatar" aria-hidden="true"><IonIcon :icon="personOutline" /></span>
+              <div>
+                <strong>{{ t('ui.accountProfile') }}</strong>
+                <div v-if="workspaceRole || clubs[0]" class="account-context">
+                  <span v-if="clubs[0]">{{ clubs[0].name }}</span>
+                  <span v-if="workspaceRole">{{ workspaceRole }}</span>
+                </div>
+              </div>
+            </div>
+            <IonList lines="none">
+              <IonItem v-if="workspaceClubId && (authProfile.systemAdmin || authProfile.clubRoles.length > 1)"
+                button :detail="false" :disabled="busy || saving" @click="selectWorkspace(null)">
+                <IonIcon slot="start" :icon="swapHorizontalOutline" aria-hidden="true" />
+                <IonLabel>{{ authProfile.systemAdmin ? t('ui.clubs') : t('ui.switchClub') }}</IonLabel>
+              </IonItem>
+              <IonItem button :detail="false" @click="signOut">
+                <IonIcon slot="start" :icon="logOutOutline" aria-hidden="true" />
+                <IonLabel>{{ t('ui.signOut') }}</IonLabel>
+              </IonItem>
+            </IonList>
+          </IonContent>
+        </IonPopover>
 
         <IonContent class="workspace-content">
           <main class="workspace">

@@ -1,5 +1,12 @@
 {
   "ui": {
+    "playerTeamHistory": "Spieler-Team-Historie",
+    "historySearch": "Spieler oder Team suchen",
+    "currentSeason": "Aktuell",
+    "noPlayerTeamHistory": "Keine Spieler-Team-Zuordnungen für diesen Filter.",
+    "playerTeamHistoryFailed": "Spieler-Team-Historie konnte nicht geladen werden.",
+    "previousPage": "Zurück",
+    "nextPage": "Weiter",
     "playerDirectory": "Spieler",
     "playerRequests": "Spieleranfragen",
     "playerRequestsHint": "Kaderfreigaben und Stammvereinwechsel",

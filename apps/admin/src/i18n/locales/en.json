@@ -1,5 +1,12 @@
 {
   "ui": {
+    "playerTeamHistory": "Player team history",
+    "historySearch": "Search players or teams",
+    "currentSeason": "Current",
+    "noPlayerTeamHistory": "No player-team memberships match these filters.",
+    "playerTeamHistoryFailed": "Player team history could not be loaded.",
+    "previousPage": "Previous",
+    "nextPage": "Next",
     "playerDirectory": "Players",
     "playerRequests": "Player requests",
     "playerRequestsHint": "Roster approvals and home-club transfers",

@@ -7,6 +7,7 @@ import {
 import { computed, ref, watch } from 'vue';
 import { authProfile } from '../services/auth.js';
 import { gamesApi, type Season } from '../services/gamesApi.js';
+import { isCurrentSeason } from '../services/seasonInterval.js';
 import { playersApi, type Player, type RosterEntry } from '../services/playersApi.js';
 
 const props = defineProps<{ clubId: string; teamId: string; sportCode: string }>();
@@ -31,21 +32,6 @@ const ownCandidates = computed(() => players.value.filter((player) =>
 let metadataRequest = 0;
 let rosterRequest = 0;
 
-function dayInSeasonZone(now: Date, timeZone: string) {
-  const parts = new Intl.DateTimeFormat('en', {
-    timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
-  }).formatToParts(now);
-  const part = (name: string) => parts.find((item) => item.type === name)?.value;
-  return [part('year'), part('month'), part('day')].join('-');
-}
-function isCurrentSeason(season: Season, now: Date) {
-  try {
-    const today = dayInSeasonZone(now, season.timezone);
-    return season.startsOn <= today && today < season.endsOn;
-  } catch {
-    return false;
-  }
-}
 function describe(cause: unknown) {
   return cause instanceof Error ? cause.message : t('ui.actionFailed');
 }

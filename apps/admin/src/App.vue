@@ -9,7 +9,7 @@ import {
 import {
   peopleOutline, shieldOutline, calendarOutline, trophyOutline, settingsOutline,
   businessOutline, chevronForwardOutline, refreshOutline, pencilOutline,
-  cloudOfflineOutline, addOutline, basketballOutline, logOutOutline, swapHorizontalOutline, gridOutline, arrowBackOutline, personOutline,
+  cloudOfflineOutline, addOutline, basketballOutline, logOutOutline, swapHorizontalOutline, gridOutline, arrowBackOutline, personOutline, timeOutline,
 } from 'ionicons/icons';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { setAppLocale } from './i18n/index.js';
@@ -21,6 +21,7 @@ import PlayersManager from './components/PlayersManager.vue';
 import TeamRoster from './components/TeamRoster.vue';
 import SeasonsManager from './components/SeasonsManager.vue';
 import PlayerRequests from './components/PlayerRequests.vue';
+import PlayerTeamHistory from './components/PlayerTeamHistory.vue';
 import CoachesManager from './components/CoachesManager.vue';
 import { catalogApi, type ClubRecord, type TeamRecord, type ClubDraft, type TeamDraft, type SportType, type AgeGroup } from './services/catalogApi.js';
 import {
@@ -30,7 +31,7 @@ import {
 
 const { t, locale } = useI18n({ useScope: 'global' });
 
-type Section = 'dashboard' | 'teams' | 'players' | 'coaches' | 'competitions' | 'games' | 'settings';
+type Section = 'dashboard' | 'teams' | 'players' | 'playerHistory' | 'coaches' | 'competitions' | 'games' | 'settings';
 const section = ref<Section>('dashboard');
 const settingsView = ref<'menu' | 'club' | 'seasons' | 'requests'>('menu');
 const rosterTeamId = ref<string | null>(null);
@@ -56,6 +57,7 @@ const menuEntries = computed<{ section: Section; label: string; icon: string }[]
   { section: 'dashboard', label: t('ui.dashboard'), icon: gridOutline },
   { section: 'teams', label: t('ui.teams'), icon: peopleOutline },
   { section: 'players', label: t('ui.playerDirectory'), icon: shieldOutline },
+  { section: 'playerHistory', label: t('ui.playerTeamHistory'), icon: timeOutline },
   { section: 'coaches', label: t('ui.coaches'), icon: peopleOutline },
   { section: 'competitions', label: t('ui.competitions'), icon: trophyOutline },
   { section: 'games', label: t('ui.games'), icon: calendarOutline },
@@ -493,6 +495,11 @@ onUnmounted(() => {
 
             <template v-else-if="section === 'players'">
               <PlayersManager v-if="workspaceClubId && clubs[0]" :club-id="workspaceClubId" />
+            </template>
+
+            <template v-else-if="section === 'playerHistory'">
+              <PlayerTeamHistory v-if="clubs[0]" :key="clubs[0].id" :club-id="clubs[0].id"
+                :sport-code="clubs[0].sportCode" />
             </template>
 
             <template v-else-if="section === 'coaches'">

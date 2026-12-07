@@ -1,5 +1,12 @@
 {
   "ui": {
+    "playerTeamHistory": "Spelarens laghistorik",
+    "historySearch": "Sök spelare eller lag",
+    "currentSeason": "Pågående",
+    "noPlayerTeamHistory": "Inga spelare och lagtillhörigheter matchar filtren.",
+    "playerTeamHistoryFailed": "Laghistoriken kunde inte läsas in.",
+    "previousPage": "Föregående",
+    "nextPage": "Nästa",
     "playerDirectory": "Spelare",
     "playerRequests": "Spelarförfrågningar",
     "playerRequestsHint": "Godkännanden för spelartrupper och byten av moderklubb",

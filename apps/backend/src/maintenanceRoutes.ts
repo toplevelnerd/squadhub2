@@ -37,15 +37,20 @@ const brandedValue = z.strictObject({
     }
   }
 });
+const teamNameSchema = z.string().trim().max(200);
 const teamSchema = z.strictObject({
   ageGroupId: uuid,
-  variantCode: z.string().trim().max(20).regex(/^[A-Z0-9_]*$/),
+  teamName: teamNameSchema.optional(),
+  variantCode: teamNameSchema.optional(),
   titlePrefix: nullableText,
   titleSuffix: nullableText,
   titleOverride: nullableText,
   shortNameOverride: nullableText,
   branding: brandedValue,
-});
+}).transform(({ teamName, variantCode, ...input }) => ({
+  ...input,
+  teamName: teamName ?? variantCode ?? '',
+}));
 
 export function registerMaintenanceRoutes(
   app: FastifyInstance,

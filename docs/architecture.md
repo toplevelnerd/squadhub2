@@ -9,8 +9,8 @@
 
 ## Confirmed domain rules
 - One club owns precisely one sport; a club may belong to multiple federations.
-- `teams` is a stable identity tied to a club and central age group, with multiple variants (A/B/C). Teams **do not become a new row** because they register in another league.
-- Team names derive dynamically from club name, age group, variant plus optional prefix/suffix, or complete override.
+- `teams` is a stable identity tied to a club and central age group, with multiple individually named teams in each age group. Teams **do not become a new row** because they register in another league.
+- The display name combines the club name, age group and the optional team name, e.g. `Dornbirn Lions U16 Pride`. Prefixes, suffixes and display-name overrides are supported. The API exposes the case-preserving field `teamName`. The original stored values and the versioned `variantCode` API alias are retained for existing clients.
 - Club logo/colors are dynamically inherited; team override columns explicitly distinguish inherit, replace and clear.
 - Central age groups per sport; federation-specific rules have effective date ranges.
 - Competition entries and season rosters are distinct structures; one team may join several competitions with one roster.

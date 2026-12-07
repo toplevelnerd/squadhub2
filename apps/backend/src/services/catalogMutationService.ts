@@ -20,7 +20,7 @@ export interface ClubInput {
 
 export interface TeamInput {
   ageGroupId: string;
-  variantCode: string;
+  teamName: string;
   titlePrefix: string | null;
   titleSuffix: string | null;
   titleOverride: string | null;
@@ -36,6 +36,7 @@ export interface TeamInput {
 }
 
 export interface TeamEditor extends TeamInput {
+  variantCode: string;
   id: string;
   clubId: string;
 }
@@ -188,6 +189,7 @@ export function createCatalogMutationService(pool: Pool): CatalogMutationService
       return {
         id: row.id, clubId: row.club_id,
         ageGroupId: row.age_group_id,
+        teamName: row.variant_code,
         variantCode: row.variant_code,
         titlePrefix: row.title_prefix, titleSuffix: row.title_suffix,
         titleOverride: row.title_override, shortNameOverride: row.short_name_override,
@@ -264,7 +266,7 @@ export function createCatalogMutationService(pool: Pool): CatalogMutationService
             (club_id, age_group_id, variant_code, title_prefix, title_suffix,
              title_override, short_name_override)
            VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
-          [clubId, input.ageGroupId, input.variantCode, input.titlePrefix,
+          [clubId, input.ageGroupId, input.teamName, input.titlePrefix,
             input.titleSuffix, input.titleOverride, input.shortNameOverride],
         );
         const id = result.rows[0].id;
@@ -294,7 +296,7 @@ export function createCatalogMutationService(pool: Pool): CatalogMutationService
             `UPDATE teams SET age_group_id = $2, variant_code = $3, title_prefix = $4,
                title_suffix = $5, title_override = $6, short_name_override = $7,
                updated_at = now() WHERE id = $1`,
-            [teamId, input.ageGroupId, input.variantCode, input.titlePrefix,
+            [teamId, input.ageGroupId, input.teamName, input.titlePrefix,
               input.titleSuffix, input.titleOverride, input.shortNameOverride],
           );
           await setTeamBranding(client, teamId, input);

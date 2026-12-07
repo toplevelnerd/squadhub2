@@ -22,9 +22,10 @@ const team: PublicTeam = {
   clubId,
   ageGroupId: '21234567-89ab-4def-8123-456789abcdef',
   ageGroupLabel: 'U16',
-  variantCode: 'A',
-  name: 'Pirates U16 A',
-  shortName: 'PIR U16 A',
+  teamName: 'Pride',
+  variantCode: 'Pride',
+  name: 'Pirates U16 Pride',
+  shortName: 'PIR U16 Pride',
   logoUrl: null,
   primaryColor: null,
   secondaryColor: null,
@@ -56,7 +57,9 @@ describe('public catalog API', () => {
     try {
       const response = await app.inject({ method: 'GET', url: `/api/v1/clubs/${clubId}/teams` });
       expect(response.statusCode).toBe(200);
-      expect(response.json().items[0].name).toBe('Pirates U16 A');
+      expect(response.json().items[0]).toMatchObject({
+        teamName: 'Pride', name: 'Pirates U16 Pride', ageGroupLabel: 'U16',
+      });
     } finally {
       await app.close();
     }

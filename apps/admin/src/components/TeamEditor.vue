@@ -20,7 +20,7 @@ const emit = defineEmits<{
 
 const draft = reactive<TeamDraft>({
   ageGroupId: '',
-  variantCode: '',
+  teamName: '',
   titlePrefix: '',
   titleSuffix: '',
   titleOverride: '',
@@ -37,7 +37,7 @@ watch(() => [props.isOpen, props.initial] as const, () => {
   const source = props.initial;
   Object.assign(draft, {
     ageGroupId: source?.ageGroupId ?? '',
-    variantCode: source?.variantCode ?? '',
+    teamName: source?.teamName ?? '',
     titlePrefix: source?.titlePrefix ?? '',
     titleSuffix: source?.titleSuffix ?? '',
     titleOverride: source?.titleOverride ?? '',
@@ -70,7 +70,7 @@ function save() {
       </IonToolbar>
     </IonHeader>
     <IonContent class="ion-padding">
-      <p class="helper">Teams bleiben über Saisons bestehen. Verschiedene Kader benötigen getrennte Teams (z. B. U16 A/B).</p>
+      <p class="helper">Der Anzeigename setzt sich aus Verein, Altersklasse und Teamname zusammen, etwa Dornbirn Lions U16 Pride.</p>
       <IonList>
         <IonItem>
           <IonSelect label="Altersklasse" label-placement="stacked" :value="draft.ageGroupId"
@@ -78,11 +78,15 @@ function save() {
             <IonSelectOption v-for="age in ageGroups" :key="age.id" :value="age.id">{{ age.label }} ({{ age.code }})</IonSelectOption>
           </IonSelect>
         </IonItem>
-        <IonItem><IonInput label="Teamvariante (A/B/C)" label-placement="stacked" :value="draft.variantCode" @ionInput="draft.variantCode = String($event.detail.value ?? '').toUpperCase()" /></IonItem>
+        <IonItem>
+          <IonInput label="Teamname" label-placement="stacked" placeholder="z. B. Pride"
+            :maxlength="200" :value="draft.teamName"
+            @ionInput="draft.teamName = String($event.detail.value ?? '')" />
+        </IonItem>
         <IonItem><IonInput label="Präfix" label-placement="stacked" :value="draft.titlePrefix" @ionInput="draft.titlePrefix = String($event.detail.value ?? '')" /></IonItem>
         <IonItem><IonInput label="Suffix" label-placement="stacked" :value="draft.titleSuffix" @ionInput="draft.titleSuffix = String($event.detail.value ?? '')" /></IonItem>
-        <IonItem><IonInput label="Vollständiger Namens-Override" label-placement="stacked" :value="draft.titleOverride" @ionInput="draft.titleOverride = String($event.detail.value ?? '')" /></IonItem>
-        <IonItem><IonInput label="Kurzname-Override" label-placement="stacked" :value="draft.shortNameOverride" @ionInput="draft.shortNameOverride = String($event.detail.value ?? '')" /></IonItem>
+        <IonItem><IonInput label="Abweichender Anzeigename (optional)" label-placement="stacked" :value="draft.titleOverride" @ionInput="draft.titleOverride = String($event.detail.value ?? '')" /></IonItem>
+        <IonItem><IonInput label="Abweichender Kurzname (optional)" label-placement="stacked" :value="draft.shortNameOverride" @ionInput="draft.shortNameOverride = String($event.detail.value ?? '')" /></IonItem>
         <IonItem>
           <IonSelect label="Logo" label-placement="stacked" :value="draft.branding.logoMode"
             @ionChange="updateMode('logoMode', $event.detail.value)">

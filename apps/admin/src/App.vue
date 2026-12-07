@@ -3,7 +3,7 @@ import {
   IonApp, IonPage, IonHeader, IonToolbar, IonTitle, IonButtons, IonMenuButton,
   IonMenu, IonMenuToggle, IonContent, IonList, IonItem, IonLabel, IonIcon, IonButton,
   IonCard, IonCardHeader, IonCardTitle, IonCardContent, IonSpinner,
-  IonBadge, IonChip, IonSearchbar, IonToast,
+  IonChip, IonSearchbar, IonToast,
 } from '@ionic/vue';
 import {
   peopleOutline, shieldOutline, calendarOutline, trophyOutline, settingsOutline,
@@ -361,7 +361,7 @@ onUnmounted(() => {
               <IonItem v-for="team in filteredTeams" :key="team.id" :detail="false">
                 <div class="club-mark small" slot="start" :style="{ backgroundColor: team.primaryColor ?? '#283a52' }">
                   <img v-if="team.logoUrl" :src="team.logoUrl" alt="" />
-                  <span v-else>{{ team.variantCode || 'T' }}</span>
+                  <span v-else>{{ (team.teamName || team.name).slice(0, 2).toUpperCase() }}</span>
                 </div>
                 <IonLabel>
                   <h2>{{ team.name }}</h2>
@@ -371,7 +371,6 @@ onUnmounted(() => {
                   slot="end" @click="showTeamEditor(team)">
                   <IonIcon :icon="pencilOutline" slot="icon-only" />
                 </IonButton>
-                <IonBadge v-else color="light" slot="end">{{ team.variantCode || '—' }}</IonBadge>
               </IonItem>
             </IonList>
           </template>

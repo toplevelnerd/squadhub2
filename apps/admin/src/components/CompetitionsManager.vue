@@ -68,7 +68,7 @@ async function loadEntries() {
   entries.value = [];
   if (!selectedEdition.value) return;
   const id = selectedEdition.value;
-  const response = await gamesApi.listEntries(id);
+  const response = await gamesApi.listEntries(id, props.clubId);
   if (selectedEdition.value === id) entries.value = response.items;
 }
 watch(() => selectedEdition.value, () => void loadEntries());

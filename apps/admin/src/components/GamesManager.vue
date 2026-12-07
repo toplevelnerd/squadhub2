@@ -69,7 +69,7 @@ async function loadEntries() {
   entries.value = [];
   if (!draft.competitionSeasonId) return;
   const chosen = draft.competitionSeasonId;
-  const result = await gamesApi.listEntries(chosen);
+  const result = await gamesApi.listEntries(chosen, props.clubId);
   if (draft.competitionSeasonId === chosen) entries.value = result.items;
 }
 watch(() => draft.competitionSeasonId, () => void loadEntries());

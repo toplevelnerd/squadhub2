@@ -92,9 +92,10 @@ export const gamesApi = {
   addEdition: (competitionId: string, seasonId: string, name: string | null) =>
     request<{ id: string }>('/api/v1/admin/competitions/' + enc(competitionId) + '/seasons',
       'POST', { seasonId, name }),
-  listEntries: (editionId: string) =>
+  listEntries: (editionId: string, clubId: string) =>
     request<{ items: CompetitionEntry[] }>(
-      '/api/v1/competition-seasons/' + enc(editionId) + '/entries'),
+      '/api/v1/admin/competition-seasons/' + enc(editionId) + '/entries?clubId=' +
+      enc(clubId)),
   registerTeam: (editionId: string, teamId: string) =>
     request<{ teamId: string }>('/api/v1/admin/competition-seasons/' + enc(editionId) + '/entries',
       'POST', { teamId }),

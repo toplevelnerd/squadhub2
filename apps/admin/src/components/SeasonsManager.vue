@@ -51,20 +51,19 @@ async function execute(action: () => Promise<void>) {
 }
 onMounted(() => void load());
 function createSeason() {
-  if (!canManageGlobal.value || !newSeason.code || !newSeason.label ||
+  if (!canManageGlobal.value || !props.sportTypeId || !newSeason.code || !newSeason.label ||
     !newSeason.startsOn || !newSeason.endsOn) return;
   void execute(async () => {
     const saved = await gamesApi.createSeason(props.sportTypeId,
       newSeason.code, newSeason.label, newSeason.startsOn, newSeason.endsOn, newSeason.timezone);
     selection.value = saved.id;
-    selectedEdition.value = '';
     seasonFormOpen.value = false;
     newSeason.code = '';
     newSeason.label = '';
   });
 }
 function addPhase() {
-  if (!canManageGlobal.value || !selection.value ||
+  if (!canManageGlobal.value || !activeSeason.value ||
     !newPhase.startsOn || !newPhase.endsOn) return;
   void execute(async () => {
     await gamesApi.addPhase(selection.value, newPhase.code, newPhase.startsOn, newPhase.endsOn);
@@ -83,7 +82,7 @@ function addPhase() {
       <IonCardHeader class="section-card-title">
         <IonCardTitle>{{ t('ui.seasons') }}</IonCardTitle>
         <IonButton v-if="canManageGlobal" size="small" fill="outline"
-          :disabled="saving || !sportTypeId" :aria-expanded="seasonFormOpen"
+          :disabled="loading || saving || !sportTypeId" :aria-expanded="seasonFormOpen"
           @click="seasonFormOpen = !seasonFormOpen">
           <IonIcon :icon="addOutline" slot="start" aria-hidden="true" /> {{ t('ui.seasonAdd') }}
         </IonButton>
@@ -113,7 +112,7 @@ function addPhase() {
             <IonItem><IonInput :label="t('ui.timezone')" label-placement="stacked" :value="newSeason.timezone"
               @ionInput="newSeason.timezone = String($event.detail.value ?? '')" /></IonItem>
           </IonList>
-          <IonButton :disabled="saving || !sportTypeId || !newSeason.code || !newSeason.label ||
+          <IonButton :disabled="loading || saving || !sportTypeId || !newSeason.code || !newSeason.label ||
             !newSeason.startsOn || !newSeason.endsOn" @click="createSeason">{{ t('ui.seasonSave') }}</IonButton>
         </div>
 
@@ -133,7 +132,7 @@ function addPhase() {
               <IonItem><IonInput :label="t('ui.endExclusive')" type="date" :value="newPhase.endsOn"
                 @ionInput="newPhase.endsOn = String($event.detail.value ?? '')" /></IonItem>
             </IonList>
-            <IonButton :disabled="saving || !newPhase.startsOn || !newPhase.endsOn"
+            <IonButton :disabled="loading || saving || !newPhase.startsOn || !newPhase.endsOn"
               @click="addPhase">{{ t('ui.phaseSave') }}</IonButton>
           </div>
         </details>

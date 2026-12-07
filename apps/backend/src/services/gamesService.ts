@@ -1,0 +1,211 @@
+import type { Pool, PoolClient } from 'pg';
+import { AuthorizationError, requireAction, type Actor, type MembershipLookup } from '../authorization/policy.js';
+import { GameScoreError, validateGameScore, type GameScore } from '../domain/scoreRules.js';
+import { createGamesRepository } from '../repositories/gamesRepository.js';
+
+export interface GameDraft extends GameScore {
+  competitionSeasonId: string;
+  homeTeamId: string;
+  awayTeamId: string;
+  startsAt: string;
+  venue: string | null;
+  notes: string | null;
+  published: boolean;
+}
+
+type TeamContext = { club_id: string; sport_code: string };
+
+export function createGameMutationService(pool: Pool, memberships: MembershipLookup) {
+  const reader = createGamesRepository(pool);
+
+  async function withTransaction<T>(work: (client: PoolClient) => Promise<T>) {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const value = await work(client);
+      await client.query('COMMIT');
+      return value;
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async function audit(client: PoolClient, actor: Actor, clubId: string,
+    action: string, resourceId: string, before: unknown, after: unknown) {
+    await client.query(
+      'INSERT INTO domain_audit_events ' +
+      '(actor_user_id,club_id,resource_type,resource_id,action,before_value,after_value) ' +
+      'VALUES ($1,$2,$3,$4,$5,$6,$7)',
+      [actor.id, clubId, 'game', resourceId, action,
+        before === null ? null : JSON.stringify(before),
+        after === null ? null : JSON.stringify(after)],
+    );
+  }
+
+  async function getHomeTeam(client: PoolClient, teamId: string,
+    competitionSeasonId: string): Promise<TeamContext> {
+    const result = await client.query<TeamContext>(
+      'SELECT t.club_id, sp.code AS sport_code FROM teams t ' +
+      'JOIN clubs c ON c.id = t.club_id ' +
+      'JOIN sport_types sp ON sp.id = c.sport_type_id ' +
+      'JOIN team_entries te ON te.team_id = t.id ' +
+      'WHERE t.id = $1 AND te.competition_season_id = $2',
+      [teamId, competitionSeasonId],
+    );
+    if (!result.rows[0]) {
+      throw new GameScoreError('Home team must be registered in the competition season');
+    }
+    return result.rows[0];
+  }
+
+  async function writePeriods(client: PoolClient, gameId: string, periods: GameScore['periods']) {
+    await client.query('DELETE FROM game_period_scores WHERE game_id = $1', [gameId]);
+    for (const period of periods) {
+      await client.query(
+        'INSERT INTO game_period_scores ' +
+        '(game_id,period_number,period_kind,home_score,away_score) VALUES ($1,$2,$3,$4,$5)',
+        [gameId, period.number, period.kind, period.homeScore, period.awayScore],
+      );
+    }
+  }
+
+  return {
+    async createGame(actor: Actor, input: GameDraft) {
+      const id = await withTransaction(async (client) => {
+        const home = await getHomeTeam(client, input.homeTeamId, input.competitionSeasonId);
+        await requireAction(actor, 'game.create',
+          { type: 'game', id: null, clubId: home.club_id }, memberships);
+        validateGameScore(home.sport_code, input);
+        const result = await client.query<{ id: string }>(
+          'INSERT INTO games ' +
+          '(competition_season_id,home_team_id,away_team_id,organizer_club_id,' +
+          'starts_at,venue,status,home_score,away_score,went_overtime,notes,is_published) ' +
+          'VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id',
+          [input.competitionSeasonId, input.homeTeamId, input.awayTeamId, home.club_id,
+            input.startsAt, input.venue, input.status, input.homeScore, input.awayScore,
+            input.wentOvertime, input.notes, input.published],
+        );
+        const gameId = result.rows[0].id;
+        await writePeriods(client, gameId, input.periods);
+        await audit(client, actor, home.club_id, 'game.create', gameId, null, input);
+        return gameId;
+      });
+      return reader.getGame(id, false);
+    },
+
+    async updateGame(actor: Actor, id: string, input: GameDraft) {
+      const didUpdate = await withTransaction(async (client) => {
+        const existing = await client.query<{
+          organizer_club_id: string; competition_season_id: string;
+          home_team_id: string; away_team_id: string;
+        }>('SELECT organizer_club_id, competition_season_id, home_team_id, away_team_id ' +
+          'FROM games WHERE id = $1 FOR UPDATE', [id]);
+        if (!existing.rows[0]) return false;
+        const before = existing.rows[0];
+        await requireAction(actor, 'game.update',
+          { type: 'game', id, clubId: before.organizer_club_id }, memberships);
+        const home = await getHomeTeam(client, input.homeTeamId, input.competitionSeasonId);
+        if (home.club_id !== before.organizer_club_id) {
+          await requireAction(actor, 'game.create',
+            { type: 'game', id: null, clubId: home.club_id }, memberships);
+        }
+        validateGameScore(home.sport_code, input);
+        await client.query(
+          'UPDATE games SET competition_season_id=$2, home_team_id=$3, away_team_id=$4,' +
+          'organizer_club_id=$5, starts_at=$6, venue=$7, status=$8, home_score=$9,' +
+          'away_score=$10, went_overtime=$11, notes=$12, is_published=$13,' +
+          'updated_at=now() WHERE id=$1',
+          [id, input.competitionSeasonId, input.homeTeamId, input.awayTeamId,
+            home.club_id, input.startsAt, input.venue, input.status, input.homeScore,
+            input.awayScore, input.wentOvertime, input.notes, input.published],
+        );
+        await writePeriods(client, id, input.periods);
+        await audit(client, actor, before.organizer_club_id, 'game.update', id, before, input);
+        return true;
+      });
+      return didUpdate ? reader.getGame(id, false) : null;
+    },
+
+    async deleteGame(actor: Actor, id: string) {
+      return withTransaction(async (client) => {
+        const result = await client.query<{ organizer_club_id: string }>(
+          'SELECT organizer_club_id FROM games WHERE id=$1 FOR UPDATE', [id],
+        );
+        const before = result.rows[0];
+        if (!before) return false;
+        await requireAction(actor, 'game.delete',
+          { type: 'game', id, clubId: before.organizer_club_id }, memberships);
+        await client.query('DELETE FROM games WHERE id=$1', [id]);
+        await audit(client, actor, before.organizer_club_id, 'game.delete', id, before, null);
+        return true;
+      });
+    },
+
+    async registerTeam(actor: Actor, competitionSeasonId: string, teamId: string) {
+      return withTransaction(async (client) => {
+        const result = await client.query<{ club_id: string }>(
+          'SELECT club_id FROM teams WHERE id=$1', [teamId],
+        );
+        if (!result.rows[0]) return false;
+        await requireAction(actor, 'game.create',
+          { type: 'game', id: null, clubId: result.rows[0].club_id }, memberships);
+        await client.query(
+          'INSERT INTO team_entries (competition_season_id,team_id) VALUES ($1,$2)' +
+          ' ON CONFLICT DO NOTHING', [competitionSeasonId, teamId],
+        );
+        return true;
+      });
+    },
+
+    async createSeason(actor: Actor, input: {
+      sportTypeId: string; code: string; label: string;
+      startsOn: string; endsOn: string; timezone: string;
+    }) {
+      if (!actor.systemAdmin) throw new AuthorizationError(403, 'ACCESS_DENIED');
+      const result = await pool.query<{ id: string }>(
+        'INSERT INTO seasons (sport_type_id,code,label,starts_on,ends_on,timezone) ' +
+        'VALUES ($1,$2,$3,$4,$5,$6) RETURNING id',
+        [input.sportTypeId, input.code, input.label,
+          input.startsOn, input.endsOn, input.timezone],
+      );
+      return result.rows[0].id;
+    },
+
+    async addSeasonPhase(actor: Actor, seasonId: string,
+      input: { code: string; startsOn: string; endsOn: string }) {
+      if (!actor.systemAdmin) throw new AuthorizationError(403, 'ACCESS_DENIED');
+      const result = await pool.query<{ id: string }>(
+        'INSERT INTO season_phases (season_id,code,starts_on,ends_on) ' +
+        'VALUES ($1,$2,$3,$4) RETURNING id',
+        [seasonId, input.code, input.startsOn, input.endsOn],
+      );
+      return result.rows[0].id;
+    },
+
+    async createCompetition(actor: Actor, input: {
+      sportTypeId: string; federationId: string | null; name: string; kind: string;
+    }) {
+      if (!actor.systemAdmin) throw new AuthorizationError(403, 'ACCESS_DENIED');
+      const result = await pool.query<{ id: string }>(
+        'INSERT INTO competitions (sport_type_id,federation_id,name,kind) ' +
+        'VALUES ($1,$2,$3,$4) RETURNING id',
+        [input.sportTypeId, input.federationId, input.name, input.kind],
+      );
+      return result.rows[0].id;
+    },
+
+    async addCompetitionSeason(actor: Actor, competitionId: string,
+      input: { seasonId: string; name: string | null }) {
+      if (!actor.systemAdmin) throw new AuthorizationError(403, 'ACCESS_DENIED');
+      const result = await pool.query<{ id: string }>(
+        'INSERT INTO competition_seasons (competition_id,season_id,name) ' +
+        'VALUES ($1,$2,$3) RETURNING id',
+        [competitionId, input.seasonId, input.name],
+      );
+      return result.rows[0].id;
+    },
+  };
+}

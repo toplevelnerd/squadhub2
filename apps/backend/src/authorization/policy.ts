@@ -1,10 +1,11 @@
 export type ClubRole = 'manager' | 'editor';
 export type CrudAction = 'create' | 'read' | 'update' | 'delete';
-export type Action = `club.${CrudAction | 'publish'}` | `team.${CrudAction}`;
+export type Action = `club.${CrudAction | 'publish'}` | `team.${CrudAction}` | `game.${CrudAction}`;
 
 export type Resource =
   | { type: 'club'; id: string | null }
-  | { type: 'team'; id: string | null; clubId: string };
+  | { type: 'team'; id: string | null; clubId: string }
+  | { type: 'game'; id: string | null; clubId: string };
 
 export interface Actor {
   id: string;
@@ -19,9 +20,9 @@ export interface MembershipLookup {
 }
 
 const grants: Record<ClubRole | 'systemAdmin', readonly Action[]> = {
-  systemAdmin: ['club.create', 'club.read', 'club.update', 'club.publish', 'team.create', 'team.read', 'team.update'],
-  manager: ['club.read', 'club.update', 'club.publish', 'team.create', 'team.read', 'team.update'],
-  editor: ['club.read', 'team.read', 'team.update'],
+  systemAdmin: ['club.create', 'club.read', 'club.update', 'club.publish', 'team.create', 'team.read', 'team.update', 'game.create', 'game.read', 'game.update', 'game.delete'],
+  manager: ['club.read', 'club.update', 'club.publish', 'team.create', 'team.read', 'team.update', 'game.create', 'game.read', 'game.update', 'game.delete'],
+  editor: ['club.read', 'team.read', 'team.update', 'game.read', 'game.update'],
 };
 
 export class AuthorizationError extends Error {

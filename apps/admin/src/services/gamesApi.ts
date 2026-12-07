@@ -1,0 +1,112 @@
+import { request, type Page } from './catalogApi.js';
+
+export interface Season {
+  id: string;
+  code: string;
+  label: string;
+  sportCode: string;
+  startsOn: string;
+  endsOn: string;
+  timezone: string;
+}
+export interface Competition {
+  id: string;
+  name: string;
+  kind: 'league' | 'cup' | 'tournament' | 'friendly';
+  sportCode: string;
+  federationId: string | null;
+  seasonId: string | null;
+  competitionSeasonId: string | null;
+  editionName: string | null;
+}
+export interface CompetitionEntry {
+  teamId: string;
+  clubId: string;
+  teamName: string;
+  ageGroupLabel: string;
+}
+export interface Period {
+  number: number;
+  kind: 'regular' | 'overtime' | 'set';
+  homeScore: number;
+  awayScore: number;
+}
+export type GameStatus = 'scheduled' | 'in_progress' | 'completed' | 'cancelled';
+export interface GameDraft {
+  competitionSeasonId: string;
+  homeTeamId: string;
+  awayTeamId: string;
+  startsAt: string;
+  venue: string | null;
+  status: GameStatus;
+  homeScore: number | null;
+  awayScore: number | null;
+  wentOvertime: boolean;
+  notes: string | null;
+  published: boolean;
+  periods: Period[];
+}
+export interface Game {
+  id: string;
+  seasonId: string;
+  seasonLabel: string;
+  competitionSeasonId: string;
+  competitionId: string;
+  competitionName: string;
+  sportCode: string;
+  organizerClubId: string;
+  homeTeam: { id: string; clubId: string; name: string; logoUrl: string | null };
+  awayTeam: { id: string; clubId: string; name: string; logoUrl: string | null };
+  startsAt: string;
+  venue: string | null;
+  status: GameStatus;
+  homeScore: number | null;
+  awayScore: number | null;
+  wentOvertime: boolean;
+  notes: string | null;
+  published: boolean;
+  periods?: Period[];
+}
+function enc(value: string) { return encodeURIComponent(value); }
+
+export const gamesApi = {
+  listSeasons: (sportCode: string) =>
+    request<{ items: Season[] }>('/api/v1/seasons?sportCode=' + enc(sportCode)),
+  createSeason: (sportTypeId: string, code: string, label: string,
+    startsOn: string, endsOn: string, timezone: string) =>
+    request<{ id: string }>('/api/v1/admin/seasons', 'POST',
+      { sportTypeId, code, label, startsOn, endsOn, timezone }),
+  listPhases: (seasonId: string) =>
+    request<{ items: { id: string; code: string; startsOn: string; endsOn: string }[] }>(
+      '/api/v1/seasons/' + enc(seasonId) + '/phases'),
+  addPhase: (seasonId: string, code: 'pre' | 'regular' | 'post',
+    startsOn: string, endsOn: string) =>
+    request<{ id: string }>('/api/v1/admin/seasons/' + enc(seasonId) + '/phases',
+      'POST', { code, startsOn, endsOn }),
+  listCompetitions: (seasonId?: string) =>
+    request<{ items: Competition[] }>('/api/v1/competitions' +
+      (seasonId ? '?seasonId=' + enc(seasonId) : '')),
+  createCompetition: (sportTypeId: string, name: string, kind: Competition['kind']) =>
+    request<{ id: string }>('/api/v1/admin/competitions', 'POST',
+      { sportTypeId, name, kind, federationId: null }),
+  addEdition: (competitionId: string, seasonId: string, name: string | null) =>
+    request<{ id: string }>('/api/v1/admin/competitions/' + enc(competitionId) + '/seasons',
+      'POST', { seasonId, name }),
+  listEntries: (editionId: string) =>
+    request<{ items: CompetitionEntry[] }>(
+      '/api/v1/competition-seasons/' + enc(editionId) + '/entries'),
+  registerTeam: (editionId: string, teamId: string) =>
+    request<{ teamId: string }>('/api/v1/admin/competition-seasons/' + enc(editionId) + '/entries',
+      'POST', { teamId }),
+  listClubGames: (clubId: string, seasonId?: string) =>
+    request<Page<Game>>('/api/v1/admin/games?clubId=' + enc(clubId) + '&limit=100' +
+      (seasonId ? '&seasonId=' + enc(seasonId) : '')),
+  getGame: (gameId: string) =>
+    request<Game>('/api/v1/admin/games/' + enc(gameId)),
+  createGame: (draft: GameDraft) =>
+    request<Game>('/api/v1/admin/games', 'POST', draft),
+  updateGame: (id: string, draft: GameDraft) =>
+    request<Game>('/api/v1/admin/games/' + enc(id), 'PUT', draft),
+  deleteGame: (id: string) =>
+    request<void>('/api/v1/admin/games/' + enc(id), 'DELETE'),
+};

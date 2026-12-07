@@ -13,6 +13,8 @@ import {
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import ClubEditor from './components/ClubEditor.vue';
 import TeamEditor from './components/TeamEditor.vue';
+import GamesManager from './components/GamesManager.vue';
+import CompetitionsManager from './components/CompetitionsManager.vue';
 import { catalogApi, type ClubRecord, type TeamRecord, type ClubDraft, type TeamDraft, type SportType, type AgeGroup } from './services/catalogApi.js';
 import {
   authProfile, authError, authLoading, signIn, signOut, initializeAuth,
@@ -130,7 +132,9 @@ async function selectClub(id: string) {
 function navigate(next: Section) {
   section.value = next;
   search.value = '';
-  if (next === 'teams' && workspaceClubId.value) void selectClub(workspaceClubId.value);
+  if (['teams', 'competitions', 'games'].includes(next) && workspaceClubId.value) {
+    void selectClub(workspaceClubId.value);
+  }
 }
 
 function showClubEditor(club: ClubRecord | null) {
@@ -373,6 +377,17 @@ onUnmounted(() => {
                 </IonButton>
               </IonItem>
             </IonList>
+          </template>
+
+          <template v-else-if="section === 'competitions'">
+            <CompetitionsManager v-if="workspaceClubId && clubs[0]" :club-id="workspaceClubId"
+              :teams="teams" :sport-code="clubs[0].sportCode"
+              :sport-type-id="sports.find((sport) => sport.code === clubs[0].sportCode)?.id ?? ''" />
+          </template>
+
+          <template v-else-if="section === 'games'">
+            <GamesManager v-if="workspaceClubId && clubs[0]" :club-id="workspaceClubId"
+              :sport-code="clubs[0].sportCode" />
           </template>
 
           <template v-else>

@@ -15,13 +15,15 @@ import ClubEditor from './components/ClubEditor.vue';
 import TeamEditor from './components/TeamEditor.vue';
 import GamesManager from './components/GamesManager.vue';
 import CompetitionsManager from './components/CompetitionsManager.vue';
+import PlayersManager from './components/PlayersManager.vue';
+import CoachesManager from './components/CoachesManager.vue';
 import { catalogApi, type ClubRecord, type TeamRecord, type ClubDraft, type TeamDraft, type SportType, type AgeGroup } from './services/catalogApi.js';
 import {
   authProfile, authError, authLoading, signIn, signOut, initializeAuth,
   isAuthConfigured, refreshClubRoles, usesGoogleLogin,
 } from './services/auth.js';
 
-type Section = 'clubs' | 'teams' | 'players' | 'competitions' | 'games' | 'settings';
+type Section = 'clubs' | 'teams' | 'players' | 'coaches' | 'competitions' | 'games' | 'settings';
 const section = ref<Section>('clubs');
 const clubs = ref<ClubRecord[]>([]);
 const teams = ref<TeamRecord[]>([]);
@@ -45,6 +47,7 @@ const menuEntries: { section: Section; label: string; icon: string }[] = [
   { section: 'clubs', label: 'Verein', icon: businessOutline },
   { section: 'teams', label: 'Teams', icon: peopleOutline },
   { section: 'players', label: 'Spieler & Kader', icon: shieldOutline },
+  { section: 'coaches', label: 'Trainer', icon: peopleOutline },
   { section: 'competitions', label: 'Wettbewerbe', icon: trophyOutline },
   { section: 'games', label: 'Spiele', icon: calendarOutline },
   { section: 'settings', label: 'Einstellungen', icon: settingsOutline },
@@ -132,7 +135,7 @@ async function selectClub(id: string) {
 function navigate(next: Section) {
   section.value = next;
   search.value = '';
-  if (['teams', 'competitions', 'games'].includes(next) && workspaceClubId.value) {
+  if (['teams', 'players', 'coaches', 'competitions', 'games'].includes(next) && workspaceClubId.value) {
     void selectClub(workspaceClubId.value);
   }
 }
@@ -377,6 +380,16 @@ onUnmounted(() => {
                 </IonButton>
               </IonItem>
             </IonList>
+          </template>
+
+          <template v-else-if="section === 'players'">
+            <PlayersManager v-if="workspaceClubId && clubs[0]" :club-id="workspaceClubId"
+              :sport-code="clubs[0].sportCode" :teams="teams" />
+          </template>
+
+          <template v-else-if="section === 'coaches'">
+            <CoachesManager v-if="workspaceClubId && clubs[0]" :club-id="workspaceClubId"
+              :sport-code="clubs[0].sportCode" :teams="teams" />
           </template>
 
           <template v-else-if="section === 'competitions'">

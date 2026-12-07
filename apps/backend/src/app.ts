@@ -1,5 +1,6 @@
 import Fastify, { type FastifyRequest } from 'fastify';
 import { GameScoreError } from './domain/scoreRules.js';
+import { RosterError } from './services/playersService.js';
 import { z, ZodError } from 'zod';
 import { AuthorizationError, getAllowedActions, requireAction } from './authorization/policy.js';
 import { authenticateRequest, type AdminAuthentication } from './authorization/authService.js';
@@ -57,6 +58,11 @@ export function createApp(catalog: CatalogReader, maintenance?: MaintenanceDepen
       return reply.status(400).send({
         error: { code: 'INVALID_INPUT', message: 'Invalid request parameters' },
       });
+    }
+    if (error instanceof RosterError) {
+      const status = error.code.endsWith('_NOT_FOUND') ? 404 :
+        error.code.includes('ALREADY_') || error.code.endsWith('_REQUIRED') ? 409 : 400;
+      return reply.status(status).send({ error: { code: error.code } });
     }
     if (error instanceof GameScoreError) {
       return reply.status(400).send({ error: { code: 'INVALID_GAME_SCORE', message: error.message } });

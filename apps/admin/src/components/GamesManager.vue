@@ -48,7 +48,7 @@ const activeGames = computed(() => games.value.filter((game) =>
 const statusLabels = computed<Record<GameStatus, string>>(() => ({
   scheduled: t('ui.scheduled'), in_progress: t('ui.inProgress'),
   completed: t('ui.completed'), cancelled: t('ui.cancelled'),
-};
+}));
 
 async function load() {
   loading.value = true;

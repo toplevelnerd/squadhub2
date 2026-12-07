@@ -2,14 +2,14 @@
 import { useI18n } from 'vue-i18n';
 import {
   IonSelect, IonSelectOption, IonApp, IonPage, IonHeader, IonToolbar, IonTitle, IonButtons, IonMenuButton,
-  IonMenu, IonMenuToggle, IonContent, IonList, IonItem, IonLabel, IonIcon, IonButton,
+  IonMenu, IonMenuToggle, IonSplitPane, IonContent, IonList, IonItem, IonLabel, IonIcon, IonButton,
   IonCard, IonCardHeader, IonCardTitle, IonCardContent, IonSpinner,
-  IonChip, IonSearchbar, IonToast,
+  IonChip, IonSearchbar, IonToast, IonPopover,
 } from '@ionic/vue';
 import {
   peopleOutline, shieldOutline, calendarOutline, trophyOutline, settingsOutline,
   businessOutline, chevronForwardOutline, refreshOutline, pencilOutline,
-  cloudOfflineOutline, addOutline,
+  cloudOfflineOutline, addOutline, basketballOutline, logOutOutline, swapHorizontalOutline, gridOutline, arrowBackOutline, personOutline,
 } from 'ionicons/icons';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { setAppLocale } from './i18n/index.js';
@@ -27,8 +27,9 @@ import {
 
 const { t, locale } = useI18n({ useScope: 'global' });
 
-type Section = 'clubs' | 'teams' | 'players' | 'coaches' | 'competitions' | 'games' | 'settings';
-const section = ref<Section>('clubs');
+type Section = 'dashboard' | 'teams' | 'players' | 'coaches' | 'competitions' | 'games' | 'settings';
+const section = ref<Section>('dashboard');
+const settingsView = ref<'menu' | 'club'>('menu');
 const clubs = ref<ClubRecord[]>([]);
 const teams = ref<TeamRecord[]>([]);
 const sports = ref<SportType[]>([]);
@@ -48,19 +49,26 @@ const teamInitial = ref<TeamDraft | null>(null);
 const toast = ref('');
 
 const menuEntries = computed<{ section: Section; label: string; icon: string }[]>(() => [
-  { section: 'clubs', label: t('ui.club'), icon: businessOutline },
+  { section: 'dashboard', label: t('ui.dashboard'), icon: gridOutline },
   { section: 'teams', label: t('ui.teams'), icon: peopleOutline },
   { section: 'players', label: t('ui.playersRoster'), icon: shieldOutline },
   { section: 'coaches', label: t('ui.coaches'), icon: peopleOutline },
-  { section: 'competitions', label: t('ui.competitions'), icon: trophyOutline },
+  { section: 'competitions', label: t('ui.competitionsAndSeasons'), icon: trophyOutline },
   { section: 'games', label: t('ui.games'), icon: calendarOutline },
   { section: 'settings', label: t('ui.settings'), icon: settingsOutline },
 ]);
 const sectionTitle = computed(() =>
   workspaceClubId.value
-    ? menuEntries.value.find((entry) => entry.section === section.value)?.label ?? 'SquadHub'
+    ? section.value === 'settings' && settingsView.value === 'club'
+      ? t('ui.club')
+      : menuEntries.value.find((entry) => entry.section === section.value)?.label ?? 'SquadHub'
     : 'SquadHub',
 );
+const workspaceRole = computed(() => {
+  if (authProfile.value?.systemAdmin) return t('ui.accountSystemAdmin');
+  const role = authProfile.value?.clubRoles.find((membership) => membership.clubId === workspaceClubId.value)?.role;
+  return role === 'manager' ? t('ui.accountManager') : role === 'editor' ? t('ui.accountEditor') : '';
+});
 const activeClub = computed(() => clubs.value.find((club) => club.id === activeClubId.value) ?? null);
 const filteredTeams = computed(() => teams.value.filter((team) =>
   `${team.name} ${team.shortName}`.toLocaleLowerCase().includes(search.value.toLocaleLowerCase()),
@@ -90,7 +98,8 @@ function selectWorkspace(clubId: string | null) {
   clubs.value = [];
   teams.value = [];
   ageGroups.value = [];
-  section.value = 'clubs';
+  section.value = 'dashboard';
+  settingsView.value = 'menu';
   search.value = '';
   error.value = '';
   toast.value = '';
@@ -138,6 +147,7 @@ async function selectClub(id: string) {
 
 function navigate(next: Section) {
   section.value = next;
+  settingsView.value = 'menu';
   search.value = '';
   if (['teams', 'players', 'coaches', 'competitions', 'games'].includes(next) && workspaceClubId.value) {
     void selectClub(workspaceClubId.value);
@@ -248,192 +258,251 @@ onUnmounted(() => {
 
 <template>
   <IonApp>
-    <IonMenu v-if="workspaceClubId" content-id="squadhub-main" side="start" type="overlay">
-      <IonHeader><IonToolbar class="menu-title"><IonTitle>SquadHub</IonTitle></IonToolbar></IonHeader>
-      <IonContent>
-        <IonList lines="none">
-          <IonMenuToggle v-for="entry in menuEntries" :key="entry.section">
-            <IonItem button :detail="false" :class="{ 'selected-menu-item': section === entry.section }"
-              @click="navigate(entry.section)">
-              <IonIcon :icon="entry.icon" slot="start" />
-              <IonLabel>{{ entry.label }}</IonLabel>
-            </IonItem>
-          </IonMenuToggle>
-        </IonList>
-        <div class="menu-foot">{{ t('ui.appFooter') }}</div>
-      </IonContent>
-    </IonMenu>
-
-    <IonPage id="squadhub-main">
-      <IonHeader>
-        <IonToolbar>
-          <IonButtons v-if="workspaceClubId" slot="start"><IonMenuButton /></IonButtons>
-          <IonTitle>{{ sectionTitle }}</IonTitle>
-          <IonButtons slot="end">
-            <IonSelect class="locale-switch" interface="popover"
-              :aria-label="t('ui.language')" :value="locale"
-              @ionChange="setAppLocale(String($event.detail.value ?? 'en'))">
-              <IonSelectOption value="de">{{ t('ui.german') }}</IonSelectOption>
-              <IonSelectOption value="en">{{ t('ui.english') }}</IonSelectOption>
-              <IonSelectOption value="sv">{{ t('ui.swedish') }}</IonSelectOption>
-            </IonSelect>
-            <IonButton v-if="authProfile" @click="signOut">{{ t('ui.signOut') }}</IonButton>
-            <IonButton v-if="workspaceClubId && authProfile &&
-              (authProfile.systemAdmin || authProfile.clubRoles.length > 1)"
-              :disabled="busy || saving" @click="selectWorkspace(null)">
-              {{ authProfile.systemAdmin ? t('ui.clubs') : t('ui.switchClub') }}
-            </IonButton>
-            <IonButton v-if="workspaceClubId" :aria-label="t('ui.reloadData')" @click="loadClubs">
-              <IonIcon slot="icon-only" :icon="refreshOutline" />
-            </IonButton>
-          </IonButtons>
-        </IonToolbar>
-      </IonHeader>
-
-      <IonContent class="ion-padding">
-        <div class="workspace">
-          <div class="page-heading">
-            <div>
-              <div class="eyebrow">{{ t('ui.adminCaption') }}</div>
-              <h1>{{ sectionTitle }}</h1>
-              <p v-if="workspaceClubId && clubs[0]">{{ clubs[0].name }}</p>
+    <IonSplitPane content-id="squadhub-main" :when="workspaceClubId ? '(min-width: 980px)' : false">
+      <IonMenu v-if="workspaceClubId" content-id="squadhub-main" side="start" type="overlay" class="app-menu">
+        <IonHeader class="ion-no-border">
+          <IonToolbar class="menu-title">
+            <div class="brand-lockup">
+              <span class="brand-mark" aria-hidden="true"><IonIcon :icon="basketballOutline" /></span>
+              <span>Squad<span class="brand-accent">Hub</span></span>
             </div>
+          </IonToolbar>
+        </IonHeader>
+        <IonContent>
+          <div v-if="clubs[0]" class="menu-club">
+            <IonIcon :icon="businessOutline" aria-hidden="true" />
+            <span>{{ clubs[0].name }}</span>
           </div>
+          <IonList lines="none" class="menu-links">
+            <IonMenuToggle v-for="entry in menuEntries" :key="entry.section" :auto-hide="false">
+              <IonItem button :detail="false" :class="{ 'selected-menu-item': section === entry.section }"
+                :aria-current="section === entry.section ? 'page' : undefined" @click="navigate(entry.section)">
+                <IonIcon :icon="entry.icon" slot="start" />
+                <IonLabel>{{ entry.label }}</IonLabel>
+              </IonItem>
+            </IonMenuToggle>
+          </IonList>
+          <div class="menu-foot">{{ t('ui.appFooter') }}</div>
+        </IonContent>
+      </IonMenu>
 
-          <div v-if="offline" class="notice" role="status">
-            <IonIcon :icon="cloudOfflineOutline" /> {{ t('ui.offline') }}
-          </div>
-          <div v-if="authError" class="notice danger" role="alert">{{ authError }}</div>
-          <div v-if="!authLoading && !isAuthConfigured()" class="notice" role="status">
-            {{ t('ui.authNotConfigured') }}
-          </div>
-          <div v-if="error" class="notice danger" role="alert">{{ error }}</div>
-          <div v-if="busy" class="busy"><IonSpinner name="crescent" /> {{ t('ui.loadingData') }}</div>
+      <IonPage id="squadhub-main">
+        <IonHeader class="workspace-header ion-no-border">
+          <IonToolbar>
+            <IonButtons v-if="workspaceClubId" slot="start"><IonMenuButton /></IonButtons>
+            <IonTitle>{{ sectionTitle }}</IonTitle>
+            <IonButtons slot="end">
+              <IonSelect class="locale-switch" interface="popover"
+                :aria-label="t('ui.language')" :value="locale"
+                @ionChange="setAppLocale(String($event.detail.value ?? 'en'))">
+                <IonSelectOption value="de">{{ t('ui.german') }}</IonSelectOption>
+                <IonSelectOption value="en">{{ t('ui.english') }}</IonSelectOption>
+                <IonSelectOption value="sv">{{ t('ui.swedish') }}</IonSelectOption>
+              </IonSelect>
+              <IonButton v-if="workspaceClubId" :aria-label="t('ui.reloadData')" @click="loadClubs">
+                <IonIcon slot="icon-only" :icon="refreshOutline" />
+              </IonButton>
+              <IonButton v-if="authProfile" id="account-menu-trigger" class="account-trigger"
+                :aria-label="t('ui.accountMenu')" aria-haspopup="dialog">
+                <span class="account-avatar" aria-hidden="true"><IonIcon :icon="personOutline" /></span>
+              </IonButton>
+            </IonButtons>
+          </IonToolbar>
+        </IonHeader>
 
-          <template v-if="!authProfile">
-            <IonButton v-if="isAuthConfigured()" :disabled="authLoading || offline" @click="signIn">
-              {{ usesGoogleLogin() ? t('ui.googleSignIn') : t('ui.signIn') }}
-            </IonButton>
-          </template>
-
-          <template v-else-if="!workspaceClubId">
-            <h2 v-if="authProfile.clubRoles.length">{{ t('ui.selectClub') }}</h2>
-            <p v-else>{{ t('ui.noAssignedClub') }}</p>
-            <IonList v-if="authProfile.clubRoles.length">
-              <IonItem v-for="membership in authProfile.clubRoles" :key="membership.clubId"
-                button @click="selectWorkspace(membership.clubId)">
-                <IonLabel>{{ membership.clubName }}</IonLabel>
+        <IonPopover v-if="authProfile" trigger="account-menu-trigger" side="bottom" alignment="end"
+          :dismiss-on-select="true" class="account-popover" :aria-label="t('ui.accountMenu')">
+          <IonContent>
+            <div class="account-menu-heading">
+              <span class="account-avatar" aria-hidden="true"><IonIcon :icon="personOutline" /></span>
+              <div>
+                <strong>{{ t('ui.accountProfile') }}</strong>
+                <div v-if="workspaceRole || clubs[0]" class="account-context">
+                  <span v-if="clubs[0]">{{ clubs[0].name }}</span>
+                  <span v-if="workspaceRole">{{ workspaceRole }}</span>
+                </div>
+              </div>
+            </div>
+            <IonList lines="none">
+              <IonItem v-if="workspaceClubId && (authProfile.systemAdmin || authProfile.clubRoles.length > 1)"
+                button :detail="false" :disabled="busy || saving" @click="selectWorkspace(null)">
+                <IonIcon slot="start" :icon="swapHorizontalOutline" aria-hidden="true" />
+                <IonLabel>{{ authProfile.systemAdmin ? t('ui.clubs') : t('ui.switchClub') }}</IonLabel>
+              </IonItem>
+              <IonItem button :detail="false" @click="signOut">
+                <IonIcon slot="start" :icon="logOutOutline" aria-hidden="true" />
+                <IonLabel>{{ t('ui.signOut') }}</IonLabel>
               </IonItem>
             </IonList>
-            <IonButton v-if="authProfile.systemAdmin" @click="showClubEditor(null)">
-              <IonIcon :icon="addOutline" slot="start" /> {{ t('ui.clubCreate') }}
-            </IonButton>
-          </template>
+          </IonContent>
+        </IonPopover>
 
-          <template v-else-if="section === 'clubs'">
-            <div class="cards-grid">
-              <IonCard v-for="club in clubs" :key="club.id" class="record-card">
-                <IonCardHeader>
-                  <div class="record-header">
-                    <div class="club-mark" :style="{ backgroundColor: club.primaryColor ?? '#283a52' }">
-                      <img v-if="club.logoUrl" :src="club.logoUrl" alt="" />
-                      <span v-else>{{ club.shortName ?? club.name.substring(0, 2) }}</span>
-                    </div>
-                    <div>
-                      <IonCardTitle>{{ club.name }}</IonCardTitle>
-                      <IonChip>{{ club.sportCode }}</IonChip>
-                    </div>
-                  </div>
-                </IonCardHeader>
+        <IonContent class="workspace-content">
+          <main class="workspace">
+            <header class="page-heading">
+              <span class="heading-icon" aria-hidden="true">
+                <IonIcon :icon="workspaceClubId ? menuEntries.find((entry) => entry.section === section)?.icon : basketballOutline" />
+              </span>
+              <div>
+                <div class="eyebrow">{{ t('ui.adminCaption') }}</div>
+                <h1>{{ sectionTitle }}</h1>
+                <p v-if="workspaceClubId && clubs[0]">{{ clubs[0].name }}</p>
+              </div>
+            </header>
+
+            <div v-if="offline" class="notice" role="status">
+              <IonIcon :icon="cloudOfflineOutline" /> {{ t('ui.offline') }}
+            </div>
+            <div v-if="authError" class="notice danger" role="alert">{{ authError }}</div>
+            <div v-if="!authLoading && !isAuthConfigured()" class="notice" role="status">
+              {{ t('ui.authNotConfigured') }}
+            </div>
+            <div v-if="error" class="notice danger" role="alert">{{ error }}</div>
+            <div v-if="busy" class="busy"><IonSpinner name="crescent" /> {{ t('ui.loadingData') }}</div>
+
+            <template v-if="!authProfile">
+              <IonCard v-if="isAuthConfigured()" class="welcome-card">
+                <IonCardHeader><IonCardTitle>{{ t('ui.signIn') }}</IonCardTitle></IonCardHeader>
                 <IonCardContent>
-                  <div class="card-actions">
-                    <IonButton fill="outline" size="small" @click="navigate('teams')">
-                      {{ t('ui.teams') }} <IonIcon :icon="chevronForwardOutline" slot="end" />
-                    </IonButton>
-                    <IonButton v-if="club.actions.includes('club.update')" fill="clear" size="small"
-                      @click="showClubEditor(club)">
-                      <IonIcon :icon="pencilOutline" slot="start" /> {{ t('ui.edit') }}
-                    </IonButton>
-                  </div>
-                  <p>{{ t('ui.publicSlug') }} <code>{{ club.slug }}</code></p>
-                  <p v-if="club.published">{{ t('ui.publishedTeams') }}</p>
-                  <p v-else>{{ t('ui.publicationInfo') }}</p>
-                  <IonButton v-if="club.actions.includes('club.publish')" fill="outline" :disabled="saving"
-                    @click="setPublication(club)">
-                    {{ club.published ? t('ui.unpublish') : t('ui.publish') }}
+                  <IonButton :disabled="authLoading || offline" @click="signIn">
+                    {{ usesGoogleLogin() ? t('ui.googleSignIn') : t('ui.signIn') }}
                   </IonButton>
                 </IonCardContent>
               </IonCard>
-            </div>
-          </template>
+            </template>
 
-          <template v-else-if="section === 'teams'">
-            <div class="team-toolbar">
-              <IonButton v-if="canCreateTeam" @click="showTeamEditor(null)">
-                <IonIcon :icon="addOutline" slot="start" /> {{ t('ui.team') }}
+            <template v-else-if="!workspaceClubId">
+              <h2 v-if="authProfile.clubRoles.length">{{ t('ui.selectClub') }}</h2>
+              <p v-else>{{ t('ui.noAssignedClub') }}</p>
+              <IonList v-if="authProfile.clubRoles.length" class="records-list">
+                <IonItem v-for="membership in authProfile.clubRoles" :key="membership.clubId"
+                  button @click="selectWorkspace(membership.clubId)">
+                  <IonLabel>{{ membership.clubName }}</IonLabel>
+                </IonItem>
+              </IonList>
+              <IonButton v-if="authProfile.systemAdmin" @click="showClubEditor(null)">
+                <IonIcon :icon="addOutline" slot="start" /> {{ t('ui.clubCreate') }}
               </IonButton>
-            </div>
-            <IonSearchbar v-model="search" :placeholder="t('ui.teamsSearch')" :debounce="250" />
-            <div v-if="!busy && !filteredTeams.length" class="empty">{{ t('ui.noActiveTeams') }}</div>
-            <IonList v-else class="records-list">
-              <IonItem v-for="team in filteredTeams" :key="team.id" :detail="false">
-                <div class="club-mark small" slot="start" :style="{ backgroundColor: team.primaryColor ?? '#283a52' }">
-                  <img v-if="team.logoUrl" :src="team.logoUrl" alt="" />
-                  <span v-else>{{ (team.teamName || team.name).slice(0, 2).toUpperCase() }}</span>
-                </div>
-                <IonLabel>
-                  <h2>{{ team.name }}</h2>
-                  <p>{{ team.shortName }} · Altersklasse {{ team.ageGroupLabel }}</p>
-                </IonLabel>
-                <IonButton v-if="team.actions.includes('team.update')" fill="clear" size="small"
-                  slot="end" @click="showTeamEditor(team)">
-                  <IonIcon :icon="pencilOutline" slot="icon-only" />
+            </template>
+
+            <template v-else-if="section === 'dashboard'">
+              <IonCard class="dashboard-placeholder">
+                <IonCardContent>
+                  <span class="heading-icon" aria-hidden="true"><IonIcon :icon="trophyOutline" /></span>
+                  <div>
+                    <h2>{{ t('ui.dashboardResults') }}</h2>
+                    <p>{{ t('ui.dashboardResultsPending') }}</p>
+                  </div>
+                </IonCardContent>
+              </IonCard>
+            </template>
+
+            <template v-else-if="section === 'settings' && settingsView === 'club'">
+              <div class="settings-back">
+                <IonButton fill="clear" @click="settingsView = 'menu'">
+                  <IonIcon :icon="arrowBackOutline" slot="start" aria-hidden="true" /> {{ t('ui.settings') }}
                 </IonButton>
-              </IonItem>
-            </IonList>
-          </template>
+              </div>
+              <div class="cards-grid">
+                <IonCard v-for="club in clubs" :key="club.id" class="record-card">
+                  <IonCardHeader>
+                    <div class="record-header">
+                      <div class="club-mark" :style="{ backgroundColor: club.primaryColor ?? '#283a52' }">
+                        <img v-if="club.logoUrl" :src="club.logoUrl" alt="" />
+                        <span v-else>{{ club.shortName ?? club.name.substring(0, 2) }}</span>
+                      </div>
+                      <div>
+                        <IonCardTitle>{{ club.name }}</IonCardTitle>
+                        <IonChip>{{ club.sportCode }}</IonChip>
+                      </div>
+                    </div>
+                  </IonCardHeader>
+                  <IonCardContent>
+                    <div class="card-actions">
+                      <IonButton fill="outline" size="small" @click="navigate('teams')">
+                        {{ t('ui.teams') }} <IonIcon :icon="chevronForwardOutline" slot="end" />
+                      </IonButton>
+                      <IonButton v-if="club.actions.includes('club.update')" fill="clear" size="small"
+                        @click="showClubEditor(club)">
+                        <IonIcon :icon="pencilOutline" slot="start" /> {{ t('ui.edit') }}
+                      </IonButton>
+                    </div>
+                    <p>{{ t('ui.publicSlug') }} <code>{{ club.slug }}</code></p>
+                    <p v-if="club.published">{{ t('ui.publishedTeams') }}</p>
+                    <p v-else>{{ t('ui.publicationInfo') }}</p>
+                    <IonButton v-if="club.actions.includes('club.publish')" fill="outline" :disabled="saving"
+                      @click="setPublication(club)">
+                      {{ club.published ? t('ui.unpublish') : t('ui.publish') }}
+                    </IonButton>
+                  </IonCardContent>
+                </IonCard>
+              </div>
+            </template>
 
-          <template v-else-if="section === 'players'">
-            <PlayersManager v-if="workspaceClubId && clubs[0]" :club-id="workspaceClubId"
-              :sport-code="clubs[0].sportCode" :teams="teams" />
-          </template>
+            <template v-else-if="section === 'teams'">
+              <div class="team-toolbar records-toolbar">
+                <IonSearchbar v-model="search" :placeholder="t('ui.teamsSearch')" :debounce="250" />
+                <IonButton v-if="canCreateTeam" @click="showTeamEditor(null)">
+                  <IonIcon :icon="addOutline" slot="start" /> {{ t('ui.team') }}
+                </IonButton>
+              </div>
+              <div v-if="!busy && !filteredTeams.length" class="empty">{{ t('ui.noActiveTeams') }}</div>
+              <IonList v-else class="records-list">
+                <IonItem v-for="team in filteredTeams" :key="team.id" :detail="false">
+                  <div class="club-mark small" slot="start" :style="{ backgroundColor: team.primaryColor ?? '#283a52' }">
+                    <img v-if="team.logoUrl" :src="team.logoUrl" alt="" />
+                    <span v-else>{{ (team.teamName || team.name).slice(0, 2).toUpperCase() }}</span>
+                  </div>
+                  <IonLabel>
+                    <h2>{{ team.name }}</h2>
+                    <p>{{ team.shortName }} · {{ t('ui.ageGroup') }} {{ team.ageGroupLabel }}</p>
+                  </IonLabel>
+                  <IonButton v-if="team.actions.includes('team.update')" fill="clear" size="small"
+                    slot="end" :aria-label="t('ui.edit')" @click="showTeamEditor(team)">
+                    <IonIcon :icon="pencilOutline" slot="icon-only" />
+                  </IonButton>
+                </IonItem>
+              </IonList>
+            </template>
 
-          <template v-else-if="section === 'coaches'">
-            <CoachesManager v-if="workspaceClubId && clubs[0]" :club-id="workspaceClubId"
-              :sport-code="clubs[0].sportCode" :teams="teams" />
-          </template>
+            <template v-else-if="section === 'players'">
+              <PlayersManager v-if="workspaceClubId && clubs[0]" :club-id="workspaceClubId"
+                :sport-code="clubs[0].sportCode" :teams="teams" />
+            </template>
 
-          <template v-else-if="section === 'competitions'">
-            <CompetitionsManager v-if="workspaceClubId && clubs[0]" :club-id="workspaceClubId"
-              :teams="teams" :sport-code="clubs[0].sportCode"
-              :sport-type-id="sports.find((sport) => sport.code === clubs[0].sportCode)?.id ?? ''" />
-          </template>
+            <template v-else-if="section === 'coaches'">
+              <CoachesManager v-if="workspaceClubId && clubs[0]" :club-id="workspaceClubId"
+                :sport-code="clubs[0].sportCode" :teams="teams" />
+            </template>
 
-          <template v-else-if="section === 'games'">
-            <GamesManager v-if="workspaceClubId && clubs[0]" :club-id="workspaceClubId"
-              :sport-code="clubs[0].sportCode" />
-          </template>
+            <template v-else-if="section === 'competitions'">
+              <CompetitionsManager v-if="workspaceClubId && clubs[0]" :club-id="workspaceClubId"
+                :teams="teams" :sport-code="clubs[0].sportCode"
+                :sport-type-id="sports.find((sport) => sport.code === clubs[0].sportCode)?.id ?? ''" />
+            </template>
 
-          <template v-else>
-            <IonCard>
-              <IonCardHeader><IonCardTitle>{{ sectionTitle }}</IonCardTitle></IonCardHeader>
-              <IonCardContent>
-                {{ t('ui.pendingModule') }}
-              </IonCardContent>
-            </IonCard>
-          </template>
-        </div>
-      </IonContent>
+            <template v-else-if="section === 'games'">
+              <GamesManager v-if="workspaceClubId && clubs[0]" :club-id="workspaceClubId"
+                :sport-code="clubs[0].sportCode" />
+            </template>
 
-      <ClubEditor :is-open="clubModalOpen" :club="editedClub" :sports="sports"
-        :saving="saving" @dismiss="clubModalOpen = false" @save="saveClub" />
-      <TeamEditor :is-open="teamModalOpen" :is-new="!editedTeam" :initial="teamInitial"
-        :age-groups="ageGroups" :saving="saving" @dismiss="teamModalOpen = false" @save="saveTeam" />
-      <IonToast :is-open="!!toast" :message="toast" :duration="3000" @didDismiss="toast = ''" />
-    </IonPage>
+            <template v-else-if="section === 'settings'">
+              <IonList class="records-list settings-list">
+                <IonItem button :detail="true" @click="settingsView = 'club'">
+                  <IonIcon :icon="businessOutline" slot="start" aria-hidden="true" />
+                  <IonLabel><h2>{{ t('ui.club') }}</h2><p>{{ t('ui.clubSettingsHint') }}</p></IonLabel>
+                </IonItem>
+              </IonList>
+            </template>
+          </main>
+        </IonContent>
+
+        <ClubEditor :is-open="clubModalOpen" :club="editedClub" :sports="sports"
+          :saving="saving" @dismiss="clubModalOpen = false" @save="saveClub" />
+        <TeamEditor :is-open="teamModalOpen" :is-new="!editedTeam" :initial="teamInitial"
+          :age-groups="ageGroups" :saving="saving" @dismiss="teamModalOpen = false" @save="saveTeam" />
+        <IonToast :is-open="!!toast" :message="toast" :duration="3000" @didDismiss="toast = ''" />
+      </IonPage>
+    </IonSplitPane>
   </IonApp>
 </template>
-
-<style scoped>
-.locale-switch { min-width: 80px; max-width: 125px; font-size: 0.8rem; }
-</style>

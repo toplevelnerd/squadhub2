@@ -5,8 +5,10 @@ import { createGamesRepository } from '../repositories/gamesRepository.js';
 
 export interface GameDraft extends GameScore {
   competitionSeasonId: string;
-  homeTeamId: string;
-  awayTeamId: string;
+  homeTeamId: string | null;
+  awayTeamId: string | null;
+  homeOpponentTeamId?: string;
+  awayOpponentTeamId?: string;
   startsAt: string;
   venue: string | null;
   notes: string | null;
@@ -45,7 +47,7 @@ export function createGameMutationService(pool: Pool, memberships: MembershipLoo
     );
   }
 
-  async function getHomeTeam(client: PoolClient, teamId: string,
+  async function getOwningTeam(client: PoolClient, teamId: string | null,
     competitionSeasonId: string): Promise<TeamContext> {
     const result = await client.query<TeamContext>(
       'SELECT t.club_id, sp.code AS sport_code FROM teams t ' +
@@ -56,9 +58,22 @@ export function createGameMutationService(pool: Pool, memberships: MembershipLoo
       [teamId, competitionSeasonId],
     );
     if (!result.rows[0]) {
-      throw new GameScoreError('Home team must be registered in the competition season');
+      throw new GameScoreError('The owning club team must be registered in the competition season');
     }
     return result.rows[0];
+  }
+
+  async function requireOpponent(client: PoolClient, clubId: string, input: GameDraft,
+    previouslySelected?: string | null) {
+    const opponent = input.homeOpponentTeamId ?? input.awayOpponentTeamId;
+    if (!opponent) return;
+    const result = await client.query(
+      'SELECT 1 FROM opponent_teams t JOIN opponent_clubs c ON c.id=t.opponent_club_id ' +
+      'AND c.owner_club_id=t.owner_club_id WHERE t.id=$1 AND t.owner_club_id=$2 ' +
+      'AND ((t.is_active AND c.is_active) OR t.id=$3) FOR SHARE OF t,c',
+      [opponent, clubId, previouslySelected ?? null],
+    );
+    if (!result.rowCount) throw new GameScoreError('Opponent team is unavailable for this club');
   }
 
   async function writePeriods(client: PoolClient, gameId: string, periods: GameScore['periods']) {
@@ -75,18 +90,21 @@ export function createGameMutationService(pool: Pool, memberships: MembershipLoo
   return {
     async createGame(actor: Actor, input: GameDraft) {
       const id = await withTransaction(async (client) => {
-        const home = await getHomeTeam(client, input.homeTeamId, input.competitionSeasonId);
+        const home = await getOwningTeam(client, input.homeTeamId ?? input.awayTeamId, input.competitionSeasonId);
         await requireAction(actor, 'game.create',
           { type: 'game', id: null, clubId: home.club_id }, memberships);
+        await requireOpponent(client, home.club_id, input);
         validateGameScore(home.sport_code, input);
         const result = await client.query<{ id: string }>(
           'INSERT INTO games ' +
           '(competition_season_id,home_team_id,away_team_id,organizer_club_id,' +
-          'starts_at,venue,status,home_score,away_score,went_overtime,notes,is_published) ' +
-          'VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id',
+          'starts_at,venue,status,home_score,away_score,went_overtime,notes,is_published,' +
+          'home_opponent_team_id,away_opponent_team_id) ' +
+          'VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id',
           [input.competitionSeasonId, input.homeTeamId, input.awayTeamId, home.club_id,
             input.startsAt, input.venue, input.status, input.homeScore, input.awayScore,
-            input.wentOvertime, input.notes, input.published],
+            input.wentOvertime, input.notes, input.published,
+            input.homeOpponentTeamId ?? null, input.awayOpponentTeamId ?? null],
         );
         const gameId = result.rows[0].id;
         await writePeriods(client, gameId, input.periods);
@@ -100,27 +118,32 @@ export function createGameMutationService(pool: Pool, memberships: MembershipLoo
       const didUpdate = await withTransaction(async (client) => {
         const existing = await client.query<{
           organizer_club_id: string; competition_season_id: string;
-          home_team_id: string; away_team_id: string;
-        }>('SELECT organizer_club_id, competition_season_id, home_team_id, away_team_id ' +
+          home_team_id: string | null; away_team_id: string | null;
+          home_opponent_team_id: string | null; away_opponent_team_id: string | null;
+        }>('SELECT organizer_club_id, competition_season_id, home_team_id, away_team_id, ' +
+          'home_opponent_team_id, away_opponent_team_id ' +
           'FROM games WHERE id = $1 FOR UPDATE', [id]);
         if (!existing.rows[0]) return false;
         const before = existing.rows[0];
         await requireAction(actor, 'game.update',
           { type: 'game', id, clubId: before.organizer_club_id }, memberships);
-        const home = await getHomeTeam(client, input.homeTeamId, input.competitionSeasonId);
+        const home = await getOwningTeam(client, input.homeTeamId ?? input.awayTeamId, input.competitionSeasonId);
         if (home.club_id !== before.organizer_club_id) {
           await requireAction(actor, 'game.create',
             { type: 'game', id: null, clubId: home.club_id }, memberships);
         }
+        await requireOpponent(client, home.club_id, input,
+          before.home_opponent_team_id ?? before.away_opponent_team_id);
         validateGameScore(home.sport_code, input);
         await client.query(
           'UPDATE games SET competition_season_id=$2, home_team_id=$3, away_team_id=$4,' +
           'organizer_club_id=$5, starts_at=$6, venue=$7, status=$8, home_score=$9,' +
           'away_score=$10, went_overtime=$11, notes=$12, is_published=$13,' +
-          'updated_at=now() WHERE id=$1',
+          'home_opponent_team_id=$14, away_opponent_team_id=$15, updated_at=now() WHERE id=$1',
           [id, input.competitionSeasonId, input.homeTeamId, input.awayTeamId,
             home.club_id, input.startsAt, input.venue, input.status, input.homeScore,
-            input.awayScore, input.wentOvertime, input.notes, input.published],
+            input.awayScore, input.wentOvertime, input.notes, input.published,
+            input.homeOpponentTeamId ?? null, input.awayOpponentTeamId ?? null],
         );
         await writePeriods(client, id, input.periods);
         await audit(client, actor, before.organizer_club_id, 'game.update', id, before, input);

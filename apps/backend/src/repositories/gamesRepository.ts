@@ -24,11 +24,13 @@ interface GameRow extends QueryResultRow {
   competition_id: string;
   competition_name: string;
   sport_code: string;
-  home_team_id: string;
-  away_team_id: string;
+  home_team_id: string | null;
+  away_team_id: string | null;
   organizer_club_id: string;
-  home_club_id: string;
-  away_club_id: string;
+  home_opponent_team_id: string | null;
+  away_opponent_team_id: string | null;
+  home_club_id: string | null;
+  away_club_id: string | null;
   home_team_name: string;
   away_team_name: string;
   home_logo: string | null;
@@ -43,15 +45,28 @@ interface GameRow extends QueryResultRow {
   is_published: boolean;
 }
 
+const GAME_PARTICIPANTS = [
+  'LEFT JOIN teams ht ON ht.id=g.home_team_id LEFT JOIN teams at ON at.id=g.away_team_id',
+  'LEFT JOIN clubs hc ON hc.id=ht.club_id LEFT JOIN clubs ac ON ac.id=at.club_id',
+].join(' ');
+const PUBLIC_GAME = [
+  'g.is_published',
+  '(g.home_opponent_team_id IS NOT NULL OR (hc.is_published AND ht.is_active))',
+  '(g.away_opponent_team_id IS NOT NULL OR (ac.is_published AND at.is_active))',
+].join(' AND ');
+
 const GAME_QUERY = [
   "SELECT g.id, g.competition_season_id, cs.season_id,",
   "s.label AS season_label, c.id AS competition_id, c.name AS competition_name,",
   "sp.code AS sport_code, g.home_team_id, g.away_team_id, g.organizer_club_id,",
   "ht.club_id AS home_club_id, at.club_id AS away_club_id,",
+  "g.home_opponent_team_id, g.away_opponent_team_id,",
+  "CASE WHEN g.home_opponent_team_id IS NOT NULL THEN g.home_opponent_label ELSE",
   "coalesce(ht.title_override, concat_ws(' ', hc.name, ha.label,",
-  "nullif(ht.variant_code,''))) AS home_team_name,",
+  "nullif(ht.variant_code,''))) END AS home_team_name,",
+  "CASE WHEN g.away_opponent_team_id IS NOT NULL THEN g.away_opponent_label ELSE",
   "coalesce(at.title_override, concat_ws(' ', ac.name, aa.label,",
-  "nullif(at.variant_code,''))) AS away_team_name,",
+  "nullif(at.variant_code,''))) END AS away_team_name,",
   "CASE WHEN hb.logo_mode = 'clear' THEN NULL",
   "WHEN hb.logo_mode = 'override' THEN hb.logo_url ELSE hcb.logo_url END AS home_logo,",
   "CASE WHEN ab.logo_mode = 'clear' THEN NULL",
@@ -62,16 +77,16 @@ const GAME_QUERY = [
   "JOIN competitions c ON c.id = cs.competition_id",
   "JOIN seasons s ON s.id = cs.season_id",
   "JOIN sport_types sp ON sp.id = c.sport_type_id",
-  "JOIN teams ht ON ht.id = g.home_team_id JOIN teams at ON at.id = g.away_team_id",
-  "JOIN clubs hc ON hc.id = ht.club_id JOIN clubs ac ON ac.id = at.club_id",
-  "JOIN age_groups ha ON ha.id = ht.age_group_id JOIN age_groups aa ON aa.id = at.age_group_id",
+
+  GAME_PARTICIPANTS,
+  "LEFT JOIN age_groups ha ON ha.id=ht.age_group_id LEFT JOIN age_groups aa ON aa.id=at.age_group_id",
   "LEFT JOIN club_branding hcb ON hcb.club_id = hc.id",
   "LEFT JOIN club_branding acb ON acb.club_id = ac.id",
   "LEFT JOIN team_branding_overrides hb ON hb.team_id = ht.id",
   "LEFT JOIN team_branding_overrides ab ON ab.team_id = at.id",
 ].join(' ');
 
-export function mapGame(row: GameRow) {
+export function mapGame(row: GameRow, includePrivateOpponentIds = false) {
   return {
     id: row.id,
     competitionSeasonId: row.competition_season_id,
@@ -85,13 +100,15 @@ export function mapGame(row: GameRow) {
       name: row.home_team_name, logoUrl: row.home_logo },
     awayTeam: { id: row.away_team_id, clubId: row.away_club_id,
       name: row.away_team_name, logoUrl: row.away_logo },
+    ...(includePrivateOpponentIds && row.home_opponent_team_id ? { homeOpponentTeamId: row.home_opponent_team_id } : {}),
+    ...(includePrivateOpponentIds && row.away_opponent_team_id ? { awayOpponentTeamId: row.away_opponent_team_id } : {}),
     startsAt: row.starts_at.toISOString(),
     venue: row.venue,
     status: row.status,
     homeScore: row.home_score,
     awayScore: row.away_score,
     wentOvertime: row.went_overtime,
-    notes: row.notes,
+    notes: !includePrivateOpponentIds && (row.home_opponent_team_id || row.away_opponent_team_id) ? null : row.notes,
     published: row.is_published,
   };
 }
@@ -174,7 +191,7 @@ export function createGamesRepository(pool: Pick<Pool, 'query'>) {
     async listGames(filter: GamesFilter, publishedOnly = true) {
       const args: unknown[] = [];
       const where: string[] = publishedOnly
-        ? ['g.is_published', 'hc.is_published', 'ac.is_published', 'ht.is_active', 'at.is_active'] : [];
+        ? [PUBLIC_GAME] : [];
       const add = (value: unknown, sql: (index: number) => string) => {
         args.push(value);
         where.push(sql(args.length));
@@ -201,15 +218,15 @@ export function createGamesRepository(pool: Pick<Pool, 'query'>) {
         ' ORDER BY g.starts_at DESC, g.id LIMIT $' + limit + ' OFFSET $' + offset,
         args,
       );
-      return result.rows.map(mapGame);
+      return result.rows.map((row) => mapGame(row, !publishedOnly));
     },
     async getGame(id: string, publishedOnly = true) {
       const result = await pool.query<GameRow>(
         GAME_QUERY + ' WHERE g.id = $1' +
-          (publishedOnly ? ' AND g.is_published AND hc.is_published AND ac.is_published AND ht.is_active AND at.is_active' : ''),
+          (publishedOnly ? ' AND ' + PUBLIC_GAME : ''),
         [id],
       );
-      return result.rows[0] ? mapGame(result.rows[0]) : null;
+      return result.rows[0] ? mapGame(result.rows[0], !publishedOnly) : null;
     },
     async getPeriods(gameId: string) {
       const result = await pool.query<{
@@ -225,7 +242,7 @@ export function createGamesRepository(pool: Pick<Pool, 'query'>) {
     async getTeamStats(teamId: string, seasonId?: string) {
       const result = await pool.query<{
         id: string; starts_at: Date; status: CompletedGame['status'];
-        home_team_id: string; away_team_id: string;
+        home_team_id: string | null; away_team_id: string | null;
         home_score: number | null; away_score: number | null; went_overtime: boolean;
       }>("SELECT g.id, g.starts_at, g.status, g.home_team_id, g.away_team_id," +
           " g.home_score, g.away_score, g.went_overtime" +

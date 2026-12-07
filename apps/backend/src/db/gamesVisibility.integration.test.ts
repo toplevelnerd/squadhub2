@@ -1,3 +1,6 @@
+import Fastify from 'fastify';
+import { registerOpponentRoutes } from '../opponentRoutes.js';
+import { AuthorizationError } from '../authorization/policy.js';
 import pg, { type PoolClient } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createGamesRepository } from '../repositories/gamesRepository.js';
@@ -68,6 +71,69 @@ describe('competition and game publication boundaries', () => {
       expect((await reader.getTeamStats(homeTeamId)).overall).toMatchObject({
         played: 1, wins: 1, scored: 66, conceded: 52,
       });
+
+      const app = Fastify();
+      app.setErrorHandler((error, _request, reply) => {
+        if (error instanceof AuthorizationError) return reply.status(error.status).send({ code: error.code });
+        return reply.send(error);
+      });
+      registerOpponentRoutes(app, client, {
+        authenticate: async (auth) => ({ id: auth === 'Away' ? awayId : homeId, systemAdmin: false }),
+        listClubRoles: async () => [],
+        memberships: {
+          async getMembership(id, clubId) { return id === clubId ? { clubId, role: 'manager' } : null; },
+        },
+      });
+      try {
+        const homeCatalog = '/api/v1/admin/clubs/' + homeId + '/opponents';
+        const awayCatalog = '/api/v1/admin/clubs/' + awayId + '/opponents';
+        const create = await app.inject({ method: 'POST', url: homeCatalog, payload: { name: 'Visiting club' } });
+        expect(create.statusCode).toBe(201);
+        const opponent = create.json<{ id: string; name: string }>();
+        expect(opponent).toEqual({ id: expect.any(String), name: 'Visiting club', active: true });
+        expect((await client.query('SELECT id FROM clubs WHERE id=$1', [opponent.id])).rows).toEqual([]);
+        const denyRead = await app.inject({ url: homeCatalog, headers: { authorization: 'Away' } });
+        expect(denyRead.statusCode).toBe(403);
+        const other = await app.inject({ url: awayCatalog, headers: { authorization: 'Away' } });
+        expect(other.json()).toEqual({ items: [] });
+        const denyNested = await app.inject({ method: 'POST', url: awayCatalog + '/' + opponent.id + '/teams',
+          headers: { authorization: 'Away' }, payload: { name: 'Stolen team' } });
+        expect(denyNested.statusCode).toBe(404);
+        const teamUrl = homeCatalog + '/' + opponent.id + '/teams';
+        const createTeam = await app.inject({ method: 'POST', url: teamUrl, payload: { name: 'U16' } });
+        expect(createTeam.statusCode).toBe(201);
+        const { id: localTeam } = createTeam.json<{ id: string }>();
+        const fixture = await client.query<{ id: string }>(
+          'INSERT INTO games (competition_season_id,home_opponent_team_id,away_team_id,' +
+          'organizer_club_id,starts_at,status,home_score,away_score,is_published,notes) ' +
+          "VALUES ($1,$2,$3,$4,$5,'completed',50,65,true,'Private notes') RETURNING id",
+          [editionId, localTeam, homeTeamId, homeId, '2026-11-18T15:00:00Z']);
+        const id = fixture.rows[0].id;
+        const publicGame = await reader.getGame(id);
+        expect(publicGame?.homeTeam).toEqual({ id: null, clubId: null, name: 'Visiting club U16', logoUrl: null });
+        expect(publicGame).not.toHaveProperty('homeOpponentTeamId');
+        expect(publicGame?.notes).toBeNull();
+        expect((await reader.getGame(id, false))?.notes).toBe('Private notes');
+        expect((await reader.listGames({ teamId: homeTeamId, homeAway: 'away', limit: 5, offset: 0 }))
+          .map((game) => game.id)).toEqual([id]);
+        expect(JSON.stringify(publicGame)).not.toContain(localTeam);
+        expect((await reader.getGame(id, false))?.homeOpponentTeamId).toBe(localTeam);
+        expect((await reader.getTeamStats(homeTeamId)).away.wins).toBe(1);
+        const archive = await app.inject({ method: 'PUT', url: teamUrl + '/' + localTeam,
+          payload: { name: 'Renamed', active: false } });
+        expect(archive.statusCode).toBe(200);
+        expect((await reader.getGame(id))?.homeTeam.name).toBe('Visiting club U16');
+        await client.query('SAVEPOINT foreign_opponent');
+        await expect(client.query(
+          'INSERT INTO games (competition_season_id,home_team_id,away_opponent_team_id,organizer_club_id,starts_at) ' +
+          'VALUES ($1,$2,$3,$4,now())', [editionId, awayTeamId, localTeam, awayId]))
+          .rejects.toMatchObject({ code: '23503' });
+        await client.query('ROLLBACK TO SAVEPOINT foreign_opponent');
+        await client.query('UPDATE clubs SET is_published=false WHERE id=$1', [homeId]);
+        expect(await reader.getGame(id)).toBeNull();
+      } finally {
+        await app.close();
+      }
     } finally {
       await client.query('ROLLBACK');
       client.release();

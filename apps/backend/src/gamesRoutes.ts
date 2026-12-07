@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { authenticateRequest, type AdminAuthentication } from './authorization/authService.js';
 import { AuthorizationError, requireAction } from './authorization/policy.js';
 import { createGamesRepository } from './repositories/gamesRepository.js';
+import { registerOpponentRoutes } from './opponentRoutes.js';
 import { createGameMutationService } from './services/gamesService.js';
 
 const uuid = z.uuid();
@@ -17,8 +18,10 @@ const periodSchema = z.strictObject({
 });
 const gameSchema = z.strictObject({
   competitionSeasonId: uuid,
-  homeTeamId: uuid,
-  awayTeamId: uuid,
+  homeTeamId: uuid.nullable(),
+  awayTeamId: uuid.nullable(),
+  homeOpponentTeamId: uuid.optional(),
+  awayOpponentTeamId: uuid.optional(),
   startsAt: datetime,
   venue: z.string().trim().max(500).nullable(),
   status: z.enum(['scheduled', 'in_progress', 'completed', 'cancelled']),
@@ -28,8 +31,10 @@ const gameSchema = z.strictObject({
   notes: z.string().trim().max(4000).nullable(),
   published: z.boolean(),
   periods: z.array(periodSchema).max(50),
-}).refine((game) => game.homeTeamId !== game.awayTeamId,
-  'Home and away must be different teams');
+}).refine((game) => Boolean(game.homeTeamId) !== Boolean(game.homeOpponentTeamId)
+  && Boolean(game.awayTeamId) !== Boolean(game.awayOpponentTeamId)
+  && Boolean(game.homeTeamId || game.awayTeamId)
+  && game.homeTeamId !== game.awayTeamId, 'Exactly one team per side and at least one club team required');
 
 const filters = z.strictObject({
   clubId: uuid.optional(),
@@ -72,6 +77,7 @@ const competitionInput = z.strictObject({
 });
 
 export function registerGamesRoutes(app: FastifyInstance, pool: Pool, auth: AdminAuthentication) {
+  registerOpponentRoutes(app, pool, auth);
   const reader = createGamesRepository(pool);
   const service = createGameMutationService(pool, auth.memberships);
 

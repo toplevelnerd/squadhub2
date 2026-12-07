@@ -176,69 +176,7 @@ export function createGamesRepository(pool: Pick<Pool, 'query'>) {
         args.push(value);
         where.push(sql(args.length));
       };
-      if (filter.organizerClubId) add(filter.organizerClubId, (i) => 'g.organizer_club_id = 
-        '(ht.club_id = $' + i + ' OR at.club_id = $' + i + ')');
-      if (filter.teamId) add(filter.teamId, (i) =>
-        '(g.home_team_id = $' + i + ' OR g.away_team_id = $' + i + ')');
-      if (filter.seasonId) add(filter.seasonId, (i) => 'cs.season_id = $' + i);
-      if (filter.competitionId) add(filter.competitionId, (i) => 'c.id = $' + i);
-      if (filter.ageGroupId) add(filter.ageGroupId, (i) =>
-        '(ht.age_group_id = $' + i + ' OR at.age_group_id = $' + i + ')');
-      if (filter.status) add(filter.status, (i) => 'g.status = $' + i);
-      if (filter.from) add(filter.from, (i) => 'g.starts_at >= $' + i + '::timestamptz');
-      if (filter.to) add(filter.to, (i) => 'g.starts_at < $' + i + '::timestamptz');
-      if (filter.homeAway && filter.teamId) {
-        add(filter.teamId, (i) => 'g.' + filter.homeAway + '_team_id = $' + i);
-      }
-      const limit = args.push(filter.limit);
-      const offset = args.push(filter.offset);
-      const result = await pool.query<GameRow>(
-        GAME_QUERY + ' WHERE ' + (where.join(' AND ') || 'TRUE') +
-        ' ORDER BY g.starts_at DESC, g.id LIMIT $' + limit + ' OFFSET $' + offset,
-        args,
-      );
-      return result.rows.map(mapGame);
-    },
-    async getGame(id: string, publishedOnly = true) {
-      const result = await pool.query<GameRow>(
-        GAME_QUERY + ' WHERE g.id = $1' +
-          (publishedOnly ? ' AND g.is_published AND hc.is_published' : ''),
-        [id],
-      );
-      return result.rows[0] ? mapGame(result.rows[0]) : null;
-    },
-    async getPeriods(gameId: string) {
-      const result = await pool.query<{
-        period_number: number; period_kind: 'regular' | 'overtime' | 'set';
-        home_score: number; away_score: number;
-      }>("SELECT period_number, period_kind, home_score, away_score" +
-        " FROM game_period_scores WHERE game_id = $1 ORDER BY period_number", [gameId]);
-      return result.rows.map((r) => ({
-        number: r.period_number, kind: r.period_kind,
-        homeScore: r.home_score, awayScore: r.away_score,
-      }));
-    },
-    async getTeamStats(teamId: string, seasonId?: string) {
-      const result = await pool.query<{
-        id: string; starts_at: Date; status: CompletedGame['status'];
-        home_team_id: string; away_team_id: string;
-        home_score: number | null; away_score: number | null; went_overtime: boolean;
-      }>("SELECT g.id, g.starts_at, g.status, g.home_team_id, g.away_team_id," +
-          " g.home_score, g.away_score, g.went_overtime" +
-        " FROM games g JOIN competition_seasons cs ON cs.id = g.competition_season_id" +
-        " WHERE g.is_published AND g.status = 'completed'" +
-          " AND (g.home_team_id = $1 OR g.away_team_id = $1)" +
-          (seasonId ? ' AND cs.season_id = $2' : '') +
-          ' ORDER BY g.starts_at DESC, g.id DESC', seasonId ? [teamId, seasonId] : [teamId]);
-      return aggregateTeamResults(result.rows.map((r) => ({
-        id: r.id, startsAt: r.starts_at.toISOString(), status: r.status,
-        homeTeamId: r.home_team_id, awayTeamId: r.away_team_id,
-        homeScore: r.home_score, awayScore: r.away_score, wentOvertime: r.went_overtime,
-      })), teamId);
-    },
-  };
-}
- + i);
+      if (filter.organizerClubId) add(filter.organizerClubId, (i) => 'g.organizer_club_id = $' + i);
       if (filter.clubId) add(filter.clubId, (i) =>
         '(ht.club_id = $' + i + ' OR at.club_id = $' + i + ')');
       if (filter.teamId) add(filter.teamId, (i) =>

@@ -152,7 +152,7 @@ export function createGamesRepository(pool: Pick<Pool, 'query'>) {
         editionName: r.edition_name,
       }));
     },
-    async listEntries(competitionSeasonId: string) {
+    async listEntries(competitionSeasonId: string, publishedOnly = true, viewerClubId?: string) {
       const result = await pool.query<{
         team_id: string; club_id: string; team_name: string;
         age_group_label: string;
@@ -161,8 +161,11 @@ export function createGamesRepository(pool: Pick<Pool, 'query'>) {
         " nullif(t.variant_code, ''))) AS team_name, a.label AS age_group_label" +
         " FROM team_entries te JOIN teams t ON t.id = te.team_id" +
         " JOIN clubs c ON c.id = t.club_id JOIN age_groups a ON a.id = t.age_group_id" +
-        " WHERE te.competition_season_id = $1 ORDER BY c.name, a.label, t.variant_code",
-      [competitionSeasonId]);
+        " WHERE te.competition_season_id = $1" +
+        (publishedOnly ? " AND c.is_published AND t.is_active" :
+          viewerClubId ? " AND (c.id=$2 OR (c.is_published AND t.is_active))" : "") +
+        " ORDER BY c.name, a.label, t.variant_code",
+      viewerClubId && !publishedOnly ? [competitionSeasonId, viewerClubId] : [competitionSeasonId]);
       return result.rows.map((r) => ({
         teamId: r.team_id, clubId: r.club_id,
         teamName: r.team_name, ageGroupLabel: r.age_group_label,
@@ -171,7 +174,7 @@ export function createGamesRepository(pool: Pick<Pool, 'query'>) {
     async listGames(filter: GamesFilter, publishedOnly = true) {
       const args: unknown[] = [];
       const where: string[] = publishedOnly
-        ? ['g.is_published', 'hc.is_published'] : [];
+        ? ['g.is_published', 'hc.is_published', 'ac.is_published', 'ht.is_active', 'at.is_active'] : [];
       const add = (value: unknown, sql: (index: number) => string) => {
         args.push(value);
         where.push(sql(args.length));
@@ -203,7 +206,7 @@ export function createGamesRepository(pool: Pick<Pool, 'query'>) {
     async getGame(id: string, publishedOnly = true) {
       const result = await pool.query<GameRow>(
         GAME_QUERY + ' WHERE g.id = $1' +
-          (publishedOnly ? ' AND g.is_published AND hc.is_published' : ''),
+          (publishedOnly ? ' AND g.is_published AND hc.is_published AND ac.is_published AND ht.is_active AND at.is_active' : ''),
         [id],
       );
       return result.rows[0] ? mapGame(result.rows[0]) : null;
@@ -226,8 +229,13 @@ export function createGamesRepository(pool: Pick<Pool, 'query'>) {
         home_score: number | null; away_score: number | null; went_overtime: boolean;
       }>("SELECT g.id, g.starts_at, g.status, g.home_team_id, g.away_team_id," +
           " g.home_score, g.away_score, g.went_overtime" +
-        " FROM games g JOIN competition_seasons cs ON cs.id = g.competition_season_id" +
-        " WHERE g.is_published AND g.status = 'completed'" +
+        " FROM games g JOIN teams ht ON ht.id=g.home_team_id" +
+          " JOIN teams at ON at.id=g.away_team_id" +
+          " JOIN clubs hc ON hc.id=ht.club_id" +
+          " JOIN clubs ac ON ac.id=at.club_id" +
+          " JOIN competition_seasons cs ON cs.id = g.competition_season_id" +
+        " WHERE g.is_published AND hc.is_published AND ac.is_published" +
+          " AND ht.is_active AND at.is_active AND g.status = 'completed'" +
           " AND (g.home_team_id = $1 OR g.away_team_id = $1)" +
           (seasonId ? ' AND cs.season_id = $2' : '') +
           ' ORDER BY g.starts_at DESC, g.id DESC', seasonId ? [teamId, seasonId] : [teamId]);

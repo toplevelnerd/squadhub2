@@ -92,6 +92,15 @@ export function registerGamesRoutes(app: FastifyInstance, pool: Pool, auth: Admi
   app.get<{ Params: { id: string } }>('/api/v1/competition-seasons/:id/entries', async (request) => ({
     items: await reader.listEntries(uuid.parse(request.params.id)),
   }));
+  app.get<{ Params: { id: string } }>(
+    '/api/v1/admin/competition-seasons/:id/entries', async (request) => {
+      const actor = await authenticateRequest(auth, request);
+      const id = uuid.parse(request.params.id);
+      const { clubId } = z.strictObject({ clubId: uuid }).parse(request.query);
+      await requireAction(actor, 'club.read',
+        { type: 'club', id: clubId }, auth.memberships);
+      return { items: await reader.listEntries(id, false, clubId) };
+    });
   app.get('/api/v1/games', async (request) => {
     const f = filters.parse(request.query);
     return response(await reader.listGames(f), f.limit, f.offset);

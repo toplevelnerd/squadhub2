@@ -7,6 +7,7 @@ import { createOidcVerifier } from './authorization/oidc.js';
 import { createCatalogRepository } from './repositories/catalogRepository.js';
 import { createCatalogMutationService } from './services/catalogMutationService.js';
 import { registerGamesRoutes } from './gamesRoutes.js';
+import { registerPlayerRoutes } from './playersRoutes.js';
 
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) throw new Error('DATABASE_URL is required');
@@ -34,6 +35,7 @@ const app = createApp(createCatalogRepository(pool, true), {
 });
 
 registerGamesRoutes(app, pool, auth);
+registerPlayerRoutes(app, pool, auth);
 
 app.addHook('onClose', async () => {
   await pool.end();

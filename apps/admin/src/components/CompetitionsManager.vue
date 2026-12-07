@@ -3,7 +3,7 @@ import { useI18n } from 'vue-i18n';
 import {
   IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle,
   IonList, IonItem, IonInput, IonSelect, IonSelectOption, IonSpinner,
-  IonChip, IonNote, IonLabel, IonIcon,
+  IonChip, IonLabel, IonIcon,
 } from '@ionic/vue';
 import { addOutline, calendarOutline, checkmarkCircleOutline, trophyOutline } from 'ionicons/icons';
 import { computed, onMounted, reactive, ref, watch } from 'vue';
@@ -26,16 +26,11 @@ const entries = ref<CompetitionEntry[]>([]);
 const selection = ref('');
 const selectedEdition = ref('');
 const selectedCompetition = ref('');
-const seasonFormOpen = ref(false);
 const competitionFormOpen = ref(false);
 const loadingEntries = ref(false);
 const saving = ref(false);
 const error = ref('');
 const loading = ref(false);
-const newSeason = reactive({ code: '', label: '', startsOn: '', endsOn: '',
-  timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' });
-const newPhase = reactive({ code: 'regular' as 'pre' | 'regular' | 'post',
-  startsOn: '', endsOn: '' });
 const newCompetition = reactive({ name: '', kind: 'league' as Competition['kind'] });
 const editionDraft = reactive({ name: '' });
 const entryTeamId = ref('');
@@ -65,8 +60,6 @@ function chooseSeason(id: string) {
   if (selection.value === id) return;
   selection.value = id;
   selectedEdition.value = '';
-  newPhase.startsOn = '';
-  newPhase.endsOn = '';
   editionDraft.name = '';
   reconcileEdition();
   void loadEntries();
@@ -160,28 +153,6 @@ async function execute(action: () => Promise<unknown>) {
     saving.value = false;
   }
 }
-function createSeason() {
-  if (!canManageGlobal.value || !newSeason.code || !newSeason.label ||
-    !newSeason.startsOn || !newSeason.endsOn) return;
-  void execute(async () => {
-    const saved = await gamesApi.createSeason(props.sportTypeId,
-      newSeason.code, newSeason.label, newSeason.startsOn, newSeason.endsOn, newSeason.timezone);
-    selection.value = saved.id;
-    selectedEdition.value = '';
-    seasonFormOpen.value = false;
-    newSeason.code = '';
-    newSeason.label = '';
-  });
-}
-function addPhase() {
-  if (!canManageGlobal.value || !selection.value ||
-    !newPhase.startsOn || !newPhase.endsOn) return;
-  void execute(async () => {
-    await gamesApi.addPhase(selection.value, newPhase.code, newPhase.startsOn, newPhase.endsOn);
-    newPhase.startsOn = '';
-    newPhase.endsOn = '';
-  });
-}
 function createCompetition() {
   if (!canManageGlobal.value || !newCompetition.name) return;
   void execute(async () => {
@@ -216,14 +187,7 @@ function registerTeam() {
     <IonSpinner v-if="loading" name="crescent" />
 
     <IonCard>
-      <IonCardHeader class="section-card-title">
-        <IonCardTitle>{{ t('ui.seasons') }}</IonCardTitle>
-        <IonButton v-if="canManageGlobal" size="small" fill="outline"
-          :disabled="saving || !sportTypeId" :aria-expanded="seasonFormOpen"
-          @click="seasonFormOpen = !seasonFormOpen">
-          <IonIcon :icon="addOutline" slot="start" aria-hidden="true" /> {{ t('ui.seasonAdd') }}
-        </IonButton>
-      </IonCardHeader>
+      <IonCardHeader><IonCardTitle>{{ t('ui.season') }}</IonCardTitle></IonCardHeader>
       <IonCardContent>
         <IonList v-if="seasons.length" class="records-list selection-list">
           <IonItem v-for="season in seasons" :key="season.id" button :detail="false"
@@ -235,44 +199,6 @@ function registerTeam() {
           </IonItem>
         </IonList>
         <p v-else-if="!loading" class="empty">{{ t('ui.noSeasons') }}</p>
-
-        <div v-if="canManageGlobal && seasonFormOpen" class="section-form">
-          <IonList>
-            <IonItem><IonInput :label="t('ui.seasonCode')" label-placement="stacked" :value="newSeason.code"
-              placeholder="2026-27" @ionInput="newSeason.code = String($event.detail.value ?? '')" /></IonItem>
-            <IonItem><IonInput :label="t('ui.name')" label-placement="stacked" :value="newSeason.label"
-              placeholder="2026/27" @ionInput="newSeason.label = String($event.detail.value ?? '')" /></IonItem>
-            <IonItem><IonInput :label="t('ui.startInclusive')" label-placement="stacked" type="date"
-              :value="newSeason.startsOn" @ionInput="newSeason.startsOn = String($event.detail.value ?? '')" /></IonItem>
-            <IonItem><IonInput :label="t('ui.endExclusive')" label-placement="stacked" type="date"
-              :value="newSeason.endsOn" @ionInput="newSeason.endsOn = String($event.detail.value ?? '')" /></IonItem>
-            <IonItem><IonInput :label="t('ui.timezone')" label-placement="stacked" :value="newSeason.timezone"
-              @ionInput="newSeason.timezone = String($event.detail.value ?? '')" /></IonItem>
-          </IonList>
-          <IonButton :disabled="saving || !sportTypeId || !newSeason.code || !newSeason.label ||
-            !newSeason.startsOn || !newSeason.endsOn" @click="createSeason">{{ t('ui.seasonSave') }}</IonButton>
-        </div>
-
-        <details v-if="canManageGlobal && activeSeason" :key="activeSeason.id" class="section-details">
-          <summary>{{ t('ui.seasonPhase') }} · {{ activeSeason.label }}</summary>
-          <div class="season-phase-form">
-            <IonNote>{{ t('ui.phaseOverlap') }}</IonNote>
-            <IonList>
-              <IonItem><IonSelect :label="t('ui.phase')" label-placement="stacked" :value="newPhase.code"
-                @ionChange="newPhase.code = $event.detail.value">
-                <IonSelectOption value="pre">{{ t('ui.preseason') }}</IonSelectOption>
-                <IonSelectOption value="regular">{{ t('ui.regularSeason') }}</IonSelectOption>
-                <IonSelectOption value="post">{{ t('ui.postseason') }}</IonSelectOption>
-              </IonSelect></IonItem>
-              <IonItem><IonInput :label="t('ui.start')" type="date" :value="newPhase.startsOn"
-                @ionInput="newPhase.startsOn = String($event.detail.value ?? '')" /></IonItem>
-              <IonItem><IonInput :label="t('ui.endExclusive')" type="date" :value="newPhase.endsOn"
-                @ionInput="newPhase.endsOn = String($event.detail.value ?? '')" /></IonItem>
-            </IonList>
-            <IonButton :disabled="saving || !newPhase.startsOn || !newPhase.endsOn"
-              @click="addPhase">{{ t('ui.phaseSave') }}</IonButton>
-          </div>
-        </details>
       </IonCardContent>
     </IonCard>
 

@@ -1,5 +1,17 @@
 {
   "ui": {
+    "playerDirectory": "Spieler",
+    "playerRequests": "Spieleranfragen",
+    "playerRequestsHint": "Kaderfreigaben und Stammvereinwechsel",
+    "seasonsSettingsHint": "Saisonen und Saisonphasen für die Sportart",
+    "seasonsLoadFailed": "Saisonen konnten nicht geladen werden.",
+    "noPlayerRequests": "Keine offenen Spieleranfragen.",
+    "teamSettings": "Teamdaten bearbeiten",
+    "openTeam": "Team öffnen",
+    "selectRosterSeason": "Keine laufende Saison. Wähle eine Saison für den Kader.",
+    "rosterAssignment": "Spieler zum Saisonkader hinzufügen",
+    "rosterRequestSent": "Freigabe beim Stammverein angefragt.",
+    "rosterPlayerAdded": "Spieler zum Saisonkader hinzugefügt.",
     "accountEditor": "Redaktion",
     "accountManager": "Vereinsleitung",
     "accountSystemAdmin": "Systemadministrator",

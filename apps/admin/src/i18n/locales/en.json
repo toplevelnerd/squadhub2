@@ -233,6 +233,20 @@
     "profileAndRoles": "Profile and team roles",
     "logo": "Logo",
     "teamExample": "e.g. Pride",
-    "primary": "Primary"
+    "primary": "Primary",
+    "opponentMasterData": "Master data: opponent clubs",
+    "opponents": "Opponent clubs",
+    "opponentsHint": "These records stay in your workspace. A published game can display the opponent name.",
+    "noOpponents": "No opponent clubs yet.",
+    "opponentAdd": "Add opponent club",
+    "opponentEdit": "Edit",
+    "opponentTeamAdd": "Add opponent team",
+    "opponentInactive": "Archived",
+    "opponentSave": "Save",
+    "opponentArchive": "Archive",
+    "opponentRestore": "Restore",
+    "opponentCancel": "Cancel",
+    "opponentsSaveFailed": "Could not save opponent data.",
+    "opponentsLoadFailed": "Could not load opponent clubs."
   }
 }

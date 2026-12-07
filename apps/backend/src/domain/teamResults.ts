@@ -2,8 +2,8 @@ export interface CompletedGame {
   id: string;
   startsAt: string;
   status: 'scheduled' | 'in_progress' | 'completed' | 'cancelled';
-  homeTeamId: string;
-  awayTeamId: string;
+  homeTeamId: string | null;
+  awayTeamId: string | null;
   homeScore: number | null;
   awayScore: number | null;
   wentOvertime: boolean;

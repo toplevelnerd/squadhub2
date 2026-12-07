@@ -34,8 +34,10 @@ export interface Period {
 export type GameStatus = 'scheduled' | 'in_progress' | 'completed' | 'cancelled';
 export interface GameDraft {
   competitionSeasonId: string;
-  homeTeamId: string;
-  awayTeamId: string;
+  homeTeamId: string | null;
+  awayTeamId: string | null;
+  homeOpponentTeamId?: string;
+  awayOpponentTeamId?: string;
   startsAt: string;
   venue: string | null;
   status: GameStatus;
@@ -55,8 +57,10 @@ export interface Game {
   competitionName: string;
   sportCode: string;
   organizerClubId: string;
-  homeTeam: { id: string; clubId: string; name: string; logoUrl: string | null };
-  awayTeam: { id: string; clubId: string; name: string; logoUrl: string | null };
+  homeTeam: { id: string | null; clubId: string | null; name: string; logoUrl: string | null };
+  awayTeam: { id: string | null; clubId: string | null; name: string; logoUrl: string | null };
+  homeOpponentTeamId?: string;
+  awayOpponentTeamId?: string;
   startsAt: string;
   venue: string | null;
   status: GameStatus;

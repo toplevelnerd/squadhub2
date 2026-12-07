@@ -9,6 +9,8 @@ import {
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { gamesApi, type Game, type Competition, type CompetitionEntry,
   type GameDraft, type GameStatus, type Season } from '../services/gamesApi.js';
+import OpponentsManager from './OpponentsManager.vue';
+import { opponentsApi, type OpponentClub } from '../services/opponentsApi.js';
 import { authProfile } from '../services/auth.js';
 
 const { t, d } = useI18n({ useScope: 'global' });
@@ -18,6 +20,8 @@ const seasons = ref<Season[]>([]);
 const editions = ref<Competition[]>([]);
 const entries = ref<CompetitionEntry[]>([]);
 const games = ref<Game[]>([]);
+const opponents = ref<OpponentClub[]>([]);
+const showOpponents = ref(false);
 const selectedSeason = ref('');
 const editing = ref<string | null>(null);
 const editorOpen = ref(false);
@@ -26,7 +30,7 @@ const loading = ref(false);
 const error = ref('');
 const localDate = ref('');
 const draft = reactive<GameDraft>({
-  competitionSeasonId: '', homeTeamId: '', awayTeamId: '',
+  competitionSeasonId: '', homeTeamId: null, awayTeamId: null,
   startsAt: '', venue: null, status: 'scheduled', homeScore: null,
   awayScore: null, wentOvertime: false, notes: null, published: false, periods: [],
 });
@@ -34,6 +38,35 @@ const myClubRole = computed(() =>
   authProfile.value?.clubRoles.find((role) => role.clubId === props.clubId)?.role);
 const canCreate = computed(() => authProfile.value?.systemAdmin || myClubRole.value === 'manager');
 const canEdit = computed(() => canCreate.value || myClubRole.value === 'editor');
+const opponentOptions = computed(() => opponents.value.flatMap((club) => club.teams
+  .filter((team) => (club.active && team.active)
+    || team.id === draft.homeOpponentTeamId || team.id === draft.awayOpponentTeamId)
+  .map((team) => ({ id: 'opponent:' + team.id, label: club.name + ' · ' + team.name }))));
+const homeSelection = computed(() => draft.homeOpponentTeamId ? 'opponent:' + draft.homeOpponentTeamId : draft.homeTeamId);
+const awaySelection = computed(() => draft.awayOpponentTeamId ? 'opponent:' + draft.awayOpponentTeamId : draft.awayTeamId);
+const validParticipants = computed(() => Boolean(homeSelection.value && awaySelection.value
+  && homeSelection.value !== awaySelection.value && (draft.homeTeamId || draft.awayTeamId)
+  && !(draft.homeOpponentTeamId && draft.awayOpponentTeamId)));
+function chooseParticipant(side: 'home' | 'away', value: unknown) {
+  const id = String(value ?? '');
+  const opponent = id.startsWith('opponent:') ? id.slice('opponent:'.length) : undefined;
+  if (side === 'home') {
+    draft.homeTeamId = opponent ? null : id || null;
+    draft.homeOpponentTeamId = opponent;
+  } else {
+    draft.awayTeamId = opponent ? null : id || null;
+    draft.awayOpponentTeamId = opponent;
+  }
+}
+async function loadOpponents() {
+  const context = props.clubId;
+  try {
+    const reply = await opponentsApi.list(context);
+    if (props.clubId === context) opponents.value = reply.items;
+  } catch (cause) {
+    if (props.clubId === context) error.value = cause instanceof Error ? cause.message : t('ui.opponentsLoadFailed');
+  }
+}
 const gameEditions = computed(() => editions.value.filter((edition) =>
   edition.competitionSeasonId && (!selectedSeason.value || edition.seasonId === selectedSeason.value),
 ));
@@ -76,13 +109,13 @@ async function loadEntries() {
   if (draft.competitionSeasonId === chosen) entries.value = result.items;
 }
 watch(() => draft.competitionSeasonId, () => void loadEntries());
-watch(() => [props.clubId, props.sportCode], () => void load());
-onMounted(() => void load());
+watch(() => [props.clubId, props.sportCode], () => { opponents.value = []; showOpponents.value = false; editorOpen.value = false; editing.value = null; void load(); void loadOpponents(); });
+onMounted(() => { void load(); void loadOpponents(); });
 
 function resetDraft() {
   Object.assign(draft, {
     competitionSeasonId: gameEditions.value[0]?.competitionSeasonId ?? '',
-    homeTeamId: '', awayTeamId: '', startsAt: '', venue: null,
+    homeTeamId: null, awayTeamId: null, homeOpponentTeamId: undefined, awayOpponentTeamId: undefined, startsAt: '', venue: null,
     status: 'scheduled', homeScore: null, awayScore: null,
     wentOvertime: false, notes: null, published: false, periods: [],
   } satisfies GameDraft);
@@ -103,6 +136,7 @@ async function editGame(game: Game) {
     Object.assign(draft, {
       competitionSeasonId: details.competitionSeasonId,
       homeTeamId: details.homeTeam.id, awayTeamId: details.awayTeam.id,
+      homeOpponentTeamId: details.homeOpponentTeamId, awayOpponentTeamId: details.awayOpponentTeamId,
       startsAt: details.startsAt, venue: details.venue,
       status: details.status, homeScore: details.homeScore,
       awayScore: details.awayScore, wentOvertime: details.wentOvertime,
@@ -142,7 +176,7 @@ function removePeriod() {
   draft.periods.pop();
 }
 async function saveGame() {
-  if (!draft.competitionSeasonId || !draft.homeTeamId || !draft.awayTeamId ||
+  if (!draft.competitionSeasonId || !validParticipants.value ||
       !localDate.value || saving.value) return;
   saving.value = true;
   error.value = '';
@@ -176,6 +210,11 @@ async function deleteGame() {
 
 <template>
   <div>
+    <IonButton fill="outline" :aria-expanded="showOpponents" @click="showOpponents = !showOpponents">
+      {{ t('ui.opponentMasterData') }}
+    </IonButton>
+    <OpponentsManager v-if="showOpponents" :key="clubId" :club-id="clubId" :items="opponents"
+      :can-manage="Boolean(canCreate)" @changed="loadOpponents" />
     <p v-if="error" class="notice danger" role="alert">{{ error }}</p>
     <div class="games-toolbar">
       <IonSelect :aria-label="t('ui.season')" :label="t('ui.season')" label-placement="stacked"
@@ -228,18 +267,24 @@ async function deleteGame() {
             </IonSelect>
           </IonItem>
           <IonItem>
-            <IonSelect :label="t('ui.homeTeam')" label-placement="stacked" :value="draft.homeTeamId"
-              @ionChange="draft.homeTeamId = String($event.detail.value ?? '')">
+            <IonSelect :label="t('ui.homeTeam')" label-placement="stacked" :value="homeSelection"
+              @ionChange="chooseParticipant('home', $event.detail.value)">
               <IonSelectOption v-for="entry in entries" :key="entry.teamId" :value="entry.teamId">
                 {{ entry.teamName }}
+              </IonSelectOption>
+              <IonSelectOption v-for="option in opponentOptions" :key="option.id" :value="option.id">
+                {{ option.label }}
               </IonSelectOption>
             </IonSelect>
           </IonItem>
           <IonItem>
-            <IonSelect :label="t('ui.awayTeam')" label-placement="stacked" :value="draft.awayTeamId"
-              @ionChange="draft.awayTeamId = String($event.detail.value ?? '')">
+            <IonSelect :label="t('ui.awayTeam')" label-placement="stacked" :value="awaySelection"
+              @ionChange="chooseParticipant('away', $event.detail.value)">
               <IonSelectOption v-for="entry in entries" :key="entry.teamId" :value="entry.teamId">
                 {{ entry.teamName }}
+              </IonSelectOption>
+              <IonSelectOption v-for="option in opponentOptions" :key="option.id" :value="option.id">
+                {{ option.label }}
               </IonSelectOption>
             </IonSelect>
           </IonItem>
@@ -306,7 +351,7 @@ async function deleteGame() {
           </IonItem>
         </IonList>
         <IonButton expand="block" :disabled="saving || !draft.competitionSeasonId ||
-          !draft.homeTeamId || !draft.awayTeamId || draft.homeTeamId === draft.awayTeamId ||
+          !validParticipants ||
           !localDate" @click="saveGame">
           {{ saving ? t('ui.saving') : t('ui.gameSave') }}
         </IonButton>

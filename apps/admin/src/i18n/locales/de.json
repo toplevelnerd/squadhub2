@@ -233,6 +233,20 @@
     "profileAndRoles": "Profil und Teamrollen",
     "logo": "Logo",
     "teamExample": "z. B. Pride",
-    "primary": "Primary"
+    "primary": "Primary",
+    "opponentMasterData": "Stammdaten: Gegnervereine",
+    "opponents": "Gegnervereine",
+    "opponentsHint": "Die Stammdaten bleiben in deinem Vereinsbereich. In veröffentlichten Spielen kann der Gegnername angezeigt werden.",
+    "noOpponents": "Noch keine Gegnervereine angelegt.",
+    "opponentAdd": "Gegnerverein hinzufügen",
+    "opponentEdit": "Bearbeiten",
+    "opponentTeamAdd": "Gegnerteam hinzufügen",
+    "opponentInactive": "Archiviert",
+    "opponentSave": "Speichern",
+    "opponentArchive": "Archivieren",
+    "opponentRestore": "Wieder aktivieren",
+    "opponentCancel": "Abbrechen",
+    "opponentsSaveFailed": "Gegnervereine konnten nicht gespeichert werden.",
+    "opponentsLoadFailed": "Gegnervereine konnten nicht geladen werden."
   }
 }

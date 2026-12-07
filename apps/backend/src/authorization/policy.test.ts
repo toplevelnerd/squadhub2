@@ -34,4 +34,12 @@ describe('resource-specific role policy', () => {
     await expect(requireAction(actor, 'team.update', { ...team, clubId: 'club-2' }, manager))
       .rejects.toMatchObject({ code: 'ACCESS_DENIED' });
   });
+  it('allows only club managers to manage tenant opponent master data', async () => {
+    const local = { type: 'opponent', id: 'opponent-id', clubId: 'club-1' } as const;
+    await expect(requireAction(actor, 'opponent.read', local, editor)).resolves.toBeUndefined();
+    await expect(requireAction(actor, 'opponent.update', local, editor)).rejects.toMatchObject({ status: 403 });
+    await expect(requireAction(actor, 'opponent.create', { ...local, id: null }, manager)).resolves.toBeUndefined();
+    await expect(requireAction(actor, 'opponent.update', { ...local, clubId: 'club-2' }, manager))
+      .rejects.toMatchObject({ status: 403 });
+  });
 });

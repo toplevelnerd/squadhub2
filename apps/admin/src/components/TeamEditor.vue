@@ -1,10 +1,13 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
 import {
   IonModal, IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonContent,
   IonItem, IonList, IonInput, IonSelect, IonSelectOption, IonNote,
 } from '@ionic/vue';
 import { reactive, watch } from 'vue';
 import type { AgeGroup, TeamDraft, InheritanceMode } from '../services/catalogApi.js';
+
+const { t } = useI18n({ useScope: 'global' });
 
 const props = defineProps<{
   isOpen: boolean;
@@ -65,69 +68,69 @@ function save() {
   <IonModal :is-open="isOpen" @didDismiss="emit('dismiss')">
     <IonHeader>
       <IonToolbar>
-        <IonTitle>{{ isNew ? 'Team anlegen' : 'Team bearbeiten' }}</IonTitle>
-        <IonButtons slot="end"><IonButton @click="emit('dismiss')">Abbrechen</IonButton></IonButtons>
+        <IonTitle>{{ isNew ? t('ui.teamAdd') : t('ui.teamEdit') }}</IonTitle>
+        <IonButtons slot="end"><IonButton @click="emit('dismiss')">{{ t('ui.cancel') }}</IonButton></IonButtons>
       </IonToolbar>
     </IonHeader>
     <IonContent class="ion-padding">
-      <p class="helper">Der Anzeigename setzt sich aus Verein, Altersklasse und Teamname zusammen, etwa Dornbirn Lions U16 Pride.</p>
+      <p class="helper">{{ t('ui.teamNameHint') }}</p>
       <IonList>
         <IonItem>
-          <IonSelect label="Altersklasse" label-placement="stacked" :value="draft.ageGroupId"
+          <IonSelect :label="t('ui.ageGroup')" label-placement="stacked" :value="draft.ageGroupId"
             @ionChange="draft.ageGroupId = String($event.detail.value ?? '')">
             <IonSelectOption v-for="age in ageGroups" :key="age.id" :value="age.id">{{ age.label }} ({{ age.code }})</IonSelectOption>
           </IonSelect>
         </IonItem>
         <IonItem>
-          <IonInput label="Teamname" label-placement="stacked" placeholder="z. B. Pride"
+          <IonInput :label="t('ui.teamName')" label-placement="stacked" :placeholder="t('ui.teamExample')"
             :maxlength="200" :value="draft.teamName"
             @ionInput="draft.teamName = String($event.detail.value ?? '')" />
         </IonItem>
-        <IonItem><IonInput label="Präfix" label-placement="stacked" :value="draft.titlePrefix" @ionInput="draft.titlePrefix = String($event.detail.value ?? '')" /></IonItem>
-        <IonItem><IonInput label="Suffix" label-placement="stacked" :value="draft.titleSuffix" @ionInput="draft.titleSuffix = String($event.detail.value ?? '')" /></IonItem>
-        <IonItem><IonInput label="Abweichender Anzeigename (optional)" label-placement="stacked" :value="draft.titleOverride" @ionInput="draft.titleOverride = String($event.detail.value ?? '')" /></IonItem>
-        <IonItem><IonInput label="Abweichender Kurzname (optional)" label-placement="stacked" :value="draft.shortNameOverride" @ionInput="draft.shortNameOverride = String($event.detail.value ?? '')" /></IonItem>
+        <IonItem><IonInput :label="t('ui.prefix')" label-placement="stacked" :value="draft.titlePrefix" @ionInput="draft.titlePrefix = String($event.detail.value ?? '')" /></IonItem>
+        <IonItem><IonInput :label="t('ui.suffix')" label-placement="stacked" :value="draft.titleSuffix" @ionInput="draft.titleSuffix = String($event.detail.value ?? '')" /></IonItem>
+        <IonItem><IonInput :label="t('ui.displayOverride')" label-placement="stacked" :value="draft.titleOverride" @ionInput="draft.titleOverride = String($event.detail.value ?? '')" /></IonItem>
+        <IonItem><IonInput :label="t('ui.shortOverride')" label-placement="stacked" :value="draft.shortNameOverride" @ionInput="draft.shortNameOverride = String($event.detail.value ?? '')" /></IonItem>
         <IonItem>
-          <IonSelect label="Logo" label-placement="stacked" :value="draft.branding.logoMode"
+          <IonSelect :label="t('ui.logo')" label-placement="stacked" :value="draft.branding.logoMode"
             @ionChange="updateMode('logoMode', $event.detail.value)">
-            <IonSelectOption value="inherit">Clublogo erben</IonSelectOption>
-            <IonSelectOption value="override">Eigenes Logo</IonSelectOption>
-            <IonSelectOption value="clear">Kein Logo</IonSelectOption>
+            <IonSelectOption value="inherit">{{ t('ui.inheritLogo') }}</IonSelectOption>
+            <IonSelectOption value="override">{{ t('ui.ownLogo') }}</IonSelectOption>
+            <IonSelectOption value="clear">{{ t('ui.noLogo') }}</IonSelectOption>
           </IonSelect>
         </IonItem>
         <IonItem v-if="draft.branding.logoMode === 'override'">
-          <IonInput label="Teamlogo-URL" label-placement="stacked" type="url" :value="draft.branding.logoUrl"
+          <IonInput :label="t('ui.teamLogoUrl')" label-placement="stacked" type="url" :value="draft.branding.logoUrl"
             @ionInput="draft.branding.logoUrl = String($event.detail.value ?? '')" />
         </IonItem>
         <IonItem>
-          <IonSelect label="Primärfarbe" label-placement="stacked" :value="draft.branding.primaryColorMode"
+          <IonSelect :label="t('ui.primaryColor')" label-placement="stacked" :value="draft.branding.primaryColorMode"
             @ionChange="updateMode('primaryColorMode', $event.detail.value)">
-            <IonSelectOption value="inherit">Clubfarbe erben</IonSelectOption>
-            <IonSelectOption value="override">Eigene Farbe</IonSelectOption>
-            <IonSelectOption value="clear">Keine Farbe</IonSelectOption>
+            <IonSelectOption value="inherit">{{ t('ui.inheritClubColor') }}</IonSelectOption>
+            <IonSelectOption value="override">{{ t('ui.ownColor') }}</IonSelectOption>
+            <IonSelectOption value="clear">{{ t('ui.noColor') }}</IonSelectOption>
           </IonSelect>
         </IonItem>
         <IonItem v-if="draft.branding.primaryColorMode === 'override'">
-          <IonInput label="Team-Primärfarbe (#RRGGBB)" label-placement="stacked" :value="draft.branding.primaryColor"
+          <IonInput :label="t('ui.teamPrimaryColor')" label-placement="stacked" :value="draft.branding.primaryColor"
             @ionInput="draft.branding.primaryColor = String($event.detail.value ?? '')" />
         </IonItem>
         <IonItem>
-          <IonSelect label="Sekundärfarbe" label-placement="stacked" :value="draft.branding.secondaryColorMode"
+          <IonSelect :label="t('ui.secondaryColor')" label-placement="stacked" :value="draft.branding.secondaryColorMode"
             @ionChange="updateMode('secondaryColorMode', $event.detail.value)">
-            <IonSelectOption value="inherit">Clubfarbe erben</IonSelectOption>
-            <IonSelectOption value="override">Eigene Farbe</IonSelectOption>
-            <IonSelectOption value="clear">Keine Farbe</IonSelectOption>
+            <IonSelectOption value="inherit">{{ t('ui.inheritClubColor') }}</IonSelectOption>
+            <IonSelectOption value="override">{{ t('ui.ownColor') }}</IonSelectOption>
+            <IonSelectOption value="clear">{{ t('ui.noColor') }}</IonSelectOption>
           </IonSelect>
         </IonItem>
         <IonItem v-if="draft.branding.secondaryColorMode === 'override'">
-          <IonInput label="Team-Sekundärfarbe (#RRGGBB)" label-placement="stacked" :value="draft.branding.secondaryColor"
+          <IonInput :label="t('ui.teamSecondaryColor')" label-placement="stacked" :value="draft.branding.secondaryColor"
             @ionInput="draft.branding.secondaryColor = String($event.detail.value ?? '')" />
         </IonItem>
       </IonList>
-      <IonNote v-if="!ageGroups.length">Noch keine Altersklassen für die Sportart vorhanden.</IonNote>
+      <IonNote v-if="!ageGroups.length">{{ t('ui.noAgeGroups') }}</IonNote>
       <IonButton expand="block" class="ion-margin-top"
         :disabled="saving || !draft.ageGroupId" @click="save">
-        {{ saving ? 'Speichern …' : 'Speichern' }}
+        {{ saving ? t('ui.saving') : t('ui.save') }}
       </IonButton>
     </IonContent>
   </IonModal>

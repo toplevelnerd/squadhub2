@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
 import {
-  IonApp, IonPage, IonHeader, IonToolbar, IonTitle, IonButtons, IonMenuButton,
+  IonSelect, IonSelectOption, IonApp, IonPage, IonHeader, IonToolbar, IonTitle, IonButtons, IonMenuButton,
   IonMenu, IonMenuToggle, IonContent, IonList, IonItem, IonLabel, IonIcon, IonButton,
   IonCard, IonCardHeader, IonCardTitle, IonCardContent, IonSpinner,
   IonChip, IonSearchbar, IonToast,
@@ -11,6 +12,7 @@ import {
   cloudOfflineOutline, addOutline,
 } from 'ionicons/icons';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { setAppLocale } from './i18n/index.js';
 import ClubEditor from './components/ClubEditor.vue';
 import TeamEditor from './components/TeamEditor.vue';
 import GamesManager from './components/GamesManager.vue';
@@ -22,6 +24,8 @@ import {
   authProfile, authError, authLoading, signIn, signOut, initializeAuth,
   isAuthConfigured, refreshClubRoles, usesGoogleLogin,
 } from './services/auth.js';
+
+const { t, locale } = useI18n({ useScope: 'global' });
 
 type Section = 'clubs' | 'teams' | 'players' | 'coaches' | 'competitions' | 'games' | 'settings';
 const section = ref<Section>('clubs');
@@ -43,18 +47,18 @@ const editedTeam = ref<string | null>(null);
 const teamInitial = ref<TeamDraft | null>(null);
 const toast = ref('');
 
-const menuEntries: { section: Section; label: string; icon: string }[] = [
-  { section: 'clubs', label: 'Verein', icon: businessOutline },
-  { section: 'teams', label: 'Teams', icon: peopleOutline },
-  { section: 'players', label: 'Spieler & Kader', icon: shieldOutline },
-  { section: 'coaches', label: 'Trainer', icon: peopleOutline },
-  { section: 'competitions', label: 'Wettbewerbe', icon: trophyOutline },
-  { section: 'games', label: 'Spiele', icon: calendarOutline },
-  { section: 'settings', label: 'Einstellungen', icon: settingsOutline },
-];
+const menuEntries = computed<{ section: Section; label: string; icon: string }[]>(() => [
+  { section: 'clubs', label: t('ui.club'), icon: businessOutline },
+  { section: 'teams', label: t('ui.teams'), icon: peopleOutline },
+  { section: 'players', label: t('ui.playersRoster'), icon: shieldOutline },
+  { section: 'coaches', label: t('ui.coaches'), icon: peopleOutline },
+  { section: 'competitions', label: t('ui.competitions'), icon: trophyOutline },
+  { section: 'games', label: t('ui.games'), icon: calendarOutline },
+  { section: 'settings', label: t('ui.settings'), icon: settingsOutline },
+]);
 const sectionTitle = computed(() =>
   workspaceClubId.value
-    ? menuEntries.find((entry) => entry.section === section.value)?.label ?? 'SquadHub'
+    ? menuEntries.value.find((entry) => entry.section === section.value)?.label ?? 'SquadHub'
     : 'SquadHub',
 );
 const activeClub = computed(() => clubs.value.find((club) => club.id === activeClubId.value) ?? null);
@@ -73,7 +77,7 @@ async function loadClubs() {
     if (workspaceClubId.value === id) clubs.value = [club];
   } catch (cause) {
     if (workspaceClubId.value === id) {
-      error.value = cause instanceof Error ? cause.message : 'Der Verein konnte nicht geladen werden.';
+      error.value = cause instanceof Error ? cause.message : t('ui.clubLoadFailed');
     }
   } finally {
     if (workspaceClubId.value === id) busy.value = false;
@@ -105,7 +109,7 @@ async function loadSports() {
   try {
     sports.value = (await catalogApi.listSports()).items;
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : 'Sportarten konnten nicht geladen werden.';
+    error.value = cause instanceof Error ? cause.message : t('ui.sportsLoadFailed');
   }
 }
 
@@ -125,7 +129,7 @@ async function selectClub(id: string) {
     ageGroups.value = newGroups.items;
   } catch (cause) {
     if (workspaceClubId.value === id) {
-      error.value = cause instanceof Error ? cause.message : 'Teamdaten konnten nicht geladen werden.';
+      error.value = cause instanceof Error ? cause.message : t('ui.teamsLoadFailed');
     }
   } finally {
     if (workspaceClubId.value === id) busy.value = false;
@@ -153,7 +157,7 @@ async function saveClub({ sportTypeId, draft }: { sportTypeId: string; draft: Cl
     if (editedClub.value) {
       const result = await catalogApi.saveClub(editedClub.value.id, draft);
       clubModalOpen.value = false;
-      toast.value = 'Verein gespeichert.';
+      toast.value = t('ui.clubSaved');
       await loadClubs();
       if (result.id === activeClubId.value) await selectClub(result.id);
       return;
@@ -166,14 +170,14 @@ async function saveClub({ sportTypeId, draft }: { sportTypeId: string; draft: Cl
     try {
       await refreshClubRoles();
     } catch {
-      toast.value = 'Verein angelegt. Lade die Seite neu, um ihn zu öffnen.';
+      toast.value = t('ui.clubCreatedReload');
       return;
     }
     if (authProfile.value !== profile) return;
     selectWorkspace(club.id);
-    toast.value = 'Verein angelegt.';
+    toast.value = t('ui.clubCreated');
   } catch (cause) {
-    toast.value = cause instanceof Error ? cause.message : 'Club konnte nicht gespeichert werden.';
+    toast.value = cause instanceof Error ? cause.message : t('ui.clubSaveFailed');
   } finally {
     saving.value = false;
   }
@@ -185,7 +189,7 @@ async function setPublication(club: ClubRecord) {
     const updated = await catalogApi.setClubPublication(club.id, !club.published);
     if (workspaceClubId.value === club.id) clubs.value = [{ ...club, ...updated }];
   } catch (cause) {
-    toast.value = cause instanceof Error ? cause.message : 'Veröffentlichung konnte nicht geändert werden.';
+    toast.value = cause instanceof Error ? cause.message : t('ui.publishFailed');
   } finally {
     saving.value = false;
   }
@@ -197,7 +201,7 @@ async function showTeamEditor(team: TeamRecord | null) {
   if (team && !team.actions.includes('team.update')) return;
   if (!team && !canCreateTeam.value) return;
   if (!ageGroups.value.length) {
-    toast.value = 'Zuerst müssen Altersklassen für die Sportart hinterlegt werden.';
+    toast.value = t('ui.ageGroupRequired');
     return;
   }
   editedTeam.value = team?.id ?? null;
@@ -205,7 +209,7 @@ async function showTeamEditor(team: TeamRecord | null) {
     teamInitial.value = team ? await catalogApi.getTeamEditor(team.id) : null;
     teamModalOpen.value = true;
   } catch (cause) {
-    toast.value = cause instanceof Error ? cause.message : 'Teamdaten konnten nicht geladen werden.';
+    toast.value = cause instanceof Error ? cause.message : t('ui.teamsLoadFailed');
   }
 }
 
@@ -220,10 +224,10 @@ async function saveTeam(draft: TeamDraft) {
       await catalogApi.createTeam(clubId, draft);
     }
     teamModalOpen.value = false;
-    toast.value = 'Team gespeichert.';
+    toast.value = t('ui.teamSaved');
     await selectClub(clubId);
   } catch (cause) {
-    toast.value = cause instanceof Error ? cause.message : 'Team konnte nicht gespeichert werden.';
+    toast.value = cause instanceof Error ? cause.message : t('ui.teamSaveFailed');
   } finally {
     saving.value = false;
   }
@@ -256,7 +260,7 @@ onUnmounted(() => {
             </IonItem>
           </IonMenuToggle>
         </IonList>
-        <div class="menu-foot">SquadHub2 · Ionic Datenpflege-App / PWA</div>
+        <div class="menu-foot">{{ t('ui.appFooter') }}</div>
       </IonContent>
     </IonMenu>
 
@@ -266,13 +270,20 @@ onUnmounted(() => {
           <IonButtons v-if="workspaceClubId" slot="start"><IonMenuButton /></IonButtons>
           <IonTitle>{{ sectionTitle }}</IonTitle>
           <IonButtons slot="end">
-            <IonButton v-if="authProfile" @click="signOut">Abmelden</IonButton>
+            <IonSelect class="locale-switch" interface="popover"
+              :aria-label="t('ui.language')" :value="locale"
+              @ionChange="setAppLocale(String($event.detail.value ?? 'en'))">
+              <IonSelectOption value="de">{{ t('ui.german') }}</IonSelectOption>
+              <IonSelectOption value="en">{{ t('ui.english') }}</IonSelectOption>
+              <IonSelectOption value="sv">{{ t('ui.swedish') }}</IonSelectOption>
+            </IonSelect>
+            <IonButton v-if="authProfile" @click="signOut">{{ t('ui.signOut') }}</IonButton>
             <IonButton v-if="workspaceClubId && authProfile &&
               (authProfile.systemAdmin || authProfile.clubRoles.length > 1)"
               :disabled="busy || saving" @click="selectWorkspace(null)">
-              {{ authProfile.systemAdmin ? 'Vereine' : 'Verein wechseln' }}
+              {{ authProfile.systemAdmin ? t('ui.clubs') : t('ui.switchClub') }}
             </IonButton>
-            <IonButton v-if="workspaceClubId" aria-label="Daten neu laden" @click="loadClubs">
+            <IonButton v-if="workspaceClubId" :aria-label="t('ui.reloadData')" @click="loadClubs">
               <IonIcon slot="icon-only" :icon="refreshOutline" />
             </IonButton>
           </IonButtons>
@@ -283,31 +294,31 @@ onUnmounted(() => {
         <div class="workspace">
           <div class="page-heading">
             <div>
-              <div class="eyebrow">SquadHub / Administration</div>
+              <div class="eyebrow">{{ t('ui.adminCaption') }}</div>
               <h1>{{ sectionTitle }}</h1>
               <p v-if="workspaceClubId && clubs[0]">{{ clubs[0].name }}</p>
             </div>
           </div>
 
           <div v-if="offline" class="notice" role="status">
-            <IonIcon :icon="cloudOfflineOutline" /> Offline – Datenänderungen sind nicht verfügbar.
+            <IonIcon :icon="cloudOfflineOutline" /> {{ t('ui.offline') }}
           </div>
           <div v-if="authError" class="notice danger" role="alert">{{ authError }}</div>
           <div v-if="!authLoading && !isAuthConfigured()" class="notice" role="status">
-            Die Anmeldung für die Vereinspflege ist noch nicht eingerichtet.
+            {{ t('ui.authNotConfigured') }}
           </div>
           <div v-if="error" class="notice danger" role="alert">{{ error }}</div>
-          <div v-if="busy" class="busy"><IonSpinner name="crescent" /> Daten werden geladen …</div>
+          <div v-if="busy" class="busy"><IonSpinner name="crescent" /> {{ t('ui.loadingData') }}</div>
 
           <template v-if="!authProfile">
             <IonButton v-if="isAuthConfigured()" :disabled="authLoading || offline" @click="signIn">
-              {{ usesGoogleLogin() ? 'Mit Google anmelden' : 'Anmelden' }}
+              {{ usesGoogleLogin() ? t('ui.googleSignIn') : t('ui.signIn') }}
             </IonButton>
           </template>
 
           <template v-else-if="!workspaceClubId">
-            <h2 v-if="authProfile.clubRoles.length">Verein auswählen</h2>
-            <p v-else>Deinem Konto ist noch kein Verein zugeordnet.</p>
+            <h2 v-if="authProfile.clubRoles.length">{{ t('ui.selectClub') }}</h2>
+            <p v-else>{{ t('ui.noAssignedClub') }}</p>
             <IonList v-if="authProfile.clubRoles.length">
               <IonItem v-for="membership in authProfile.clubRoles" :key="membership.clubId"
                 button @click="selectWorkspace(membership.clubId)">
@@ -315,7 +326,7 @@ onUnmounted(() => {
               </IonItem>
             </IonList>
             <IonButton v-if="authProfile.systemAdmin" @click="showClubEditor(null)">
-              <IonIcon :icon="addOutline" slot="start" /> Verein anlegen
+              <IonIcon :icon="addOutline" slot="start" /> {{ t('ui.clubCreate') }}
             </IonButton>
           </template>
 
@@ -337,19 +348,19 @@ onUnmounted(() => {
                 <IonCardContent>
                   <div class="card-actions">
                     <IonButton fill="outline" size="small" @click="navigate('teams')">
-                      Teams <IonIcon :icon="chevronForwardOutline" slot="end" />
+                      {{ t('ui.teams') }} <IonIcon :icon="chevronForwardOutline" slot="end" />
                     </IonButton>
                     <IonButton v-if="club.actions.includes('club.update')" fill="clear" size="small"
                       @click="showClubEditor(club)">
-                      <IonIcon :icon="pencilOutline" slot="start" /> Bearbeiten
+                      <IonIcon :icon="pencilOutline" slot="start" /> {{ t('ui.edit') }}
                     </IonButton>
                   </div>
-                  <p>Öffentlicher Slug <code>{{ club.slug }}</code></p>
-                  <p v-if="club.published">Vereinsprofil und aktive Teams sind veröffentlicht.</p>
-                  <p v-else>Die Veröffentlichung macht Vereinsprofil und aktive Teams öffentlich.</p>
+                  <p>{{ t('ui.publicSlug') }} <code>{{ club.slug }}</code></p>
+                  <p v-if="club.published">{{ t('ui.publishedTeams') }}</p>
+                  <p v-else>{{ t('ui.publicationInfo') }}</p>
                   <IonButton v-if="club.actions.includes('club.publish')" fill="outline" :disabled="saving"
                     @click="setPublication(club)">
-                    {{ club.published ? 'Veröffentlichung zurückziehen' : 'Veröffentlichen' }}
+                    {{ club.published ? t('ui.unpublish') : t('ui.publish') }}
                   </IonButton>
                 </IonCardContent>
               </IonCard>
@@ -359,11 +370,11 @@ onUnmounted(() => {
           <template v-else-if="section === 'teams'">
             <div class="team-toolbar">
               <IonButton v-if="canCreateTeam" @click="showTeamEditor(null)">
-                <IonIcon :icon="addOutline" slot="start" /> Team
+                <IonIcon :icon="addOutline" slot="start" /> {{ t('ui.team') }}
               </IonButton>
             </div>
-            <IonSearchbar v-model="search" placeholder="Teams suchen" :debounce="250" />
-            <div v-if="!busy && !filteredTeams.length" class="empty">Keine aktiven Teams vorhanden.</div>
+            <IonSearchbar v-model="search" :placeholder="t('ui.teamsSearch')" :debounce="250" />
+            <div v-if="!busy && !filteredTeams.length" class="empty">{{ t('ui.noActiveTeams') }}</div>
             <IonList v-else class="records-list">
               <IonItem v-for="team in filteredTeams" :key="team.id" :detail="false">
                 <div class="club-mark small" slot="start" :style="{ backgroundColor: team.primaryColor ?? '#283a52' }">
@@ -407,7 +418,7 @@ onUnmounted(() => {
             <IonCard>
               <IonCardHeader><IonCardTitle>{{ sectionTitle }}</IonCardTitle></IonCardHeader>
               <IonCardContent>
-                Dieses Modul wird nach Umsetzung des relationalen Modells und der objektbezogenen Berechtigungen angebunden.
+                {{ t('ui.pendingModule') }}
               </IonCardContent>
             </IonCard>
           </template>
@@ -422,3 +433,7 @@ onUnmounted(() => {
     </IonPage>
   </IonApp>
 </template>
+
+<style scoped>
+.locale-switch { min-width: 80px; max-width: 125px; font-size: 0.8rem; }
+</style>

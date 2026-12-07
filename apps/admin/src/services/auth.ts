@@ -2,6 +2,7 @@ import { App as CapacitorApp } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
 import { ref } from 'vue';
+import { translate } from '../i18n/index.js';
 
 export interface AdminProfile {
   userId: string;
@@ -43,7 +44,7 @@ export async function refreshClubRoles() {
   const current = authProfile.value;
   if (!current) return;
   const response = await requestAuthProfile();
-  if (!response.ok) throw new Error('Die Vereinsliste konnte nicht aktualisiert werden.');
+  if (!response.ok) throw new Error(translate('ui.loginListFailed'));
   const profile = await response.json() as AdminProfile;
   if (authProfile.value === current) current.clubRoles = profile.clubRoles;
 }
@@ -78,7 +79,7 @@ export async function signIn() {
     return;
   }
   if (!isOidcConfigured()) {
-    authError.value = 'OIDC-Anmeldung ist noch nicht konfiguriert.';
+    authError.value = translate('ui.oidcNotConfigured');
     return;
   }
   const state = randomString();
@@ -113,9 +114,9 @@ export async function signOut() {
   if (googleEnabled.value && !token) {
     try {
       const response = await fetch(`${apiBase}/api/v1/auth/logout`, { method: 'POST' });
-      if (!response.ok) throw new Error('Logout failed');
+      if (!response.ok) throw new Error(translate('ui.logoutFailed'));
     } catch {
-      authError.value = 'Die Abmeldung konnte nicht abgeschlossen werden.';
+      authError.value = translate('ui.logoutFailed');
       return;
     }
   }
@@ -146,7 +147,7 @@ export async function handleOidcCallback(rawUrl: string) {
     sessionStorage.removeItem(PKCE_KEY);
     const txn = stored ? JSON.parse(stored) as LoginTransaction : null;
     if (authFailure || !txn || txn.expiresAt < Date.now() || txn.state !== state || !code) {
-      throw new Error('Login fehlgeschlagen oder Sitzung abgelaufen.');
+      throw new Error(translate('ui.sessionExpired'));
     }
 
     const response = await fetch(tokenUrl!, {
@@ -160,16 +161,16 @@ export async function handleOidcCallback(rawUrl: string) {
         redirect_uri: redirectUri,
       }),
     });
-    if (!response.ok) throw new Error('Der Identitätsprovider hat den Login abgelehnt.');
+    if (!response.ok) throw new Error(translate('ui.providerRejected'));
     const payload = await response.json() as { access_token?: string };
-    if (!payload.access_token) throw new Error('Kein Access-Token erhalten.');
+    if (!payload.access_token) throw new Error(translate('ui.noAccessToken'));
     token = payload.access_token;
     const me = await requestAuthProfile();
-    if (!me.ok) throw new Error('Anmeldung gültig, aber kein SquadHub-Benutzerrecht vorhanden.');
+    if (!me.ok) throw new Error(translate('ui.noUserPermission'));
     authProfile.value = await me.json() as AdminProfile;
   } catch (error) {
     clearAuth();
-    authError.value = error instanceof Error ? error.message : 'Login fehlgeschlagen.';
+    authError.value = error instanceof Error ? error.message : translate('ui.loginFailed');
   } finally {
     authLoading.value = false;
   }
@@ -185,8 +186,8 @@ async function initializeWebAuth() {
     page.searchParams.delete('login');
     window.history.replaceState({}, document.title, page.toString());
     authError.value = loginResult === 'unprovisioned'
-      ? 'Dieses Google-Konto ist noch keinem SquadHub-Konto zugeordnet.'
-      : 'Die Google-Anmeldung ist fehlgeschlagen. Bitte versuche es erneut.';
+      ? translate('ui.googleNoMapping')
+      : translate('ui.googleLoginFailed');
   }
 
   authLoading.value = true;
@@ -198,10 +199,10 @@ async function initializeWebAuth() {
 
     const me = await requestAuthProfile();
     if (me.ok) authProfile.value = await me.json() as AdminProfile;
-    else if (me.status !== 401) authError.value = 'Die SquadHub-Sitzung konnte nicht geladen werden.';
+    else if (me.status !== 401) authError.value = translate('ui.sessionLoadFailed');
     return true;
   } catch {
-    authError.value = 'Die Anmeldung ist momentan nicht erreichbar.';
+    authError.value = translate('ui.loginUnavailable');
     return googleEnabled.value;
   } finally {
     authLoading.value = false;

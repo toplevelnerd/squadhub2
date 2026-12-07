@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
 import {
   IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle,
   IonContent, IonModal, IonHeader, IonToolbar, IonTitle, IonButtons,
@@ -9,6 +10,8 @@ import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { gamesApi, type Game, type Competition, type CompetitionEntry,
   type GameDraft, type GameStatus, type Season } from '../services/gamesApi.js';
 import { authProfile } from '../services/auth.js';
+
+const { t, d } = useI18n({ useScope: 'global' });
 
 const props = defineProps<{ clubId: string; sportCode: string }>();
 const seasons = ref<Season[]>([]);
@@ -42,10 +45,10 @@ const isVolleyball = computed(() => {
 const activeGames = computed(() => games.value.filter((game) =>
   !selectedSeason.value || game.seasonId === selectedSeason.value,
 ));
-const statusLabels: Record<GameStatus, string> = {
-  scheduled: 'Angesetzt', in_progress: 'Läuft',
-  completed: 'Abgeschlossen', cancelled: 'Abgesagt',
-};
+const statusLabels = computed<Record<GameStatus, string>>(() => ({
+  scheduled: t('ui.scheduled'), in_progress: t('ui.inProgress'),
+  completed: t('ui.completed'), cancelled: t('ui.cancelled'),
+}));
 
 async function load() {
   loading.value = true;
@@ -60,7 +63,7 @@ async function load() {
     editions.value = c.items.filter((edition) => edition.sportCode === props.sportCode);
     games.value = g.items;
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : 'Spiele konnten nicht geladen werden.';
+    error.value = cause instanceof Error ? cause.message : t('ui.gamesLoadFailed');
   } finally {
     loading.value = false;
   }
@@ -111,7 +114,7 @@ async function editGame(game: Game) {
     localDate.value = new Date(d.getTime() - timezoneOffset).toISOString().slice(0, 16);
     editorOpen.value = true;
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : 'Spiel konnte nicht geladen werden.';
+    error.value = cause instanceof Error ? cause.message : t('ui.gameLoadFailed');
   } finally {
     saving.value = false;
   }
@@ -151,20 +154,20 @@ async function saveGame() {
     editorOpen.value = false;
     await load();
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : 'Spiel konnte nicht gespeichert werden.';
+    error.value = cause instanceof Error ? cause.message : t('ui.gameSaveFailed');
   } finally {
     saving.value = false;
   }
 }
 async function deleteGame() {
-  if (!editing.value || !window.confirm('Dieses Spiel endgültig löschen?')) return;
+  if (!editing.value || !window.confirm(t('ui.deleteGameConfirm'))) return;
   saving.value = true;
   try {
     await gamesApi.deleteGame(editing.value);
     editorOpen.value = false;
     await load();
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : 'Spiel konnte nicht gelöscht werden.';
+    error.value = cause instanceof Error ? cause.message : t('ui.gameDeleteFailed');
   } finally {
     saving.value = false;
   }
@@ -175,47 +178,47 @@ async function deleteGame() {
   <div>
     <p v-if="error" class="notice danger" role="alert">{{ error }}</p>
     <div class="games-toolbar">
-      <IonSelect aria-label="Saison" label="Saison" label-placement="stacked"
+      <IonSelect :aria-label="t('ui.season')" :label="t('ui.season')" label-placement="stacked"
         :value="selectedSeason"
         @ionChange="selectedSeason = String($event.detail.value ?? '')">
-        <IonSelectOption value="">Alle Saisons</IonSelectOption>
+        <IonSelectOption value="">{{ t('ui.allSeasons') }}</IonSelectOption>
         <IonSelectOption v-for="season in seasons" :key="season.id" :value="season.id">
           {{ season.label }}
         </IonSelectOption>
       </IonSelect>
-      <IonButton v-if="canCreate" @click="newGame">Spiel ansetzen</IonButton>
-      <IonButton fill="clear" @click="load">Aktualisieren</IonButton>
+      <IonButton v-if="canCreate" @click="newGame">{{ t('ui.gameSchedule') }}</IonButton>
+      <IonButton fill="clear" @click="load">{{ t('ui.refresh') }}</IonButton>
     </div>
     <IonSpinner v-if="loading" name="crescent" />
-    <p v-else-if="!activeGames.length">Keine Spiele vorhanden. Zuerst Teams einer Wettbewerbsedition zuordnen.</p>
+    <p v-else-if="!activeGames.length">{{ t('ui.noGames') }}</p>
     <IonCard v-for="game in activeGames" :key="game.id">
       <IonCardHeader>
         <IonCardTitle>{{ game.homeTeam.name }} – {{ game.awayTeam.name }}</IonCardTitle>
       </IonCardHeader>
       <IonCardContent>
-        <p>{{ new Date(game.startsAt).toLocaleString() }} · {{ game.competitionName }} · {{ game.seasonLabel }}</p>
+        <p>{{ d(new Date(game.startsAt), 'short') }} · {{ game.competitionName }} · {{ game.seasonLabel }}</p>
         <IonChip>{{ statusLabels[game.status] }}</IonChip>
         <strong v-if="game.homeScore !== null && game.awayScore !== null">
           {{ game.homeScore }} : {{ game.awayScore }}
         </strong>
         <p v-if="game.venue">{{ game.venue }}</p>
-        <IonButton v-if="canEdit" fill="outline" size="small" @click="editGame(game)">Bearbeiten</IonButton>
+        <IonButton v-if="canEdit" fill="outline" size="small" @click="editGame(game)">{{ t('ui.edit') }}</IonButton>
       </IonCardContent>
     </IonCard>
 
     <IonModal :is-open="editorOpen" @didDismiss="editorOpen = false">
       <IonHeader>
         <IonToolbar>
-          <IonTitle>{{ editing ? 'Spiel bearbeiten' : 'Spiel ansetzen' }}</IonTitle>
+          <IonTitle>{{ editing ? t('ui.gameEdit') : t('ui.gameSchedule') }}</IonTitle>
           <IonButtons slot="end">
-            <IonButton @click="editorOpen = false">Schließen</IonButton>
+            <IonButton @click="editorOpen = false">{{ t('ui.close') }}</IonButton>
           </IonButtons>
         </IonToolbar>
       </IonHeader>
       <IonContent class="ion-padding">
         <IonList>
           <IonItem>
-            <IonSelect label="Wettbewerbsedition" label-placement="stacked"
+            <IonSelect :label="t('ui.competitionSeason')" label-placement="stacked"
               :value="draft.competitionSeasonId"
               @ionChange="draft.competitionSeasonId = String($event.detail.value ?? '')">
               <IonSelectOption v-for="edition in gameEditions"
@@ -225,7 +228,7 @@ async function deleteGame() {
             </IonSelect>
           </IonItem>
           <IonItem>
-            <IonSelect label="Heimteam" label-placement="stacked" :value="draft.homeTeamId"
+            <IonSelect :label="t('ui.homeTeam')" label-placement="stacked" :value="draft.homeTeamId"
               @ionChange="draft.homeTeamId = String($event.detail.value ?? '')">
               <IonSelectOption v-for="entry in entries" :key="entry.teamId" :value="entry.teamId">
                 {{ entry.teamName }}
@@ -233,7 +236,7 @@ async function deleteGame() {
             </IonSelect>
           </IonItem>
           <IonItem>
-            <IonSelect label="Gastteam" label-placement="stacked" :value="draft.awayTeamId"
+            <IonSelect :label="t('ui.awayTeam')" label-placement="stacked" :value="draft.awayTeamId"
               @ionChange="draft.awayTeamId = String($event.detail.value ?? '')">
               <IonSelectOption v-for="entry in entries" :key="entry.teamId" :value="entry.teamId">
                 {{ entry.teamName }}
@@ -241,15 +244,15 @@ async function deleteGame() {
             </IonSelect>
           </IonItem>
           <IonItem>
-            <IonInput type="datetime-local" label="Spielbeginn" label-placement="stacked"
+            <IonInput type="datetime-local" :label="t('ui.gameStart')" label-placement="stacked"
               :value="localDate" @ionInput="localDate = String($event.detail.value ?? '')" />
           </IonItem>
           <IonItem>
-            <IonInput label="Spielort" label-placement="stacked"
+            <IonInput :label="t('ui.venue')" label-placement="stacked"
               :value="draft.venue ?? ''" @ionInput="draft.venue = String($event.detail.value ?? '') || null" />
           </IonItem>
           <IonItem>
-            <IonSelect label="Status" label-placement="stacked" :value="draft.status"
+            <IonSelect :label="t('ui.status')" label-placement="stacked" :value="draft.status"
               @ionChange="changeStatus(String($event.detail.value))">
               <IonSelectOption v-for="(label, code) in statusLabels" :key="code" :value="code">
                 {{ label }}
@@ -258,57 +261,57 @@ async function deleteGame() {
           </IonItem>
           <template v-if="draft.status === 'completed' || draft.status === 'in_progress'">
             <IonItem>
-              <IonInput label="Heimpunkte" label-placement="stacked" type="number" min="0"
+              <IonInput :label="t('ui.homeScore')" label-placement="stacked" type="number" min="0"
                 :value="draft.homeScore" @ionInput="changeScore('homeScore', $event.detail.value)" />
             </IonItem>
             <IonItem>
-              <IonInput label="Gastpunkte" label-placement="stacked" type="number" min="0"
+              <IonInput :label="t('ui.awayScore')" label-placement="stacked" type="number" min="0"
                 :value="draft.awayScore" @ionInput="changeScore('awayScore', $event.detail.value)" />
             </IonItem>
             <IonItem v-if="!isVolleyball">
               <IonToggle :checked="draft.wentOvertime"
                 @ionChange="draft.wentOvertime = Boolean($event.detail.checked)">
-                Overtime
+                {{ t('ui.overtime') }}
               </IonToggle>
             </IonItem>
-            <IonNote>Bei Periodenerfassung müssen die Summen dem Gesamtergebnis entsprechen.</IonNote>
+            <IonNote>{{ t('ui.periodTotals') }}</IonNote>
             <IonItem v-for="period in draft.periods" :key="period.number">
-              <IonSelect :value="period.kind" aria-label="Periodentyp"
+              <IonSelect :value="period.kind" :aria-label="t('ui.periodType')"
                 @ionChange="period.kind = $event.detail.value">
-                <IonSelectOption value="regular">Regulär</IonSelectOption>
-                <IonSelectOption value="overtime">Overtime</IonSelectOption>
-                <IonSelectOption value="set">Satz</IonSelectOption>
+                <IonSelectOption value="regular">{{ t('ui.regular') }}</IonSelectOption>
+                <IonSelectOption value="overtime">{{ t('ui.overtime') }}</IonSelectOption>
+                <IonSelectOption value="set">{{ t('ui.set') }}</IonSelectOption>
               </IonSelect>
-              <IonInput type="number" min="0" :label="'Heim ' + period.number"
+              <IonInput type="number" min="0" :label="t('ui.home') + ' ' + period.number"
                 :value="period.homeScore"
                 @ionInput="period.homeScore = Number($event.detail.value ?? 0)" />
-              <IonInput type="number" min="0" :label="'Gast ' + period.number"
+              <IonInput type="number" min="0" :label="t('ui.away') + ' ' + period.number"
                 :value="period.awayScore"
                 @ionInput="period.awayScore = Number($event.detail.value ?? 0)" />
             </IonItem>
-            <IonButton fill="outline" size="small" @click="addPeriod">Periode hinzufügen</IonButton>
+            <IonButton fill="outline" size="small" @click="addPeriod">{{ t('ui.addPeriod') }}</IonButton>
             <IonButton v-if="draft.periods.length" fill="clear" size="small" @click="removePeriod">
-              Letzte Periode entfernen
+              {{ t('ui.removeLastPeriod') }}
             </IonButton>
           </template>
           <IonItem>
-            <IonTextarea label="Notizen" label-placement="stacked" :auto-grow="true"
+            <IonTextarea :label="t('ui.notes')" label-placement="stacked" :auto-grow="true"
               :value="draft.notes ?? ''" @ionInput="draft.notes = String($event.detail.value ?? '') || null" />
           </IonItem>
           <IonItem>
             <IonToggle :checked="draft.published"
               @ionChange="draft.published = Boolean($event.detail.checked)">
-              Öffentlich anzeigen
+              {{ t('ui.publicShow') }}
             </IonToggle>
           </IonItem>
         </IonList>
         <IonButton expand="block" :disabled="saving || !draft.competitionSeasonId ||
           !draft.homeTeamId || !draft.awayTeamId || draft.homeTeamId === draft.awayTeamId ||
           !localDate" @click="saveGame">
-          {{ saving ? 'Speichern …' : 'Spiel speichern' }}
+          {{ saving ? t('ui.saving') : t('ui.gameSave') }}
         </IonButton>
         <IonButton v-if="editing && canCreate" color="danger" fill="outline"
-          expand="block" :disabled="saving" @click="deleteGame">Spiel löschen</IonButton>
+          expand="block" :disabled="saving" @click="deleteGame">{{ t('ui.gameDelete') }}</IonButton>
       </IonContent>
     </IonModal>
   </div>

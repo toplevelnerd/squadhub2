@@ -1,10 +1,13 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
 import {
   IonModal, IonHeader, IonToolbar, IonTitle, IonButtons, IonButton,
   IonContent, IonList, IonItem, IonInput, IonSelect, IonSelectOption,
 } from '@ionic/vue';
 import { reactive, ref, watch } from 'vue';
 import type { Club, ClubDraft, SportType } from '../services/catalogApi.js';
+
+const { t } = useI18n({ useScope: 'global' });
 
 const props = defineProps<{
   isOpen: boolean;
@@ -43,32 +46,32 @@ function save() {
   <IonModal :is-open="isOpen" @didDismiss="emit('dismiss')">
     <IonHeader>
       <IonToolbar>
-        <IonTitle>{{ club ? 'Club bearbeiten' : 'Club anlegen' }}</IonTitle>
+        <IonTitle>{{ club ? t('ui.clubEdit') : t('ui.clubAdd') }}</IonTitle>
         <IonButtons slot="end">
-          <IonButton @click="emit('dismiss')">Abbrechen</IonButton>
+          <IonButton @click="emit('dismiss')">{{ t('ui.cancel') }}</IonButton>
         </IonButtons>
       </IonToolbar>
     </IonHeader>
     <IonContent class="ion-padding">
-      <p class="helper">Clubname, Logo und Farben werden von Teams standardmäßig dynamisch geerbt.</p>
+      <p class="helper">{{ t('ui.clubBrandInheritance') }}</p>
       <IonList>
         <IonItem v-if="!club">
-          <IonSelect label="Sportart" label-placement="stacked" :value="sportTypeId"
+          <IonSelect :label="t('ui.sport')" label-placement="stacked" :value="sportTypeId"
             @ionChange="sportTypeId = String($event.detail.value ?? '')">
             <IonSelectOption v-for="sport in sports" :key="sport.id" :value="sport.id">
               {{ sport.label }}
             </IonSelectOption>
           </IonSelect>
         </IonItem>
-        <IonItem><IonInput label="Clubname" label-placement="stacked" :value="draft.name" @ionInput="draft.name = String($event.detail.value ?? '')" /></IonItem>
-        <IonItem><IonInput label="Kurzname" label-placement="stacked" :value="draft.shortName" @ionInput="draft.shortName = String($event.detail.value ?? '')" /></IonItem>
-        <IonItem><IonInput label="Logo-URL" label-placement="stacked" type="url" :value="draft.logoUrl" @ionInput="draft.logoUrl = String($event.detail.value ?? '')" /></IonItem>
-        <IonItem><IonInput label="Primärfarbe (#RRGGBB)" label-placement="stacked" :value="draft.primaryColor" @ionInput="draft.primaryColor = String($event.detail.value ?? '')" /></IonItem>
-        <IonItem><IonInput label="Sekundärfarbe (#RRGGBB)" label-placement="stacked" :value="draft.secondaryColor" @ionInput="draft.secondaryColor = String($event.detail.value ?? '')" /></IonItem>
+        <IonItem><IonInput :label="t('ui.clubName')" label-placement="stacked" :value="draft.name" @ionInput="draft.name = String($event.detail.value ?? '')" /></IonItem>
+        <IonItem><IonInput :label="t('ui.clubShortName')" label-placement="stacked" :value="draft.shortName" @ionInput="draft.shortName = String($event.detail.value ?? '')" /></IonItem>
+        <IonItem><IonInput :label="t('ui.logoUrl')" label-placement="stacked" type="url" :value="draft.logoUrl" @ionInput="draft.logoUrl = String($event.detail.value ?? '')" /></IonItem>
+        <IonItem><IonInput :label="t('ui.clubPrimaryColor')" label-placement="stacked" :value="draft.primaryColor" @ionInput="draft.primaryColor = String($event.detail.value ?? '')" /></IonItem>
+        <IonItem><IonInput :label="t('ui.clubSecondaryColor')" label-placement="stacked" :value="draft.secondaryColor" @ionInput="draft.secondaryColor = String($event.detail.value ?? '')" /></IonItem>
       </IonList>
       <IonButton expand="block" class="ion-margin-top"
         :disabled="saving || !draft.name.trim() || (!club && !sportTypeId)" @click="save">
-        {{ saving ? 'Speichern …' : 'Speichern' }}
+        {{ saving ? t('ui.saving') : t('ui.save') }}
       </IonButton>
     </IonContent>
   </IonModal>

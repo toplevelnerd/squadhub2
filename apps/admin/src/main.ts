@@ -11,10 +11,13 @@ import '@ionic/vue/css/text-transformation.css';
 import '@ionic/vue/css/flex-utils.css';
 import '@ionic/vue/css/display.css';
 import App from './App.vue';
+import { i18n, setAppLocale } from './i18n/index.js';
 import './style.css';
 
 const app = createApp(App);
 app.use(IonicVue);
+app.use(i18n);
+setAppLocale(i18n.global.locale.value);
 app.mount('#app');
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {

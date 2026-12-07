@@ -9,7 +9,7 @@ import {
 import {
   peopleOutline, shieldOutline, calendarOutline, trophyOutline, settingsOutline,
   businessOutline, chevronForwardOutline, refreshOutline, pencilOutline,
-  cloudOfflineOutline, addOutline, basketballOutline, logOutOutline, swapHorizontalOutline, gridOutline, arrowBackOutline, personOutline,
+  cloudOfflineOutline, addOutline, basketballOutline, logOutOutline, swapHorizontalOutline, gridOutline, arrowBackOutline, personOutline, timeOutline,
 } from 'ionicons/icons';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { setAppLocale } from './i18n/index.js';
@@ -18,6 +18,10 @@ import TeamEditor from './components/TeamEditor.vue';
 import GamesManager from './components/GamesManager.vue';
 import CompetitionsManager from './components/CompetitionsManager.vue';
 import PlayersManager from './components/PlayersManager.vue';
+import TeamRoster from './components/TeamRoster.vue';
+import SeasonsManager from './components/SeasonsManager.vue';
+import PlayerRequests from './components/PlayerRequests.vue';
+import PlayerTeamHistory from './components/PlayerTeamHistory.vue';
 import CoachesManager from './components/CoachesManager.vue';
 import { catalogApi, type ClubRecord, type TeamRecord, type ClubDraft, type TeamDraft, type SportType, type AgeGroup } from './services/catalogApi.js';
 import {
@@ -27,9 +31,10 @@ import {
 
 const { t, locale } = useI18n({ useScope: 'global' });
 
-type Section = 'dashboard' | 'teams' | 'players' | 'coaches' | 'competitions' | 'games' | 'settings';
+type Section = 'dashboard' | 'teams' | 'players' | 'playerHistory' | 'coaches' | 'competitions' | 'games' | 'settings';
 const section = ref<Section>('dashboard');
-const settingsView = ref<'menu' | 'club'>('menu');
+const settingsView = ref<'menu' | 'club' | 'seasons' | 'requests'>('menu');
+const rosterTeamId = ref<string | null>(null);
 const clubs = ref<ClubRecord[]>([]);
 const teams = ref<TeamRecord[]>([]);
 const sports = ref<SportType[]>([]);
@@ -51,19 +56,24 @@ const toast = ref('');
 const menuEntries = computed<{ section: Section; label: string; icon: string }[]>(() => [
   { section: 'dashboard', label: t('ui.dashboard'), icon: gridOutline },
   { section: 'teams', label: t('ui.teams'), icon: peopleOutline },
-  { section: 'players', label: t('ui.playersRoster'), icon: shieldOutline },
+  { section: 'players', label: t('ui.playerDirectory'), icon: shieldOutline },
+  { section: 'playerHistory', label: t('ui.playerTeamHistory'), icon: timeOutline },
   { section: 'coaches', label: t('ui.coaches'), icon: peopleOutline },
-  { section: 'competitions', label: t('ui.competitionsAndSeasons'), icon: trophyOutline },
+  { section: 'competitions', label: t('ui.competitions'), icon: trophyOutline },
   { section: 'games', label: t('ui.games'), icon: calendarOutline },
   { section: 'settings', label: t('ui.settings'), icon: settingsOutline },
 ]);
-const sectionTitle = computed(() =>
-  workspaceClubId.value
-    ? section.value === 'settings' && settingsView.value === 'club'
-      ? t('ui.club')
-      : menuEntries.value.find((entry) => entry.section === section.value)?.label ?? 'SquadHub'
-    : 'SquadHub',
-);
+const rosterTeam = computed(() => teams.value.find((team) => team.id === rosterTeamId.value));
+const sectionTitle = computed(() => {
+  if (!workspaceClubId.value) return 'SquadHub';
+  if (section.value === 'teams' && rosterTeam.value) return rosterTeam.value.name;
+  if (section.value === 'settings') {
+    if (settingsView.value === 'club') return t('ui.club');
+    if (settingsView.value === 'seasons') return t('ui.seasons');
+    if (settingsView.value === 'requests') return t('ui.playerRequests');
+  }
+  return menuEntries.value.find((entry) => entry.section === section.value)?.label ?? 'SquadHub';
+});
 const workspaceRole = computed(() => {
   if (authProfile.value?.systemAdmin) return t('ui.accountSystemAdmin');
   const role = authProfile.value?.clubRoles.find((membership) => membership.clubId === workspaceClubId.value)?.role;
@@ -100,6 +110,7 @@ function selectWorkspace(clubId: string | null) {
   ageGroups.value = [];
   section.value = 'dashboard';
   settingsView.value = 'menu';
+  rosterTeamId.value = null;
   search.value = '';
   error.value = '';
   toast.value = '';
@@ -148,8 +159,9 @@ async function selectClub(id: string) {
 function navigate(next: Section) {
   section.value = next;
   settingsView.value = 'menu';
+  rosterTeamId.value = null;
   search.value = '';
-  if (['teams', 'players', 'coaches', 'competitions', 'games'].includes(next) && workspaceClubId.value) {
+  if (['teams', 'coaches', 'competitions', 'games', 'settings'].includes(next) && workspaceClubId.value) {
     void selectClub(workspaceClubId.value);
   }
 }
@@ -439,6 +451,20 @@ onUnmounted(() => {
               </div>
             </template>
 
+            <template v-else-if="section === 'teams' && rosterTeam && clubs[0]">
+              <div class="settings-back">
+                <IonButton fill="clear" @click="rosterTeamId = null">
+                  <IonIcon :icon="arrowBackOutline" slot="start" aria-hidden="true" /> {{ t('ui.teams') }}
+                </IonButton>
+                <IonButton v-if="rosterTeam.actions.includes('team.update')" fill="clear"
+                  @click="showTeamEditor(rosterTeam)">
+                  <IonIcon :icon="pencilOutline" slot="start" aria-hidden="true" /> {{ t('ui.teamSettings') }}
+                </IonButton>
+              </div>
+              <TeamRoster :key="rosterTeam.id" :team-id="rosterTeam.id"
+                :club-id="clubs[0].id" :sport-code="clubs[0].sportCode" />
+            </template>
+
             <template v-else-if="section === 'teams'">
               <div class="team-toolbar records-toolbar">
                 <IonSearchbar v-model="search" :placeholder="t('ui.teamsSearch')" :debounce="250" />
@@ -453,10 +479,12 @@ onUnmounted(() => {
                     <img v-if="team.logoUrl" :src="team.logoUrl" alt="" />
                     <span v-else>{{ (team.teamName || team.name).slice(0, 2).toUpperCase() }}</span>
                   </div>
-                  <IonLabel>
-                    <h2>{{ team.name }}</h2>
-                    <p>{{ team.shortName }} · {{ t('ui.ageGroup') }} {{ team.ageGroupLabel }}</p>
-                  </IonLabel>
+                  <button type="button" class="team-open"
+                    :aria-label="t('ui.openTeam') + ': ' + team.name" @click="rosterTeamId = team.id">
+                    <span><strong>{{ team.name }}</strong>
+                      <small>{{ team.shortName }} · {{ t('ui.ageGroup') }} {{ team.ageGroupLabel }}</small></span>
+                    <IonIcon :icon="chevronForwardOutline" aria-hidden="true" />
+                  </button>
                   <IonButton v-if="team.actions.includes('team.update')" fill="clear" size="small"
                     slot="end" :aria-label="t('ui.edit')" @click="showTeamEditor(team)">
                     <IonIcon :icon="pencilOutline" slot="icon-only" />
@@ -466,8 +494,12 @@ onUnmounted(() => {
             </template>
 
             <template v-else-if="section === 'players'">
-              <PlayersManager v-if="workspaceClubId && clubs[0]" :club-id="workspaceClubId"
-                :sport-code="clubs[0].sportCode" :teams="teams" />
+              <PlayersManager v-if="workspaceClubId && clubs[0]" :club-id="workspaceClubId" />
+            </template>
+
+            <template v-else-if="section === 'playerHistory'">
+              <PlayerTeamHistory v-if="clubs[0]" :key="clubs[0].id" :club-id="clubs[0].id"
+                :sport-code="clubs[0].sportCode" />
             </template>
 
             <template v-else-if="section === 'coaches'">
@@ -486,11 +518,38 @@ onUnmounted(() => {
                 :sport-code="clubs[0].sportCode" />
             </template>
 
+            <template v-else-if="section === 'settings' && settingsView === 'seasons' && clubs[0]">
+              <div class="settings-back">
+                <IonButton fill="clear" @click="settingsView = 'menu'">
+                  <IonIcon :icon="arrowBackOutline" slot="start" aria-hidden="true" /> {{ t('ui.settings') }}
+                </IonButton>
+              </div>
+              <SeasonsManager :key="clubs[0].sportCode" :sport-code="clubs[0].sportCode"
+                :sport-type-id="sports.find((sport) => sport.code === clubs[0].sportCode)?.id ?? ''" />
+            </template>
+
+            <template v-else-if="section === 'settings' && settingsView === 'requests' && clubs[0]">
+              <div class="settings-back">
+                <IonButton fill="clear" @click="settingsView = 'menu'">
+                  <IonIcon :icon="arrowBackOutline" slot="start" aria-hidden="true" /> {{ t('ui.settings') }}
+                </IonButton>
+              </div>
+              <PlayerRequests :key="clubs[0].id" :club-id="clubs[0].id" :teams="teams" />
+            </template>
+
             <template v-else-if="section === 'settings'">
               <IonList class="records-list settings-list">
                 <IonItem button :detail="true" @click="settingsView = 'club'">
                   <IonIcon :icon="businessOutline" slot="start" aria-hidden="true" />
                   <IonLabel><h2>{{ t('ui.club') }}</h2><p>{{ t('ui.clubSettingsHint') }}</p></IonLabel>
+                </IonItem>
+                <IonItem button :detail="true" @click="settingsView = 'seasons'">
+                  <IonIcon :icon="calendarOutline" slot="start" aria-hidden="true" />
+                  <IonLabel><h2>{{ t('ui.seasons') }}</h2><p>{{ t('ui.seasonsSettingsHint') }}</p></IonLabel>
+                </IonItem>
+                <IonItem button :detail="true" @click="settingsView = 'requests'">
+                  <IonIcon :icon="shieldOutline" slot="start" aria-hidden="true" />
+                  <IonLabel><h2>{{ t('ui.playerRequests') }}</h2><p>{{ t('ui.playerRequestsHint') }}</p></IonLabel>
                 </IonItem>
               </IonList>
             </template>

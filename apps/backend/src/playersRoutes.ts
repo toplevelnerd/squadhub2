@@ -32,6 +32,10 @@ const memberDraft = z.strictObject({
 });
 const fromClub = z.strictObject({ clubId: uuid });
 const season = z.strictObject({ seasonId: uuid });
+const historyPage = page.extend({
+  seasonId: uuid.optional(),
+  q: z.string().trim().max(120).optional(),
+});
 function response<T>(items: T[], limit: number, offset: number) {
   return { items, page: {
     limit, offset, nextOffset: items.length === limit ? offset + limit : null,
@@ -71,6 +75,18 @@ export function registerPlayerRoutes(app: FastifyInstance, pool: Pool, auth: Adm
     const p = page.parse(request.query);
     await requireAction(actor, 'club.read', { type: 'club', id: clubId }, auth.memberships);
     return response(await reader.listPrivate(clubId, p.limit, p.offset), p.limit, p.offset);
+  });
+  app.get<{ Params: { id: string } }>('/api/v1/admin/clubs/:id/player-team-history', async (request, reply) => {
+    const actor = await authenticateRequest(auth, request);
+    const clubId = uuid.parse(request.params.id);
+    const filters = historyPage.parse(request.query);
+    await requireAction(actor, 'club.read', { type: 'club', id: clubId }, auth.memberships);
+    reply.header('Cache-Control', 'private, no-store');
+    return reader.listClubTeamHistory(clubId, {
+      limit: filters.limit, offset: filters.offset,
+      ...(filters.seasonId ? { seasonId: filters.seasonId } : {}),
+      ...(filters.q ? { query: filters.q } : {}),
+    });
   });
   app.get<{ Params: { id: string } }>('/api/v1/admin/players/:id', async (request, reply) => {
     const actor = await authenticateRequest(auth, request);

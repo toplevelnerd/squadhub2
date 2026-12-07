@@ -1,4 +1,5 @@
 import type { Pool } from 'pg';
+import { resolveTeamPresentation } from '../domain/teamPresentation.js';
 
 export interface PlayerPublic {
   id: string;
@@ -111,6 +112,53 @@ export function createPlayersRepository(pool: Pick<Pool, 'query'>) {
         portraitUrl: r.portrait_url, jerseyNumber: r.jersey_number,
         position: r.position, primary: r.is_primary,
       }));
+    },
+    async listClubTeamHistory(clubId: string, filters: {
+      seasonId?: string; query?: string; limit: number; offset: number;
+    }) {
+      const result = await pool.query<{
+        player_id: string; first_name: string; last_name: string; season_id: string;
+        season_label: string; team_id: string; age_group_label: string;
+        club_name: string; team_name: string; title_prefix: string | null;
+        title_suffix: string | null; title_override: string | null;
+      }>(`
+        SELECT m.player_id, p.first_name, p.last_name, m.season_id,
+          s.label AS season_label, m.team_id, a.label AS age_group_label,
+          c.name AS club_name, t.variant_code AS team_name, t.title_prefix,
+          t.title_suffix, t.title_override
+        FROM teams t
+        JOIN clubs c ON c.id=t.club_id
+        JOIN player_team_memberships m ON m.team_id=t.id
+        JOIN players p ON p.id=m.player_id
+        JOIN age_groups a ON a.id=t.age_group_id
+        JOIN seasons s ON s.id=m.season_id
+        WHERE t.club_id=$1 AND ($2::uuid IS NULL OR m.season_id=$2)
+          AND ($3::text IS NULL OR strpos(lower(concat_ws(' ',p.first_name,p.last_name,
+            p.last_name,p.first_name,c.name,a.label,t.variant_code,t.title_prefix,
+            t.title_suffix,t.title_override)),lower($3)) > 0)
+        ORDER BY s.starts_on DESC, s.id, lower(p.last_name), lower(p.first_name),
+          p.id, a.label, lower(t.variant_code), t.id
+        LIMIT $4 OFFSET $5`,
+        [clubId, filters.seasonId ?? null, filters.query ?? null, filters.limit + 1, filters.offset],
+      );
+      return {
+        items: result.rows.slice(0, filters.limit).map((r) => ({
+          playerId: r.player_id, firstName: r.first_name, lastName: r.last_name,
+          seasonId: r.season_id, seasonLabel: r.season_label, teamId: r.team_id,
+          teamName: resolveTeamPresentation({
+            name: r.club_name, shortName: null,
+            branding: { logoUrl: null, primaryColor: null, secondaryColor: null },
+          }, {
+            teamName: r.team_name, ageGroupLabel: r.age_group_label,
+            titlePrefix: r.title_prefix, titleSuffix: r.title_suffix,
+            titleOverride: r.title_override, shortNameOverride: null,
+          }).name,
+        })),
+        page: {
+          limit: filters.limit, offset: filters.offset,
+          nextOffset: result.rows.length > filters.limit ? filters.offset + filters.limit : null,
+        },
+      };
     },
     async listMemberships(playerId: string) {
       const result = await pool.query<{

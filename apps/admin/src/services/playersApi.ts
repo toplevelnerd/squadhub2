@@ -23,6 +23,15 @@ export interface RosterEntry {
   position: string | null;
   primary: boolean;
 }
+export interface PlayerTeamHistoryRow {
+  playerId: string;
+  firstName: string;
+  lastName: string;
+  teamId: string;
+  teamName: string;
+  seasonId: string;
+  seasonLabel: string;
+}
 export interface Membership {
   playerId: string;
   seasonId: string;
@@ -56,6 +65,14 @@ const enc = encodeURIComponent;
 export const playersApi = {
   list: (clubId: string) =>
     request<Page<Player>>('/api/v1/admin/clubs/' + enc(clubId) + '/players?limit=100'),
+  teamHistory: (clubId: string, filters: { seasonId: string; query: string; offset: number }) => {
+    const params = new URLSearchParams({ limit: '50', offset: String(filters.offset) });
+    if (filters.seasonId) params.set('seasonId', filters.seasonId);
+    if (filters.query) params.set('q', filters.query);
+    return request<Page<PlayerTeamHistoryRow>>(
+      '/api/v1/admin/clubs/' + enc(clubId) + '/player-team-history?' + params,
+    );
+  },
   get: (id: string) =>
     request<Player>('/api/v1/admin/players/' + enc(id)),
   create: (clubId: string, draft: PlayerDraft) =>

@@ -139,3 +139,31 @@ ion-button::part(native):focus-visible, ion-item::part(native):focus-visible, su
 .account-context { display: grid; margin-top: 3px; color: var(--sh-muted); font-size: .8rem; }
 .account-popover ion-list { padding-block: 5px; }
 .account-popover ion-item ion-icon { color: var(--sh-orange-ink); }
+
+.team-open { align-self: stretch; min-width: 0; width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 8px 10px 0; border: 0; border-radius: 8px; text-align: start; background: transparent; font: inherit; color: var(--sh-ink); cursor: pointer; }
+.team-open:hover { color: var(--sh-orange-ink); }
+.team-open:focus-visible { outline: 2px solid var(--sh-orange-ink); outline-offset: -3px; }
+.team-open strong, .team-open small { display: block; overflow-wrap: anywhere; }
+.team-open small { color: var(--sh-muted); margin-top: 3px; }
+.team-open ion-icon { flex: none; color: var(--sh-orange-ink); }
+.player-list-actions { justify-content: flex-end; }
+.roster-forms { display: grid; gap: 12px; margin-top: 16px; }
+.roster-forms ion-list { padding: 0; }
+@media (min-width: 1000px) {
+  .roster-forms { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.history-filters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(180px, 270px); align-items: center; gap: 12px; margin-bottom: 16px; }
+.history-filters ion-searchbar { padding: 0; }
+.history-season-filter { --background: var(--sh-surface); border: 1px solid var(--sh-line); border-radius: 11px; }
+.history-table-wrap { overflow: auto; border: 1px solid var(--sh-line); border-radius: 12px; }
+.history-table { border-collapse: collapse; width: 100%; text-align: start; }
+.history-table td, .history-table th { text-align: start; padding: 12px clamp(8px, 2vw, 18px); border-bottom: 1px solid var(--sh-line); }
+.history-table th { color: var(--sh-orange-ink); background: var(--sh-orange-wash); }
+.history-table td:first-child { font-weight: 700; }
+.history-table tr:last-child td { border-bottom: 0; }
+.history-paging { margin-top: 12px; display: flex; justify-content: end; gap: 8px; }
+@media (max-width: 599px) {
+  .history-filters { grid-template-columns: 1fr; }
+  .history-table { font-size: .88rem; }
+}

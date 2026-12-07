@@ -1,44 +1,125 @@
+/* Brand anchor: SquadHub Wix theme --wst-color-action (199, 81, 51). */
 :root {
   font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --ion-color-primary: #205b91;
-  --ion-color-primary-rgb: 32,91,145;
+  --sh-orange: #c75133;
+  --sh-orange-ink: #a6381c;
+  --sh-orange-wash: #fdf7f5;
+  --sh-orange-border: #f2d2c9;
+  --sh-ink: #232637;
+  --sh-muted: #5e6074;
+  --sh-line: #e4e3ea;
+  --sh-surface: #fff;
+  --sh-canvas: #f7f7fa;
+  --sh-shadow: 0 4px 18px rgba(35,38,55,.055);
+  --ion-color-primary: var(--sh-orange);
+  --ion-color-primary-rgb: 199,81,51;
   --ion-color-primary-contrast: #fff;
-  --ion-background-color: #f5f7fb;
-  --ion-text-color: #152337;
+  --ion-color-primary-contrast-rgb: 255,255,255;
+  --ion-color-primary-shade: var(--sh-orange-ink);
+  --ion-color-primary-tint: #cf6347;
+  --ion-font-family: inherit;
+  --ion-background-color: var(--sh-canvas);
+  --ion-text-color: var(--sh-ink);
+  --ion-item-background: var(--sh-surface);
+  --ion-card-background: var(--sh-surface);
 }
 body { margin: 0; }
-ion-toolbar { --background: #fff; --color: #183045; }
-ion-menu ion-content { --background: #132438; }
-ion-menu ion-item { --background: #132438; --color: #cfdae5; --border-radius: 10px; margin: 3px 10px; }
-ion-menu ion-item.selected-menu-item { --background: #274966; --color: #fff; }
-ion-menu .menu-title { --background: #132438; --color: white; }
-.menu-foot { color: #93aabf; font-size: 12px; padding: 24px; }
-.workspace { max-width: 1180px; margin: 0 auto; padding: 12px 10px 60px; }
-.page-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; flex-wrap: wrap; margin: 0 0 20px; }
-.page-heading h1 { font-size: clamp(24px, 4vw, 34px); font-weight: 760; margin: 6px 0; letter-spacing: -.035em; }
-.page-heading p { margin: 0; max-width: 660px; color: #5e6d7d; line-height: 1.5; }
-.eyebrow { font-size: 11px; letter-spacing: .11em; text-transform: uppercase; font-weight: 800; color: #6e859f; }
-.cards-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 14px; }
-.record-card { margin: 0; border-radius: 16px; }
+ion-split-pane { --side-width: 258px; --side-min-width: 242px; --side-max-width: 275px; --border: 1px solid var(--sh-line); }
+ion-toolbar { --background: var(--sh-surface); --color: var(--sh-ink); }
+.workspace-header { border-bottom: 1px solid var(--sh-line); }
+.workspace-header ion-toolbar { --min-height: 64px; --padding-start: 14px; --padding-end: 20px; }
+.workspace-header ion-title { letter-spacing: -.02em; font-size: 1rem; }
+.workspace-header ion-buttons { gap: 7px; }
+.workspace-header ion-button { --color: var(--sh-orange-ink); }
+.locale-switch { min-width: 56px; max-width: 116px; font-size: .82rem; }
+.app-menu ion-content { --background: var(--sh-surface); }
+.app-menu .menu-title { --min-height: 76px; --padding-start: 21px; }
+.brand-lockup { display: flex; align-items: center; gap: 10px; font-size: 1.35rem; font-weight: 840; letter-spacing: -.055em; }
+.brand-mark, .heading-icon { display: grid; place-items: center; flex: none; }
+.brand-mark { width: 36px; height: 36px; border-radius: 11px; background: var(--sh-orange); color: #fff; font-size: 22px; }
+.brand-accent { color: var(--sh-orange-ink); }
+.menu-club { display: flex; align-items: center; gap: 9px; margin: 8px 16px 17px; padding: 12px; background: var(--sh-canvas); border: 1px solid var(--sh-line); border-radius: 12px; color: var(--sh-ink); font-weight: 700; font-size: .86rem; overflow-wrap: anywhere; }
+.menu-club ion-icon { flex: none; font-size: 18px; color: var(--sh-orange-ink); }
+.menu-links { background: transparent; padding: 0 10px; }
+.app-menu ion-item {
+  --background: transparent;
+  --background-hover: var(--sh-orange-wash);
+  --border-radius: 10px;
+  --color: var(--sh-muted);
+  --min-height: 45px;
+  margin: 4px 0;
+  font-size: .92rem;
+  font-weight: 650;
+}
+.app-menu ion-item ion-icon { font-size: 20px; margin-inline-end: 12px; color: inherit; }
+.app-menu ion-item.selected-menu-item { --background: #ffe4dd; --color: var(--sh-orange-ink); font-weight: 800; }
+.menu-foot { color: var(--sh-muted); font-size: 12px; margin: 24px 20px; padding-top: 17px; border-top: 1px solid var(--sh-line); }
+.workspace { max-width: 1400px; margin: 0 auto; padding: 30px clamp(20px, 4vw, 56px) 64px; }
+.page-heading {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: clamp(18px, 3vw, 34px);
+  margin: 0 0 24px;
+  background: linear-gradient(105deg, var(--sh-surface), var(--sh-orange-wash));
+  border: 1px solid var(--sh-orange-border);
+  border-radius: 18px;
+}
+.heading-icon { width: 54px; height: 54px; border-radius: 16px; background: #ffe4dd; color: var(--sh-orange-ink); font-size: 26px; }
+.page-heading h1 { font-size: clamp(25px, 3vw, 38px); font-weight: 790; margin: 4px 0; letter-spacing: -.045em; line-height: 1.08; }
+.page-heading p { margin: 0; color: var(--sh-muted); line-height: 1.45; }
+.eyebrow { font-size: 11px; letter-spacing: .10em; text-transform: uppercase; font-weight: 760; color: var(--sh-orange-ink); }
+ion-card { border: 1px solid var(--sh-line); border-radius: 15px; box-shadow: var(--sh-shadow); }
+.workspace ion-card { margin: 0 0 16px; }
+.workspace .record-card { margin: 0; }
+.workspace .welcome-card { max-width: 500px; }
+.cards-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; }
 .record-header { display: flex; gap: 14px; align-items: center; }
-.record-header ion-card-title { font-size: 17px; }
+.record-header ion-card-title { font-size: 18px; }
 .club-mark { width: 54px; height: 54px; color: #fff; display: grid; place-items: center; border-radius: 12px; flex-shrink: 0; font-weight: 700; overflow: hidden; }
 .club-mark img { width: 100%; height: 100%; object-fit: contain; }
 .club-mark.small { width: 42px; height: 42px; border-radius: 10px; }
-.card-actions { display: flex; gap: 8px; justify-content: flex-end; }
-.notice { display: flex; align-items: center; gap: 8px; padding: 14px 16px; border-radius: 10px; background: #e5eef8; margin-bottom: 14px; }
-.notice.danger { color: #98272f; background: #fff0f1; }
-.busy { display: flex; align-items: center; gap: 9px; color: #667a8f; padding: 12px; }
-.empty { margin: 18px 0; border: 1px dashed #bbc6d2; border-radius: 12px; padding: 30px; text-align: center; color: #63788c; }
+.card-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.notice { display: flex; align-items: center; gap: 8px; padding: 14px 16px; border: 1px solid var(--sh-orange-border); border-radius: 10px; background: var(--sh-orange-wash); margin-bottom: 14px; }
+.notice.danger { color: #98272f; background: #fff0f1; border-color: #f4c4c8; }
+.busy { display: flex; align-items: center; gap: 9px; color: var(--sh-muted); padding: 12px; }
+.empty { margin: 12px 0; border: 1px dashed #c6c2d0; border-radius: 12px; padding: 25px; text-align: center; color: var(--sh-muted); }
 .team-toolbar { display: flex; align-items: center; gap: 12px; margin: 16px 0; }
 .team-toolbar label { font-weight: 650; font-size: 13px; }
-.team-toolbar select { min-width: 200px; padding: 11px; border-radius: 8px; border: 1px solid #cbd5e1; background: white; color: #1b2b3f; }
-.records-list { border-radius: 12px; overflow: hidden; }
-.modal-hint { padding: 12px; background: #ecf1f8; border-radius: 10px; color: #526f87; line-height: 1.5; }
-ion-card-title { font-weight: 700; }
-@media (max-width: 560px) {
-  .workspace { padding: 3px 0 48px; }
+.team-toolbar select { min-width: min(200px,100%); padding: 11px; border-radius: 8px; border: 1px solid var(--sh-line); background: var(--sh-surface); color: var(--sh-ink); }
+.records-toolbar { flex-wrap: wrap; }
+.records-toolbar ion-searchbar { flex: 1 1 240px; padding: 0; }
+ion-searchbar { --background: var(--sh-surface); --color: var(--sh-ink); --border-radius: 11px; --box-shadow: inset 0 0 0 1px var(--sh-line); }
+.records-list { border: 1px solid var(--sh-line); border-radius: 12px; overflow: hidden; padding-block: 0; }
+.records-list ion-item { --border-color: var(--sh-line); --min-height: 58px; }
+.records-list ion-item:last-child { --inner-border-width: 0; }
+.modal-hint { padding: 12px; background: var(--sh-orange-wash); border-radius: 10px; color: var(--sh-orange-ink); line-height: 1.5; }
+ion-card-title { font-weight: 750; letter-spacing: -.02em; }
+ion-button { --border-radius: 9px; font-weight: 700; }
+ion-button[fill="outline"], ion-button[fill="clear"] { --color: var(--sh-orange-ink); }
+ion-button::part(native):focus-visible, ion-item::part(native):focus-visible, summary:focus-visible {
+  outline: 2px solid var(--sh-orange-ink);
+  outline-offset: -3px;
+}
+.competition-stack { display: grid; gap: 18px; }
+.competition-stack > ion-card { margin: 0; }
+.section-card-title { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.selection-list ion-item[aria-current="true"] { --background: var(--sh-orange-wash); --color: var(--sh-orange-ink); }
+.selection-list ion-item ion-icon { color: var(--sh-orange-ink); }
+.selection-list ion-label h3 { font-weight: 750; }
+.section-form, .section-details { margin-top: 16px; padding: 14px; background: var(--sh-canvas); border: 1px solid var(--sh-line); border-radius: 12px; }
+.section-form ion-list, .section-details ion-list { background: transparent; }
+.section-details summary { cursor: pointer; font-weight: 720; color: var(--sh-ink); }
+.edition-heading { margin: 20px 0 10px; font-size: 1rem; font-weight: 760; }
+.compact-note { color: var(--sh-muted); margin: 7px 0 14px; }
+@media (max-width: 599px) {
+  .workspace-header ion-toolbar { --min-height: 54px; --padding-start: 2px; --padding-end: 7px; }
+  .workspace-header ion-buttons { gap: 1px; }
+  .workspace-header .toolbar-label { display: none; }
+  .workspace-header ion-button ion-icon { margin-inline-end: 0; font-size: 20px; }
+  .locale-switch { max-width: 86px; }
+  .workspace { padding: 14px 13px 48px; }
+  .page-heading { padding: 16px; gap: 12px; margin-bottom: 17px; border-radius: 15px; }
+  .heading-icon { width: 39px; height: 39px; border-radius: 11px; font-size: 21px; }
   .cards-grid { grid-template-columns: 1fr; }
-  .page-heading { display: block; }
-  .page-heading ion-badge { margin-top: 10px; }
 }

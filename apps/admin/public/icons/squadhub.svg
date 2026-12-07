@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="SquadHub Icon">
-  <rect width="512" height="512" rx="108" fill="#132438"/>
+  <rect width="512" height="512" rx="108" fill="#232637"/>
   <path d="M116 174c0-39 30-68 72-68h142c44 0 71 29 71 69v15h-79v-10c0-7-4-11-12-11H200c-8 0-12 4-12 11v37c0 8 4 12 12 12h135c52 0 81 26 81 77v38c0 44-31 73-78 73H181c-47 0-79-28-79-73v-14h79v10c0 8 4 13 13 13h130c8 0 12-5 12-13v-39c0-8-4-11-12-11H188c-47 0-72-28-72-75z" fill="#f9fcff"/>
-  <path d="M350 82h43v83h-43z" fill="#5dbdff"/>
+  <path d="M350 82h43v83h-43z" fill="#c75133"/>
 </svg>

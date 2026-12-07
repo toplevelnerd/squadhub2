@@ -1,5 +1,12 @@
 {
   "ui": {
+    "noEditionsForSeason": "Den här tävlingen har ingen upplaga under den valda säsongen.",
+    "selectSeasonForEditions": "Välj en säsong ovan för att se dess upplagor.",
+    "noCompetitions": "Det finns inga tävlingar för den här sporten.",
+    "noSeasons": "Det finns inga säsonger för den här sporten.",
+    "editions": "Upplagor",
+    "seasons": "Säsonger",
+    "competitionsAndSeasons": "Tävlingar och säsonger",
     "club": "Förening",
     "clubs": "Föreningar",
     "teams": "Lag",
@@ -78,8 +85,8 @@
     "ageGroupRequired": "Skapa åldersklasser för sporten först.",
     "teamSaved": "Laget har sparats.",
     "teamSaveFailed": "Det gick inte att spara laget.",
-    "adminCaption": "SquadHub / Administration",
-    "appFooter": "SquadHub2 · Ionic administrationsapp / PWA",
+    "adminCaption": "Klubbadministration",
+    "appFooter": "SquadHub · Klubbadministration",
     "signOut": "Logga ut",
     "switchClub": "Byt förening",
     "reloadData": "Ladda om data",

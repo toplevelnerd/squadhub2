@@ -70,7 +70,7 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, method: 'GET' | 'PUT' | 'POST' = 'GET', body?: unknown): Promise<T> {
+export async function request<T>(path: string, method: 'GET' | 'PUT' | 'POST' | 'DELETE' = 'GET', body?: unknown): Promise<T> {
   const accessToken = getAccessToken();
   const response = await fetch(`${baseUrl}${path}`, {
     method,
@@ -86,6 +86,7 @@ async function request<T>(path: string, method: 'GET' | 'PUT' | 'POST' = 'GET', 
     const message = (await response.json().catch(() => ({}))) as { error?: { code?: string } };
     throw new ApiError(response.status, message.error?.code ?? 'HTTP_ERROR');
   }
+  if (response.status === 204) return undefined as T;
   return await response.json() as T;
 }
 

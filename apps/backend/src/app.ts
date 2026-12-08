@@ -8,6 +8,10 @@ import { registerGoogleRoutes, type GoogleLogin } from './authorization/googleRo
 import { registerMaintenanceRoutes } from './maintenanceRoutes.js';
 import type { CatalogMutationService } from './services/catalogMutationService.js';
 import type { CatalogReader, Pagination } from './repositories/catalogRepository.js';
+import type { McpConnections } from './mcp/connections.js';
+import { registerMcpAuthorization } from './mcp/oauth.js';
+import { registerMcpTransport } from './mcp/transport.js';
+import { mcpTool } from './mcp/tools.js';
 
 const pageSchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
@@ -31,6 +35,7 @@ export interface MaintenanceDependencies {
   catalog: CatalogMutationService;
   reader: CatalogReader;
   google?: GoogleLogin;
+  mcp?: McpConnections;
 }
 
 export function createApp(catalog: CatalogReader, maintenance?: MaintenanceDependencies) {
@@ -51,6 +56,11 @@ export function createApp(catalog: CatalogReader, maintenance?: MaintenanceDepen
     }
     done();
   });
+  if (maintenance?.mcp && maintenance.google) {
+    const { sessions } = maintenance.google;
+    registerMcpTransport(app, { origin: sessions.origin, resolve: maintenance.mcp.resolve });
+    registerMcpAuthorization(app, sessions, maintenance.mcp);
+  }
   registerGoogleRoutes(app, maintenance?.google);
 
   app.setErrorHandler((error, request, reply) => {
@@ -88,77 +98,93 @@ export function createApp(catalog: CatalogReader, maintenance?: MaintenanceDepen
     return { status: 'ready' };
   });
 
-  app.get('/api/v1/clubs', async (request) => {
-    const page = pageSchema.parse(request.query);
-    return pageResponse(await catalog.listClubs(page), page);
-  });
+  app.get('/api/v1/clubs',
+    mcpTool('list_clubs', 'List published clubs.', { query: pageSchema }),
+    async (request) => {
+      const page = pageSchema.parse(request.query);
+      return pageResponse(await catalog.listClubs(page), page);
+    });
 
-  app.get<{ Params: { id: string } }>('/api/v1/clubs/:id', async (request, reply) => {
-    const id = idSchema.parse(request.params.id);
-    const club = await catalog.getClub(id);
-    if (!club) return reply.status(404).send({ error: { code: 'CLUB_NOT_FOUND' } });
-    return club;
-  });
+  app.get<{ Params: { id: string } }>('/api/v1/clubs/:id',
+    mcpTool('get_club', 'Read a published club by club UUID.'),
+    async (request, reply) => {
+      const id = idSchema.parse(request.params.id);
+      const club = await catalog.getClub(id);
+      if (!club) return reply.status(404).send({ error: { code: 'CLUB_NOT_FOUND' } });
+      return club;
+    });
 
-  app.get<{ Params: { id: string } }>('/api/v1/clubs/:id/teams', async (request, reply) => {
-    const id = idSchema.parse(request.params.id);
-    const page = pageSchema.parse(request.query);
-    if (!(await catalog.getClub(id))) {
-      return reply.status(404).send({ error: { code: 'CLUB_NOT_FOUND' } });
-    }
-    return pageResponse(await catalog.listTeams(id, page), page);
-  });
+  app.get<{ Params: { id: string } }>('/api/v1/clubs/:id/teams',
+    mcpTool('list_club_teams', 'List active teams of a published club by club UUID.', { query: pageSchema }),
+    async (request, reply) => {
+      const id = idSchema.parse(request.params.id);
+      const page = pageSchema.parse(request.query);
+      if (!(await catalog.getClub(id))) {
+        return reply.status(404).send({ error: { code: 'CLUB_NOT_FOUND' } });
+      }
+      return pageResponse(await catalog.listTeams(id, page), page);
+    });
 
-  app.get<{ Params: { id: string } }>('/api/v1/teams/:id', async (request, reply) => {
-    const id = idSchema.parse(request.params.id);
-    const team = await catalog.getTeam(id);
-    if (!team) return reply.status(404).send({ error: { code: 'TEAM_NOT_FOUND' } });
-    return team;
-  });
+  app.get<{ Params: { id: string } }>('/api/v1/teams/:id',
+    mcpTool('get_team', 'Read a public team by team UUID.'),
+    async (request, reply) => {
+      const id = idSchema.parse(request.params.id);
+      const team = await catalog.getTeam(id);
+      if (!team) return reply.status(404).send({ error: { code: 'TEAM_NOT_FOUND' } });
+      return team;
+    });
 
-  app.get<{ Params: { slug: string } }>('/api/v1/public/clubs/:slug', async (request, reply) => {
-    const club = await catalog.getPublishedClub(request.params.slug);
-    if (!club) return reply.status(404).send({ error: { code: 'CLUB_NOT_FOUND' } });
-    return club;
-  });
+  app.get<{ Params: { slug: string } }>('/api/v1/public/clubs/:slug',
+    mcpTool('get_club_by_slug', 'Read a published club by its public slug.'),
+    async (request, reply) => {
+      const club = await catalog.getPublishedClub(request.params.slug);
+      if (!club) return reply.status(404).send({ error: { code: 'CLUB_NOT_FOUND' } });
+      return club;
+    });
 
-  app.get<{ Params: { slug: string } }>('/api/v1/public/clubs/:slug/teams', async (request, reply) => {
-    const page = pageSchema.parse(request.query);
-    const club = await catalog.getPublishedClub(request.params.slug);
-    if (!club) return reply.status(404).send({ error: { code: 'CLUB_NOT_FOUND' } });
-    return pageResponse(await catalog.listTeams(club.id, page), page);
-  });
+  app.get<{ Params: { slug: string } }>('/api/v1/public/clubs/:slug/teams',
+    mcpTool('list_teams_by_club_slug', 'List active teams of a published club by its public slug.', { query: pageSchema }),
+    async (request, reply) => {
+      const page = pageSchema.parse(request.query);
+      const club = await catalog.getPublishedClub(request.params.slug);
+      if (!club) return reply.status(404).send({ error: { code: 'CLUB_NOT_FOUND' } });
+      return pageResponse(await catalog.listTeams(club.id, page), page);
+    });
 
   if (maintenance) {
     const { auth, reader } = maintenance;
     registerMaintenanceRoutes(app, auth, maintenance.catalog);
-    app.get<{ Params: { id: string } }>('/api/v1/admin/clubs/:id', async (request, reply) => {
-      const actor = await authenticateRequest(auth, request);
-      const id = idSchema.parse(request.params.id);
-      const actions = await getAllowedActions(actor, { type: 'club', id }, auth.memberships);
-      if (!actions.includes('club.read')) throw new AuthorizationError(403, 'ACCESS_DENIED');
-      const club = await reader.getClub(id);
-      if (!club) return reply.status(404).send({ error: { code: 'CLUB_NOT_FOUND' } });
-      const teamActions = await getAllowedActions(actor, { type: 'team', id: null, clubId: id }, auth.memberships);
-      return { ...club, actions, teamActions };
-    });
-    app.get<{ Params: { id: string } }>('/api/v1/admin/clubs/:id/teams', async (request, reply) => {
-      const actor = await authenticateRequest(auth, request);
-      const id = idSchema.parse(request.params.id);
-      const page = pageSchema.parse(request.query);
-      await requireAction(actor, 'club.read', { type: 'club', id }, auth.memberships);
-      if (!(await reader.getClub(id))) {
-        return reply.status(404).send({ error: { code: 'CLUB_NOT_FOUND' } });
-      }
-      const teams = await reader.listTeams(id, page);
-      const clubMembership = await auth.memberships.getMembership(actor.id, id);
-      const memberships = { async getMembership() { return clubMembership; } };
-      const items = await Promise.all(teams.map(async (team) => ({
-        ...team,
-        actions: await getAllowedActions(actor, { type: 'team', id: team.id, clubId: id }, memberships),
-      })));
-      return pageResponse(items, page);
-    });
+    app.get<{ Params: { id: string } }>('/api/v1/admin/clubs/:id',
+      mcpTool('get_managed_club', 'Read a club and your allowed actions by club UUID, including unpublished clubs you can access.'),
+      async (request, reply) => {
+        const actor = await authenticateRequest(auth, request);
+        const id = idSchema.parse(request.params.id);
+        const actions = await getAllowedActions(actor, { type: 'club', id }, auth.memberships);
+        if (!actions.includes('club.read')) throw new AuthorizationError(403, 'ACCESS_DENIED');
+        const club = await reader.getClub(id);
+        if (!club) return reply.status(404).send({ error: { code: 'CLUB_NOT_FOUND' } });
+        const teamActions = await getAllowedActions(actor, { type: 'team', id: null, clubId: id }, auth.memberships);
+        return { ...club, actions, teamActions };
+      });
+    app.get<{ Params: { id: string } }>('/api/v1/admin/clubs/:id/teams',
+      mcpTool('list_managed_teams', 'List club teams and allowed actions by club UUID.', { query: pageSchema }),
+      async (request, reply) => {
+        const actor = await authenticateRequest(auth, request);
+        const id = idSchema.parse(request.params.id);
+        const page = pageSchema.parse(request.query);
+        await requireAction(actor, 'club.read', { type: 'club', id }, auth.memberships);
+        if (!(await reader.getClub(id))) {
+          return reply.status(404).send({ error: { code: 'CLUB_NOT_FOUND' } });
+        }
+        const teams = await reader.listTeams(id, page);
+        const clubMembership = await auth.memberships.getMembership(actor.id, id);
+        const memberships = { async getMembership() { return clubMembership; } };
+        const items = await Promise.all(teams.map(async (team) => ({
+          ...team,
+          actions: await getAllowedActions(actor, { type: 'team', id: team.id, clubId: id }, memberships),
+        })));
+        return pageResponse(items, page);
+      });
   }
   return app;
 }

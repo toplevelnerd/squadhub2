@@ -9,6 +9,8 @@ import { createCatalogMutationService } from './services/catalogMutationService.
 import { registerGamesRoutes } from './gamesRoutes.js';
 import { registerPlayerRoutes } from './playersRoutes.js';
 import { registerCoachRoutes } from './coachesRoutes.js';
+import { createMcpConnections } from './mcp/connections.js';
+import { mcpPath } from './mcp/config.js';
 
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) throw new Error('DATABASE_URL is required');
@@ -27,6 +29,7 @@ const googleOAuth = googleClientId && googleClientSecret && googleRedirect
   ? createGoogleOAuth(googleClientId, googleClientSecret, googleRedirect)
   : undefined;
 const sessions = googleOAuth ? createBrowserSessions(pool, googleOAuth.origin) : undefined;
+const mcp = sessions ? createMcpConnections(pool, sessions.origin + mcpPath) : undefined;
 const auth = createAdminAuthentication(pool, verifier, sessions);
 const app = createApp(createCatalogRepository(pool, true), {
   reader: createCatalogRepository(pool),

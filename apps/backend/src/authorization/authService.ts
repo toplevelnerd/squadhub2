@@ -4,6 +4,8 @@ import { AuthorizationError, type Actor, type MembershipLookup } from './policy.
 import type { TokenVerifier } from './oidc.js';
 import { readCookie, sessionCookieName, type BrowserSessions } from './browserSessions.js';
 
+import { mcpActorContext } from '../mcp/actorContext.js';
+
 type BrowserRequest = Pick<FastifyRequest, 'headers' | 'method'>;
 
 export function authenticateRequest(auth: AdminAuthentication, request: BrowserRequest) {
@@ -23,6 +25,8 @@ export function createAdminAuthentication(
 ): AdminAuthentication {
   return {
     async authenticate(header, request) {
+      const mcpActor = mcpActorContext.getStore();
+      if (mcpActor) return mcpActor;
       if (!header && sessions) {
         const token = readCookie(request?.headers.cookie, sessionCookieName);
         if (!token) throw new AuthorizationError(401, 'LOGIN_REQUIRED');

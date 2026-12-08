@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import pg from 'pg';
 import { createBrowserSessions } from '../authorization/browserSessions.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -6,6 +7,12 @@ import { createCatalogMutationService, type TeamInput } from '../services/catalo
 import { createApp } from '../app.js';
 import type { Actor } from '../authorization/policy.js';
 import { createAdminAuthentication, type AdminAuthentication } from '../authorization/authService.js';
+
+import { registerGamesRoutes } from '../gamesRoutes.js';
+import { registerPlayerRoutes } from '../playersRoutes.js';
+import { registerCoachRoutes } from '../coachesRoutes.js';
+import { mcpPath } from '../mcp/config.js';
+import { createMcpConnections } from '../mcp/connections.js';
 
 function authCatalog(pool: pg.Pool) {
   const { listClubRoles, memberships } = createAdminAuthentication(pool, null);
@@ -273,5 +280,82 @@ describe('browser sessions in PostgreSQL', () => {
     await pool.query('DELETE FROM user_identities WHERE issuer = $1 AND subject = $2',
       [identity.issuer, identity.subject]);
     await expect(sessions.resolve(newToken!)).resolves.toBeNull();
+  });
+});
+
+describe('authenticated MCP in PostgreSQL', () => {
+  it('reuses the current user permissions for writes and rotates delegated tokens', async () => {
+    const origin = 'https://app.squadhub.cloud';
+    const sessions = createBrowserSessions(pool, origin);
+    const identity = { issuer: 'https://accounts.google.com', subject: 'google-mcp-test' };
+    await pool.query(
+      'INSERT INTO user_identities (user_id, issuer, subject) VALUES ($1, $2, $3)',
+      [editor.id, identity.issuer, identity.subject],
+    );
+
+    const mcp = createMcpConnections(pool, origin + mcpPath);
+    const auth = createAdminAuthentication(pool, null, sessions);
+    const app = createApp(createCatalogRepository(pool, true), {
+      auth, mcp, reader: createCatalogRepository(pool), catalog: createCatalogMutationService(pool),
+      google: {
+        sessions,
+        oauth: {
+          origin,
+          authorizationUrl() { return new URL('https://accounts.google.com'); },
+          async exchange() { return identity; },
+        },
+      },
+    });
+    registerGamesRoutes(app, pool, auth);
+    registerPlayerRoutes(app, pool, auth);
+    registerCoachRoutes(app, pool, auth);
+
+    try {
+      const session = await sessions.create(identity);
+      const verifier = 'v'.repeat(43);
+      const code = await mcp.authorize(session!, createHash('sha256').update(verifier).digest('base64url'));
+      const otherResource = createMcpConnections(pool, origin + '/elsewhere');
+      await expect(otherResource.exchange(code!, verifier)).resolves.toBeNull();
+      await expect(mcp.exchange(code!, 'x'.repeat(43))).resolves.toBeNull();
+      const tokens = await mcp.exchange(code!, verifier);
+      expect(tokens).toBeTruthy();
+      await expect(mcp.exchange(code!, verifier)).resolves.toBeNull();
+
+      const headers = { authorization: 'Bearer ' + tokens!.access_token };
+      const list = await app.inject({
+        method: 'POST', url: mcpPath, payload: { jsonrpc: '2.0', id: 1, method: 'tools/list' },
+      });
+      expect(list.json().result.tools).toHaveLength(69);
+      const call = (name: string, args: unknown) => app.inject({
+        method: 'POST', url: mcpPath, headers,
+        payload: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } },
+      });
+      const update = () => call('update_team', { id: teamId, body: teamInput(ageGroupId, 'Pride MCP') });
+      expect((await update()).json().result).toMatchObject({
+        structuredContent: { id: teamId, teamName: 'Pride MCP' },
+      });
+      const rejected = await call('set_club_publication', { id: clubId, body: { published: true } });
+      expect(rejected.json().result).toMatchObject({ isError: true });
+      expect(rejected.json().result.content[0].text).toContain('ACCESS_DENIED');
+      expect((await app.inject({ url: '/api/v1/me', headers })).statusCode).toBe(503);
+
+      await pool.query(
+        'UPDATE club_staff_memberships SET is_active = false WHERE user_id = $1 AND club_id = $2',
+        [editor.id, clubId],
+      );
+      const afterRevoke = await update();
+      expect(afterRevoke.json().result.content[0].text).toContain('ACCESS_DENIED');
+
+      const rotated = await mcp.refresh(tokens!.refresh_token);
+      expect(rotated).toBeTruthy();
+      await expect(mcp.resolve(tokens!.access_token)).resolves.toBeNull();
+      await expect(mcp.resolve(rotated!.access_token)).resolves.toEqual(editor);
+      await expect(mcp.refresh(tokens!.refresh_token)).resolves.toBeNull();
+      await expect(mcp.resolve(rotated!.access_token)).resolves.toBeNull();
+    } finally {
+      await app.close();
+      await pool.query('DELETE FROM user_identities WHERE issuer = $1 AND subject = $2',
+        [identity.issuer, identity.subject]);
+    }
   });
 });

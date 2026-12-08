@@ -22,7 +22,7 @@ export function secureCookie(name: string, value: string, maxAge: number) {
   return `${name}=${value}; Max-Age=${maxAge}; Path=/; Secure; HttpOnly; SameSite=Lax`;
 }
 
-function tokenHash(token: string) {
+export function tokenHash(token: string) {
   return createHash('sha256').update(token).digest('hex');
 }
 

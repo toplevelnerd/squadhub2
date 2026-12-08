@@ -1,5 +1,9 @@
 {
   "ui": {
+    "playerProfileTab": "Profile",
+    "playerTeamsTab": "Teams",
+    "allPlayerTeams": "All teams",
+    "visiblePlayerTeams": "Saved assignments to clubs you can access. Edit rosters in the relevant team.",
     "playerTeamHistory": "Player team history",
     "historySearch": "Search players or teams",
     "currentSeason": "Current",

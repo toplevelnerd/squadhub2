@@ -17,6 +17,7 @@ import ClubEditor from './components/ClubEditor.vue';
 import TeamEditor from './components/TeamEditor.vue';
 import GamesManager from './components/GamesManager.vue';
 import CompetitionsManager from './components/CompetitionsManager.vue';
+import FederationsManager from './components/FederationsManager.vue';
 import PlayersManager from './components/PlayersManager.vue';
 import TeamRoster from './components/TeamRoster.vue';
 import SeasonsManager from './components/SeasonsManager.vue';
@@ -33,7 +34,7 @@ const { t, locale } = useI18n({ useScope: 'global' });
 
 type Section = 'dashboard' | 'teams' | 'players' | 'playerHistory' | 'coaches' | 'competitions' | 'games' | 'settings';
 const section = ref<Section>('dashboard');
-const settingsView = ref<'menu' | 'club' | 'seasons' | 'requests'>('menu');
+const settingsView = ref<'menu' | 'club' | 'seasons' | 'requests' | 'federations'>('menu');
 const rosterTeamId = ref<string | null>(null);
 const clubs = ref<ClubRecord[]>([]);
 const teams = ref<TeamRecord[]>([]);
@@ -70,6 +71,7 @@ const sectionTitle = computed(() => {
   if (section.value === 'settings') {
     if (settingsView.value === 'club') return t('ui.club');
     if (settingsView.value === 'seasons') return t('ui.seasons');
+    if (settingsView.value === 'federations') return t('ui.federations');
     if (settingsView.value === 'requests') return t('ui.playerRequests');
   }
   return menuEntries.value.find((entry) => entry.section === section.value)?.label ?? 'SquadHub';
@@ -528,6 +530,17 @@ onUnmounted(() => {
                 :sport-type-id="sports.find((sport) => sport.code === clubs[0].sportCode)?.id ?? ''" />
             </template>
 
+            <template v-else-if="section === 'settings' && settingsView === 'federations' && clubs[0] && authProfile?.systemAdmin">
+              <div class="settings-back">
+                <IonButton fill="clear" @click="settingsView = 'menu'">
+                  <IonIcon :icon="arrowBackOutline" slot="start" aria-hidden="true" /> {{ t('ui.settings') }}
+                </IonButton>
+              </div>
+              <FederationsManager v-if="sports.some((sport) => sport.code === clubs[0].sportCode)"
+                :key="clubs[0].sportCode"
+                :sport-type-id="sports.find((sport) => sport.code === clubs[0].sportCode)?.id ?? ''" />
+            </template>
+
             <template v-else-if="section === 'settings' && settingsView === 'requests' && clubs[0]">
               <div class="settings-back">
                 <IonButton fill="clear" @click="settingsView = 'menu'">
@@ -546,6 +559,10 @@ onUnmounted(() => {
                 <IonItem button :detail="true" @click="settingsView = 'seasons'">
                   <IonIcon :icon="calendarOutline" slot="start" aria-hidden="true" />
                   <IonLabel><h2>{{ t('ui.seasons') }}</h2><p>{{ t('ui.seasonsSettingsHint') }}</p></IonLabel>
+                </IonItem>
+                <IonItem v-if="authProfile?.systemAdmin" button :detail="true" @click="settingsView = 'federations'">
+                  <IonIcon :icon="shieldOutline" slot="start" aria-hidden="true" />
+                  <IonLabel><h2>{{ t('ui.federations') }}</h2><p>{{ t('ui.federationCutoffHint') }}</p></IonLabel>
                 </IonItem>
                 <IonItem button :detail="true" @click="settingsView = 'requests'">
                   <IonIcon :icon="shieldOutline" slot="start" aria-hidden="true" />

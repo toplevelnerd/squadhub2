@@ -13,6 +13,12 @@ export type ResultFormat =
 
 export interface ShootoutScore { homeScore: number; awayScore: number }
 
+export interface ResultRuling {
+  kind: 'forfeit' | 'awarded' | 'void' | 'other';
+  winner?: 'home' | 'away' | 'draw';
+  officialScore?: { homeScore: number; awayScore: number };
+}
+
 export interface GameScore {
   status: 'scheduled' | 'in_progress' | 'completed' | 'cancelled';
   homeScore: number | null;
@@ -21,6 +27,7 @@ export interface GameScore {
   periods: PeriodScore[];
   resultFormat?: ResultFormat | null;
   shootout?: ShootoutScore | null;
+  ruling?: ResultRuling | null;
 }
 
 const defaults: Record<SportCode, ResultFormat> = {

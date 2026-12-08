@@ -1,5 +1,9 @@
 {
   "ui": {
+    "playerProfileTab": "Profil",
+    "playerTeamsTab": "Lag",
+    "allPlayerTeams": "Alla lag",
+    "visiblePlayerTeams": "Sparade lagtillhörigheter i klubbar som du har tillgång till. Redigera spelartrupper i respektive lag.",
     "playerTeamHistory": "Spelarens laghistorik",
     "historySearch": "Sök spelare eller lag",
     "currentSeason": "Pågående",

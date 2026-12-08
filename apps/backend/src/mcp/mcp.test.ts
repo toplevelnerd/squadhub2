@@ -2,7 +2,7 @@ import Fastify from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { sessionCookieName, type BrowserSessions } from '../authorization/browserSessions.js';
-import { mcpActorContext } from './actorContext.js';
+import { takeMcpActor } from './actorContext.js';
 import {
   chatGptClientId, chatGptRedirect, consentPath, mcpPath, mcpScope, oauthPath, protectedResourcePath,
 } from './config.js';
@@ -21,11 +21,11 @@ describe('SquadHub MCP HTTP contract', () => {
     registerMcpTransport(app, {
       origin, async resolve(value) { return value === token ? actor : null; },
     });
-    app.get('/api/v1/me', mcpTool('get_me', 'Read the account.'), async () =>
-      ({ user: mcpActorContext.getStore()?.id ?? null }));
+    app.get('/api/v1/me', mcpTool('get_me', 'Read the account.'), async (request) =>
+      ({ user: takeMcpActor(request.headers.authorization)?.id ?? null }));
     app.put('/api/v1/admin/clubs/:id', mcpTool('update_club', 'Update a club.', {
       body: z.strictObject({ name: z.string() }),
-    }), async (request) => ({ actor: mcpActorContext.getStore(), body: request.body }));
+    }), async (request) => ({ actor: takeMcpActor(request.headers.authorization), body: request.body }));
     app.post('/api/v1/auth/logout', async () => ({ success: true }));
     const post = (method: string, params?: unknown, authorization?: string) => app.inject({
       method: 'POST', url: mcpPath,
@@ -52,7 +52,9 @@ describe('SquadHub MCP HTTP contract', () => {
       }, authorization)).json().result)
         .toMatchObject({ structuredContent: { actor, body: { name: 'Pirates' } } });
       expect((await post('tools/call', { name: 'logout' }, authorization)).json().error.code).toBe(-32602);
-      expect((await app.inject({ method: 'GET', url: '/api/v1/me' })).json()).toEqual({ user: null });
+      expect((await app.inject({
+        method: 'GET', url: '/api/v1/me', headers: { authorization: 'SquadHubMcp ' + token },
+      })).json()).toEqual({ user: null });
       expect((await app.inject({ method: 'POST', url: mcpPath, headers: {
         origin: 'https://untrusted.example',
       }, payload: { jsonrpc: '2.0', id: 1, method: 'ping' } })).statusCode).toBe(403);

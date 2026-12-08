@@ -1,7 +1,7 @@
 import type { FastifyInstance, RouteOptions } from 'fastify';
 import { z } from 'zod';
 import type { Actor } from '../authorization/policy.js';
-import { mcpActorContext } from './actorContext.js';
+import { withMcpActor } from './actorContext.js';
 import { mcpScope } from './config.js';
 
 interface ToolConfig {
@@ -80,12 +80,10 @@ function registerTool(app: FastifyInstance, route: RouteOptions, config: ToolCon
         if (value !== undefined) queryString.set(key, String(value));
       }
       const suffix = queryString.size ? '?' + queryString.toString() : '';
-      const response = await mcpActorContext.run(actor, () => app.inject({
+      const response = await withMcpActor(actor, (authorization) => app.inject({
         method, url: url + suffix,
-        ...(body === undefined ? {} : {
-          headers: { 'content-type': 'application/json' },
-          payload: JSON.stringify(body),
-        }),
+        headers: { authorization, ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+        ...(body === undefined ? {} : { payload: JSON.stringify(body) }),
       }));
       const content: Record<string, unknown> = response.body ? response.json() : { success: true };
       return toolResult(content, response.statusCode >= 400);

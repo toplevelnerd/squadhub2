@@ -4,7 +4,7 @@ import { AuthorizationError, type Actor, type MembershipLookup } from './policy.
 import type { TokenVerifier } from './oidc.js';
 import { readCookie, sessionCookieName, type BrowserSessions } from './browserSessions.js';
 
-import { mcpActorContext } from '../mcp/actorContext.js';
+import { takeMcpActor } from '../mcp/actorContext.js';
 
 type BrowserRequest = Pick<FastifyRequest, 'headers' | 'method'>;
 
@@ -25,7 +25,7 @@ export function createAdminAuthentication(
 ): AdminAuthentication {
   return {
     async authenticate(header, request) {
-      const mcpActor = mcpActorContext.getStore();
+      const mcpActor = takeMcpActor(header);
       if (mcpActor) return mcpActor;
       if (!header && sessions) {
         const token = readCookie(request?.headers.cookie, sessionCookieName);

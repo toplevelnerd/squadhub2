@@ -2,7 +2,8 @@
   "ui": {
     "playerProfileTab": "Profil",
     "playerTeamsTab": "Lag",
-    "allPlayerTeams": "Alla lag",
+    "primaryPlayerTeam": "Primärt lag",
+    "noPlayerTeams": "Inga lagtillhörigheter i klubben.",
     "visiblePlayerTeams": "Lagtillhörigheter i den valda klubben. Redigera spelartrupper i respektive lag.",
     "playerTeamHistory": "Spelarens laghistorik",
     "historySearch": "Sök spelare eller lag",

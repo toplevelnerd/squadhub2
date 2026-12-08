@@ -19,5 +19,6 @@ ALTER TABLE games
     OR (shootout_home_score IS NOT NULL AND shootout_away_score IS NOT NULL
       AND shootout_home_score >= 0 AND shootout_away_score >= 0
       AND shootout_home_score <> shootout_away_score
-      AND status = 'completed' AND home_score = away_score)
+      AND status = 'completed' AND home_score IS NOT NULL AND away_score IS NOT NULL
+      AND home_score = away_score)
   );

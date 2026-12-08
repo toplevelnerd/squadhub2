@@ -19,6 +19,9 @@ export interface Competition {
   competitionSeasonId: string | null;
   editionName: string | null;
 }
+export interface CompetitionOpponentEntry {
+  teamId: string; clubName: string; teamName: string; active: boolean;
+}
 export interface CompetitionEntry {
   teamId: string;
   clubId: string;
@@ -129,9 +132,13 @@ export const gamesApi = {
     request<{ id: string }>('/api/v1/admin/competitions/' + enc(competitionId) + '/seasons',
       'POST', { seasonId, name }),
   listEntries: (editionId: string, clubId: string) =>
-    request<{ items: CompetitionEntry[] }>(
+    request<{ items: CompetitionEntry[]; opponentEntries: CompetitionOpponentEntry[] }>(
       '/api/v1/admin/competition-seasons/' + enc(editionId) + '/entries?clubId=' +
       enc(clubId)),
+  setParticipant: (editionId: string, clubId: string, teamId: string, kind: 'own' | 'opponent', selected: boolean) =>
+    request<{ teamId: string; kind: 'own' | 'opponent'; selected: boolean }>(
+      '/api/v1/admin/competition-seasons/' + enc(editionId) + '/entries',
+      'PUT', { clubId, teamId, kind, selected }),
   registerTeam: (editionId: string, teamId: string) =>
     request<{ teamId: string }>('/api/v1/admin/competition-seasons/' + enc(editionId) + '/entries',
       'POST', { teamId }),

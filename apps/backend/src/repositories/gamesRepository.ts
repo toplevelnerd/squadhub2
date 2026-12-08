@@ -197,6 +197,22 @@ export function createGamesRepository(pool: Pick<Pool, 'query'>) {
         teamName: r.team_name, ageGroupLabel: r.age_group_label,
       }));
     },
+    async listOpponentEntries(editionId: string, ownerClubId: string) {
+      const result = await pool.query<{
+        team_id: string; club_name: string; team_name: string; active: boolean;
+      }>(`
+        SELECT t.id AS team_id, c.name AS club_name, t.name AS team_name,
+          t.is_active AND c.is_active AS active
+        FROM competition_opponent_entries e
+        JOIN opponent_teams t ON t.id=e.opponent_team_id AND t.owner_club_id=e.owner_club_id
+        JOIN opponent_clubs c ON c.id=t.opponent_club_id AND c.owner_club_id=t.owner_club_id
+        WHERE e.competition_season_id=$1 AND e.owner_club_id=$2
+        ORDER BY lower(c.name), lower(t.name), t.id
+      `, [editionId, ownerClubId]);
+      return result.rows.map((r) => ({
+        teamId: r.team_id, clubName: r.club_name, teamName: r.team_name, active: r.active,
+      }));
+    },
     async listGames(filter: GamesFilter, publishedOnly = true) {
       const args: unknown[] = [];
       const where: string[] = publishedOnly

@@ -103,6 +103,9 @@ const competitionSeasonInput = z.strictObject({
   seasonId: uuid, name: z.string().trim().min(1).max(200).nullable(),
 });
 const competitionEntryInput = z.strictObject({ teamId: uuid });
+const competitionParticipantInput = z.strictObject({
+  clubId: uuid, teamId: uuid, kind: z.enum(['own', 'opponent']), selected: z.boolean(),
+});
 
 export function registerGamesRoutes(app: FastifyInstance, pool: Pool, auth: AdminAuthentication) {
   registerOpponentRoutes(app, pool, auth);
@@ -133,14 +136,17 @@ export function registerGamesRoutes(app: FastifyInstance, pool: Pool, auth: Admi
   }));
   app.get<{ Params: { id: string } }>(
     '/api/v1/admin/competition-seasons/:id/entries',
-    mcpTool('list_managed_competition_entries', 'List team entries for an accessible club by competition-season UUID.', { query: clubQuery }),
+    mcpTool('list_managed_competition_entries', 'List real team entries and private opponent entries for an accessible club and competition season.', { query: clubQuery }),
     async (request) => {
       const actor = await authenticateRequest(auth, request);
       const id = uuid.parse(request.params.id);
       const { clubId } = clubQuery.parse(request.query);
       await requireAction(actor, 'club.read',
         { type: 'club', id: clubId }, auth.memberships);
-      return { items: await reader.listEntries(id, false, clubId) };
+      const [items, opponentEntries] = await Promise.all([
+        reader.listEntries(id, false, clubId), reader.listOpponentEntries(id, clubId),
+      ]);
+      return { items, opponentEntries };
     });
   app.get('/api/v1/games', mcpTool(
     'list_games', 'List public games and results with optional team, club, and season filters.', { query: filters },
@@ -275,6 +281,23 @@ export function registerGamesRoutes(app: FastifyInstance, pool: Pool, auth: Admi
     const input = competitionSeasonInput.parse(request.body);
     const id = await service.addCompetitionSeason(actor, uuid.parse(request.params.id), input);
     return reply.status(201).send({ id });
+  });
+  app.put<{ Params: { id: string } }>('/api/v1/admin/competition-seasons/:id/entries', mcpTool(
+    'set_competition_participant', 'Add or remove an own team or a private opponent team in a competition season.', { body: competitionParticipantInput },
+  ), async (request, reply) => {
+    const actor = await authenticateRequest(auth, request);
+    const { clubId, teamId, kind, selected } = competitionParticipantInput.parse(request.body);
+    try {
+      const saved = await service.setCompetitionParticipant(actor, uuid.parse(request.params.id), clubId, teamId, kind, selected);
+      return saved ? { teamId, kind, selected } :
+        reply.status(404).send({ error: { code: 'COMPETITION_PARTICIPANT_NOT_AVAILABLE' } });
+    } catch (error) {
+      if (!selected && kind === 'own' && (error as { code?: string }).code === '23503') {
+        return reply.status(409).send({ error: { code: 'COMPETITION_PARTICIPANT_IN_USE',
+          message: 'A team with games in this competition cannot be removed.' } });
+      }
+      throw error;
+    }
   });
   app.post<{ Params: { id: string } }>('/api/v1/admin/competition-seasons/:id/entries', mcpTool(
     'register_competition_team', 'Register a club team by competition-season UUID.', { body: competitionEntryInput },

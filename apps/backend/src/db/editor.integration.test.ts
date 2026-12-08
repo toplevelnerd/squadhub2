@@ -329,7 +329,10 @@ describe('authenticated MCP in PostgreSQL', () => {
       const list = await app.inject({
         method: 'POST', url: mcpPath, payload: { jsonrpc: '2.0', id: 1, method: 'tools/list' },
       });
-      expect(list.json().result.tools).toHaveLength(80);
+      expect(list.json().result.tools).toHaveLength(81);
+      expect(list.json().result.tools).toEqual(expect.arrayContaining([
+        expect.objectContaining({ name: 'set_competition_participant' }),
+      ]));
       expect(list.json().result.tools).toEqual(expect.arrayContaining([
         expect.objectContaining({ name: 'list_roster_age_rules' }),
         expect.objectContaining({ name: 'create_federation' }),
@@ -350,6 +353,11 @@ describe('authenticated MCP in PostgreSQL', () => {
       expect((await update()).json().result).toMatchObject({
         structuredContent: { id: teamId, teamName: 'Pride MCP' },
       });
+      const deniedEnrollment = await call('set_competition_participant', {
+        id: crypto.randomUUID(), body: { clubId, teamId, kind: 'own', selected: true },
+      });
+      expect(deniedEnrollment.json().result).toMatchObject({ isError: true });
+      expect(deniedEnrollment.json().result.content[0].text).toContain('ACCESS_DENIED');
       const rejected = await call('set_club_publication', { id: clubId, body: { published: true } });
       expect(rejected.json().result).toMatchObject({ isError: true });
       expect(rejected.json().result.content[0].text).toContain('ACCESS_DENIED');

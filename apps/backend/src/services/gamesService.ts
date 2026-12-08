@@ -70,10 +70,12 @@ export function createGameMutationService(pool: Pool, memberships: MembershipLoo
     const result = await client.query(
       'SELECT 1 FROM opponent_teams t JOIN opponent_clubs c ON c.id=t.opponent_club_id ' +
       'AND c.owner_club_id=t.owner_club_id WHERE t.id=$1 AND t.owner_club_id=$2 ' +
-      'AND ((t.is_active AND c.is_active) OR t.id=$3) FOR SHARE OF t,c',
-      [opponent, clubId, previouslySelected ?? null],
+      'AND (t.id=$3 OR (t.is_active AND c.is_active AND EXISTS (' +
+      'SELECT 1 FROM competition_opponent_entries e WHERE e.opponent_team_id=t.id ' +
+      'AND e.owner_club_id=t.owner_club_id AND e.competition_season_id=$4))) FOR KEY SHARE OF t,c',
+      [opponent, clubId, previouslySelected ?? null, input.competitionSeasonId],
     );
-    if (!result.rowCount) throw new GameScoreError('Opponent team is unavailable for this club');
+    if (!result.rowCount) throw new GameScoreError('Opponent team must be active and registered in the competition season');
   }
 
   async function writePeriods(client: PoolClient, gameId: string, periods: GameScore['periods']) {
@@ -137,7 +139,8 @@ export function createGameMutationService(pool: Pool, memberships: MembershipLoo
             { type: 'game', id: null, clubId: home.club_id }, memberships);
         }
         await requireOpponent(client, home.club_id, input,
-          before.home_opponent_team_id ?? before.away_opponent_team_id);
+          before.competition_season_id === input.competitionSeasonId && before.organizer_club_id === home.club_id
+            ? before.home_opponent_team_id ?? before.away_opponent_team_id : null);
         const resultFormat = input.resultFormat === undefined ? before.result_format ?? null : input.resultFormat;
         const previousShootout = before.shootout_home_score != null && before.shootout_away_score != null
           ? { homeScore: before.shootout_home_score, awayScore: before.shootout_away_score } : null;
@@ -190,6 +193,48 @@ export function createGameMutationService(pool: Pool, memberships: MembershipLoo
           'INSERT INTO team_entries (competition_season_id,team_id) VALUES ($1,$2)' +
           ' ON CONFLICT DO NOTHING', [competitionSeasonId, teamId],
         );
+        return true;
+      });
+    },
+
+    async setCompetitionParticipant(actor: Actor, editionId: string, clubId: string,
+      teamId: string, kind: 'own' | 'opponent', selected: boolean) {
+      await requireAction(actor, 'game.create', { type: 'game', id: null, clubId }, memberships);
+      return withTransaction(async (client) => {
+        const edition = await client.query(
+          'SELECT 1 FROM competition_seasons s JOIN competitions c ON c.id=s.competition_id ' +
+          'JOIN clubs owner ON owner.id=$2 AND owner.sport_type_id=c.sport_type_id WHERE s.id=$1',
+          [editionId, clubId]);
+        if (!edition.rowCount) return false;
+        if (kind === 'opponent') {
+          const opponent = await client.query(
+            'SELECT 1 FROM opponent_teams t JOIN opponent_clubs c ON c.id=t.opponent_club_id ' +
+            'AND c.owner_club_id=t.owner_club_id WHERE t.id=$1 AND t.owner_club_id=$2 ' +
+            'AND (NOT $3::boolean OR (t.is_active AND c.is_active)) FOR SHARE OF t,c',
+            [teamId, clubId, selected]);
+          if (!opponent.rowCount) return false;
+          if (selected) {
+            await client.query(
+              'INSERT INTO competition_opponent_entries (competition_season_id,owner_club_id,opponent_team_id) ' +
+              'VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [editionId, clubId, teamId]);
+          } else {
+            await client.query('DELETE FROM competition_opponent_entries ' +
+              'WHERE competition_season_id=$1 AND owner_club_id=$2 AND opponent_team_id=$3',
+            [editionId, clubId, teamId]);
+          }
+        } else {
+          const own = await client.query(
+            'SELECT 1 FROM teams WHERE id=$1 AND club_id=$2 AND (NOT $3::boolean OR is_active) FOR SHARE',
+            [teamId, clubId, selected]);
+          if (!own.rowCount) return false;
+          if (selected) {
+            await client.query('INSERT INTO team_entries (competition_season_id,team_id) VALUES ($1,$2) ' +
+              'ON CONFLICT DO NOTHING', [editionId, teamId]);
+          } else {
+            await client.query('DELETE FROM team_entries WHERE competition_season_id=$1 AND team_id=$2',
+              [editionId, teamId]);
+          }
+        }
         return true;
       });
     },

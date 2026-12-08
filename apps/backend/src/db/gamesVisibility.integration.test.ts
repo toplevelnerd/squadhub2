@@ -188,6 +188,21 @@ describe('competition and game publication boundaries', () => {
         const createTeam = await app.inject({ method: 'POST', url: teamUrl, payload: { name: 'U16' } });
         expect(createTeam.statusCode).toBe(201);
         const { id: localTeam } = createTeam.json<{ id: string }>();
+        await client.query('SAVEPOINT unregistered_opponent');
+        await expect(client.query(
+          'INSERT INTO games (competition_season_id,home_opponent_team_id,away_team_id,organizer_club_id,starts_at) ' +
+          'VALUES ($1,$2,$3,$4,now())',
+          [editionId, localTeam, homeTeamId, homeId])).rejects.toMatchObject({ code: '23503' });
+        await client.query('ROLLBACK TO SAVEPOINT unregistered_opponent');
+        await client.query('INSERT INTO competition_opponent_entries ' +
+          '(competition_season_id,owner_club_id,opponent_team_id) VALUES ($1,$2,$3)',
+          [editionId, homeId, localTeam]);
+        expect(await reader.listOpponentEntries(editionId, homeId)).toEqual([
+          { teamId: localTeam, clubName: 'Visiting club', teamName: 'U16', active: true },
+        ]);
+        expect(await reader.listOpponentEntries(editionId, awayId)).toEqual([]);
+        expect(await reader.listOpponentEntries(crypto.randomUUID(), homeId)).toEqual([]);
+        expect(JSON.stringify(await reader.listEntries(editionId))).not.toContain(localTeam);
         const fixture = await client.query<{ id: string }>(
           'INSERT INTO games (competition_season_id,home_opponent_team_id,away_team_id,' +
           'organizer_club_id,starts_at,status,home_score,away_score,is_published,notes) ' +
@@ -207,6 +222,11 @@ describe('competition and game publication boundaries', () => {
         const archive = await app.inject({ method: 'PUT', url: teamUrl + '/' + localTeam,
           payload: { name: 'Renamed', active: false } });
         expect(archive.statusCode).toBe(200);
+        expect((await reader.getGame(id))?.homeTeam.name).toBe('Visiting club U16');
+        await client.query('DELETE FROM competition_opponent_entries WHERE competition_season_id=$1 AND owner_club_id=$2',
+          [editionId, homeId]);
+        await client.query('UPDATE games SET home_opponent_team_id=$2, venue=$3 WHERE id=$1',
+          [id, localTeam, 'Updated venue']);
         expect((await reader.getGame(id))?.homeTeam.name).toBe('Visiting club U16');
         await client.query('SAVEPOINT foreign_opponent');
         await expect(client.query(

@@ -32,6 +32,14 @@ export interface PlayerTeamHistoryRow {
   seasonId: string;
   seasonLabel: string;
 }
+export interface PlayerTeamAssignment {
+  teamId: string;
+  teamName: string;
+  seasonId: string;
+  seasonLabel: string;
+  primary: boolean;
+  past: boolean;
+}
 export interface Membership {
   playerId: string;
   seasonId: string;
@@ -73,6 +81,8 @@ export const playersApi = {
       '/api/v1/admin/clubs/' + enc(clubId) + '/player-team-history?' + params,
     );
   },
+  playerTeamAssignments: (id: string, clubId: string) =>
+    request<{ items: PlayerTeamAssignment[] }>('/api/v1/admin/players/' + enc(id) + '/team-history?clubId=' + enc(clubId)),
   get: (id: string) =>
     request<Player>('/api/v1/admin/players/' + enc(id)),
   create: (clubId: string, draft: PlayerDraft) =>

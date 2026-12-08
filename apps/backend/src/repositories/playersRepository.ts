@@ -160,6 +160,37 @@ export function createPlayersRepository(pool: Pick<Pool, 'query'>) {
         },
       };
     },
+    async listMembershipDetails(playerId: string, clubId: string) {
+      const result = await pool.query<{
+        team_id: string; season_id: string; season_label: string; club_name: string;
+        age_group_label: string; team_name: string; title_prefix: string | null;
+        title_suffix: string | null; title_override: string | null; is_primary: boolean; is_past: boolean;
+      }>(`
+        SELECT t.id AS team_id, s.id AS season_id, s.label AS season_label, c.name AS club_name,
+          a.label AS age_group_label, t.variant_code AS team_name, t.title_prefix,
+          t.title_suffix, t.title_override, m.is_primary,
+          (CURRENT_TIMESTAMP AT TIME ZONE s.timezone)::date >= s.ends_on AS is_past
+        FROM player_team_memberships m
+        JOIN teams t ON t.id=m.team_id
+        JOIN clubs c ON c.id=t.club_id
+        JOIN age_groups a ON a.id=t.age_group_id
+        JOIN seasons s ON s.id=m.season_id
+        WHERE m.player_id=$1 AND t.club_id=$2
+        ORDER BY s.starts_on DESC, s.id, m.is_primary DESC, c.name, a.label, t.variant_code, t.id
+      `, [playerId, clubId]);
+      return result.rows.map((row) => ({
+        teamId: row.team_id, seasonId: row.season_id, seasonLabel: row.season_label,
+        primary: row.is_primary, past: row.is_past,
+        teamName: resolveTeamPresentation({
+          name: row.club_name, shortName: null,
+          branding: { logoUrl: null, primaryColor: null, secondaryColor: null },
+        }, {
+          teamName: row.team_name, ageGroupLabel: row.age_group_label,
+          titlePrefix: row.title_prefix, titleSuffix: row.title_suffix,
+          titleOverride: row.title_override, shortNameOverride: null,
+        }).name,
+      }));
+    },
     async listMemberships(playerId: string) {
       const result = await pool.query<{
         season_id: string; team_id: string; club_id: string;

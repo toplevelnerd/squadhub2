@@ -1,5 +1,12 @@
 {
   "ui": {
+    "playerProfileTab": "Profil",
+    "playerTeamsTab": "Lag",
+    "primaryPlayerTeam": "Primärt lag",
+    "noPlayerTeams": "Inga lagtillhörigheter i klubben.",
+    "visiblePlayerTeams": "Lagtillhörigheter i den valda klubben.",
+    "addPlayerTeam": "Tilldela lag",
+    "noAssignablePlayerTeams": "Det finns inga fler tillgängliga lag för den här säsongen.",
     "playerTeamHistory": "Spelarens laghistorik",
     "historySearch": "Sök spelare eller lag",
     "currentSeason": "Pågående",

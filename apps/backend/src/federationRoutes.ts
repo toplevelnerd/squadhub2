@@ -3,6 +3,7 @@ import type { Pool } from 'pg';
 import { z } from 'zod';
 import { authenticateRequest, type AdminAuthentication } from './authorization/authService.js';
 import { AuthorizationError, requireAction } from './authorization/policy.js';
+import { mcpTool } from './mcp/tools.js';
 import { validCutoff } from './domain/ageCutoff.js';
 import { createFederationRepository } from './repositories/federationRepository.js';
 
@@ -19,22 +20,30 @@ export function registerFederationRoutes(app: FastifyInstance, pool: Pool, auth:
   const systemAdmin = async (request: Parameters<typeof authenticateRequest>[1]) => {
     if (!(await authenticateRequest(auth, request)).systemAdmin) throw new AuthorizationError(403, 'ACCESS_DENIED');
   };
-  app.get('/api/v1/admin/federations', async (request) => {
+  app.get('/api/v1/admin/federations', mcpTool(
+    'list_federations', 'List federations and recurring roster age cutoff rules for a sport (system administrator).', { query: sport },
+  ), async (request) => {
     await systemAdmin(request);
     return { items: await repository.list(sport.parse(request.query).sportTypeId) };
   });
-  app.post('/api/v1/admin/federations', async (request, reply) => {
+  app.post('/api/v1/admin/federations', mcpTool(
+    'create_federation', 'Add a federation with its recurring age cutoff rule (system administrator).', { query: sport, body: input },
+  ), async (request, reply) => {
     await systemAdmin(request);
     const federation = await repository.create(sport.parse(request.query).sportTypeId, input.parse(request.body));
     if (!federation) return reply.status(409).send({ error: { code: 'FEDERATION_NOT_CREATED' } });
     return reply.status(201).send(federation);
   });
-  app.put<{ Params: { id: string } }>('/api/v1/admin/federations/:id', async (request, reply) => {
+  app.put<{ Params: { id: string } }>('/api/v1/admin/federations/:id', mcpTool(
+    'update_federation_age_rule', 'Update a federation’s name and recurring age cutoff (system administrator).', { body: input },
+  ), async (request, reply) => {
     await systemAdmin(request);
     const federation = await repository.update(z.uuid().parse(request.params.id), input.parse(request.body));
     return federation ?? reply.status(404).send({ error: { code: 'FEDERATION_NOT_FOUND' } });
   });
-  app.get<{ Params: { id: string } }>('/api/v1/admin/teams/:id/roster-age-rules', async (request, reply) => {
+  app.get<{ Params: { id: string } }>('/api/v1/admin/teams/:id/roster-age-rules', mcpTool(
+    'list_roster_age_rules', 'Read roster candidate birth-date limits for a team and season.', { query: season },
+  ), async (request, reply) => {
     const actor = await authenticateRequest(auth, request);
     const id = z.uuid().parse(request.params.id);
     const { seasonId } = season.parse(request.query);

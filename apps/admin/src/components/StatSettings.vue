@@ -21,7 +21,7 @@ async function load() {
 }
 function makeCode(label: string) {
   return label.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 34);
+    .replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 33);
 }
 function openCustom() {
   Object.assign(draft, { code: '', label: '', scope: 'player', unit: 'count', enabled: true });

@@ -1,6 +1,13 @@
 {
   "ui": {
     "playerProfileTab": "Profile",
+    "playerStatTab": "Statistics",
+    "playerStatScopeHint": "Recorded in completed games for this club. Missing values do not count as zero.",
+    "playerStatNoMeasurements": "No measurements have been recorded for this selection.",
+    "playerStatMeasuredGames": "Games with data",
+    "playerStatTotal": "Total",
+    "playerStatPerGame": "Average per game",
+    "playerStatHistorical": "Historical",
     "playerTeamsTab": "Teams",
     "primaryPlayerTeam": "Primary team",
     "noPlayerTeams": "No team assignments in this club.",

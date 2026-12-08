@@ -1,6 +1,13 @@
 {
   "ui": {
     "playerProfileTab": "Profil",
+    "playerStatTab": "Statistik",
+    "playerStatScopeHint": "Registrerat i klubbens avslutade matcher. Saknade värden räknas inte som noll.",
+    "playerStatNoMeasurements": "Inga värden har registrerats för det här valet.",
+    "playerStatMeasuredGames": "Matcher med värde",
+    "playerStatTotal": "Totalt",
+    "playerStatPerGame": "Snitt per match",
+    "playerStatHistorical": "Historiskt",
     "playerTeamsTab": "Lag",
     "primaryPlayerTeam": "Primärt lag",
     "noPlayerTeams": "Inga lagtillhörigheter i klubben.",

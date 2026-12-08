@@ -197,7 +197,20 @@ jobs:
               jq -r '.sha // empty')" || return 1
             [[ "$deployed" == "$GITHUB_SHA" ]] || return 1
             curl -fsS --max-time 10 "https://app.squadhub.cloud/api/v1/clubs?limit=1" |
-              jq -e '.items | type == "array"' >/dev/null
+              jq -e '.items | type == "array"' >/dev/null || return 1
+            verify_mcp
+          }
+
+          verify_mcp() {
+            local base="https://app.squadhub.cloud"
+            curl -fsS --max-time 10 "$base/api/v1/auth/mcp/resource" |
+              jq -e --arg resource "$base/api/v1/mcp" '.resource == $resource' >/dev/null || return 1
+            curl -fsS --max-time 10 "$base/api/v1/auth/mcp/.well-known/openid-configuration" |
+              jq -e --arg issuer "$base/api/v1/auth/mcp" '.issuer == $issuer and .authorization_response_iss_parameter_supported' >/dev/null || return 1
+            curl -fsS --max-time 10 "$base/api/v1/mcp" \
+              -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+              -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' |
+              jq -e 'any(.result.tools[]; .name == "update_team")' >/dev/null
           }
 
           for attempt in {1..10}; do

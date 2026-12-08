@@ -93,28 +93,28 @@ export function registerGamesRoutes(app: FastifyInstance, pool: Pool, auth: Admi
   const reader = createGamesRepository(pool);
   const service = createGameMutationService(pool, auth.memberships);
 
-  app.get('/api/v1/seasons',
-    mcpTool('list_seasons', 'List seasons, optionally by sport and date.', { query: seasonsQuery }),
-    async (request) => {
-      const q = seasonsQuery.parse(request.query);
-      return { items: await reader.listSeasons(q.sportCode, q.asOf) };
-    });
-  app.get<{ Params: { id: string } }>('/api/v1/seasons/:id/phases',
-    mcpTool('list_season_phases', 'List the phases of a season by season UUID.'),
-    async (request) => ({
-      items: await reader.listPhases(uuid.parse(request.params.id)),
-    }));
-  app.get('/api/v1/competitions',
-    mcpTool('list_competitions', 'List competitions, optionally filtered by season.', { query: seasonFilter }),
-    async (request) => {
-      const { seasonId } = seasonFilter.parse(request.query);
-      return { items: await reader.listCompetitions(seasonId) };
-    });
-  app.get<{ Params: { id: string } }>('/api/v1/competition-seasons/:id/entries',
-    mcpTool('list_competition_entries', 'List public team entries by competition-season UUID.'),
-    async (request) => ({
-      items: await reader.listEntries(uuid.parse(request.params.id)),
-    }));
+  app.get('/api/v1/seasons', mcpTool(
+    'list_seasons', 'List seasons, optionally by sport and date.', { query: seasonsQuery },
+  ), async (request) => {
+    const q = seasonsQuery.parse(request.query);
+    return { items: await reader.listSeasons(q.sportCode, q.asOf) };
+  });
+  app.get<{ Params: { id: string } }>('/api/v1/seasons/:id/phases', mcpTool(
+    'list_season_phases', 'List the phases of a season by season UUID.',
+  ), async (request) => ({
+    items: await reader.listPhases(uuid.parse(request.params.id)),
+  }));
+  app.get('/api/v1/competitions', mcpTool(
+    'list_competitions', 'List competitions, optionally filtered by season.', { query: seasonFilter },
+  ), async (request) => {
+    const { seasonId } = seasonFilter.parse(request.query);
+    return { items: await reader.listCompetitions(seasonId) };
+  });
+  app.get<{ Params: { id: string } }>('/api/v1/competition-seasons/:id/entries', mcpTool(
+    'list_competition_entries', 'List public team entries by competition-season UUID.',
+  ), async (request) => ({
+    items: await reader.listEntries(uuid.parse(request.params.id)),
+  }));
   app.get<{ Params: { id: string } }>(
     '/api/v1/admin/competition-seasons/:id/entries',
     mcpTool('list_managed_competition_entries', 'List team entries for an accessible club by competition-season UUID.', { query: clubQuery }),
@@ -126,119 +126,119 @@ export function registerGamesRoutes(app: FastifyInstance, pool: Pool, auth: Admi
         { type: 'club', id: clubId }, auth.memberships);
       return { items: await reader.listEntries(id, false, clubId) };
     });
-  app.get('/api/v1/games',
-    mcpTool('list_games', 'List public games and results with optional team, club, and season filters.', { query: filters }),
-    async (request) => {
-      const f = filters.parse(request.query);
-      return response(await reader.listGames(f), f.limit, f.offset);
-    });
-  app.get<{ Params: { id: string } }>('/api/v1/games/:id',
-    mcpTool('get_game', 'Read a public game and its score breakdown by game UUID.'),
-    async (request, reply) => {
-      const id = uuid.parse(request.params.id);
-      const game = await reader.getGame(id);
-      if (!game) return reply.status(404).send({ error: { code: 'GAME_NOT_FOUND' } });
-      return { ...game, periods: await reader.getPeriods(id) };
-    });
-  app.get<{ Params: { id: string } }>('/api/v1/teams/:id/results/summary',
-    mcpTool('get_team_results_summary', 'Read a public results summary by team UUID.', { query: seasonFilter }),
-    async (request, reply) => {
-      const id = uuid.parse(request.params.id);
-      const { seasonId } = seasonFilter.parse(request.query);
-      const visible = await pool.query(
-        'SELECT 1 FROM teams t JOIN clubs c ON c.id=t.club_id ' +
-        'WHERE t.id=$1 AND c.is_published AND t.is_active',
-        [id],
-      );
-      if (!visible.rowCount) return reply.status(404).send({ error: { code: 'TEAM_NOT_FOUND' } });
-      return reader.getTeamStats(id, seasonId);
-    });
+  app.get('/api/v1/games', mcpTool(
+    'list_games', 'List public games and results with optional team, club, and season filters.', { query: filters },
+  ), async (request) => {
+    const f = filters.parse(request.query);
+    return response(await reader.listGames(f), f.limit, f.offset);
+  });
+  app.get<{ Params: { id: string } }>('/api/v1/games/:id', mcpTool(
+    'get_game', 'Read a public game and its score breakdown by game UUID.',
+  ), async (request, reply) => {
+    const id = uuid.parse(request.params.id);
+    const game = await reader.getGame(id);
+    if (!game) return reply.status(404).send({ error: { code: 'GAME_NOT_FOUND' } });
+    return { ...game, periods: await reader.getPeriods(id) };
+  });
+  app.get<{ Params: { id: string } }>('/api/v1/teams/:id/results/summary', mcpTool(
+    'get_team_results_summary', 'Read a public results summary by team UUID.', { query: seasonFilter },
+  ), async (request, reply) => {
+    const id = uuid.parse(request.params.id);
+    const { seasonId } = seasonFilter.parse(request.query);
+    const visible = await pool.query(
+      'SELECT 1 FROM teams t JOIN clubs c ON c.id=t.club_id ' +
+      'WHERE t.id=$1 AND c.is_published AND t.is_active',
+      [id],
+    );
+    if (!visible.rowCount) return reply.status(404).send({ error: { code: 'TEAM_NOT_FOUND' } });
+    return reader.getTeamStats(id, seasonId);
+  });
 
-  app.get('/api/v1/admin/games',
-    mcpTool('list_managed_games', 'List accessible games including unpublished games. Non-admin users must supply a club UUID.', { query: filters }),
-    async (request) => {
-      const actor = await authenticateRequest(auth, request);
-      const f = filters.parse(request.query);
-      if (!f.clubId && !actor.systemAdmin) throw new AuthorizationError(403, 'CLUB_SCOPE_REQUIRED');
-      if (f.clubId) {
-        await requireAction(actor, 'club.read',
-          { type: 'club', id: f.clubId }, auth.memberships);
-      }
-      const scoped = actor.systemAdmin ? f : { ...f, organizerClubId: f.clubId };
-      return response(await reader.listGames(scoped, false), f.limit, f.offset);
-    });
-  app.get<{ Params: { id: string } }>('/api/v1/admin/games/:id',
-    mcpTool('get_managed_game', 'Read an accessible game and its score breakdown by game UUID.'),
-    async (request, reply) => {
-      const actor = await authenticateRequest(auth, request);
-      const id = uuid.parse(request.params.id);
-      const game = await reader.getGame(id, false);
-      if (!game) return reply.status(404).send({ error: { code: 'GAME_NOT_FOUND' } });
-      await requireAction(actor, 'game.read',
-        { type: 'game', id, clubId: game.organizerClubId }, auth.memberships);
-      return { ...game, periods: await reader.getPeriods(id) };
-    });
-  app.post('/api/v1/admin/games',
-    mcpTool('create_game', 'Schedule a game or record a game result.', { body: gameSchema }),
-    async (request, reply) => {
-      const actor = await authenticateRequest(auth, request);
-      const game = await service.createGame(actor, gameSchema.parse(request.body));
-      return reply.status(201).send(game);
-    });
-  app.put<{ Params: { id: string } }>('/api/v1/admin/games/:id',
-    mcpTool('update_game', 'Update a game, its score, or its publication by game UUID.', { body: gameSchema }),
-    async (request, reply) => {
-      const actor = await authenticateRequest(auth, request);
-      const game = await service.updateGame(actor, uuid.parse(request.params.id),
-        gameSchema.parse(request.body));
-      return game ?? reply.status(404).send({ error: { code: 'GAME_NOT_FOUND' } });
-    });
-  app.delete<{ Params: { id: string } }>('/api/v1/admin/games/:id',
-    mcpTool('delete_game', 'Delete a game by game UUID.'),
-    async (request, reply) => {
-      const actor = await authenticateRequest(auth, request);
-      const removed = await service.deleteGame(actor, uuid.parse(request.params.id));
-      return removed ? reply.status(204).send() :
-        reply.status(404).send({ error: { code: 'GAME_NOT_FOUND' } });
-    });
+  app.get('/api/v1/admin/games', mcpTool(
+    'list_managed_games', 'List accessible games including unpublished games. Non-admin users must supply a club UUID.', { query: filters },
+  ), async (request) => {
+    const actor = await authenticateRequest(auth, request);
+    const f = filters.parse(request.query);
+    if (!f.clubId && !actor.systemAdmin) throw new AuthorizationError(403, 'CLUB_SCOPE_REQUIRED');
+    if (f.clubId) {
+      await requireAction(actor, 'club.read',
+        { type: 'club', id: f.clubId }, auth.memberships);
+    }
+    const scoped = actor.systemAdmin ? f : { ...f, organizerClubId: f.clubId };
+    return response(await reader.listGames(scoped, false), f.limit, f.offset);
+  });
+  app.get<{ Params: { id: string } }>('/api/v1/admin/games/:id', mcpTool(
+    'get_managed_game', 'Read an accessible game and its score breakdown by game UUID.',
+  ), async (request, reply) => {
+    const actor = await authenticateRequest(auth, request);
+    const id = uuid.parse(request.params.id);
+    const game = await reader.getGame(id, false);
+    if (!game) return reply.status(404).send({ error: { code: 'GAME_NOT_FOUND' } });
+    await requireAction(actor, 'game.read',
+      { type: 'game', id, clubId: game.organizerClubId }, auth.memberships);
+    return { ...game, periods: await reader.getPeriods(id) };
+  });
+  app.post('/api/v1/admin/games', mcpTool(
+    'create_game', 'Schedule a game or record a game result.', { body: gameSchema },
+  ), async (request, reply) => {
+    const actor = await authenticateRequest(auth, request);
+    const game = await service.createGame(actor, gameSchema.parse(request.body));
+    return reply.status(201).send(game);
+  });
+  app.put<{ Params: { id: string } }>('/api/v1/admin/games/:id', mcpTool(
+    'update_game', 'Update a game, its score, or its publication by game UUID.', { body: gameSchema },
+  ), async (request, reply) => {
+    const actor = await authenticateRequest(auth, request);
+    const game = await service.updateGame(actor, uuid.parse(request.params.id),
+      gameSchema.parse(request.body));
+    return game ?? reply.status(404).send({ error: { code: 'GAME_NOT_FOUND' } });
+  });
+  app.delete<{ Params: { id: string } }>('/api/v1/admin/games/:id', mcpTool(
+    'delete_game', 'Delete a game by game UUID.',
+  ), async (request, reply) => {
+    const actor = await authenticateRequest(auth, request);
+    const removed = await service.deleteGame(actor, uuid.parse(request.params.id));
+    return removed ? reply.status(204).send() :
+      reply.status(404).send({ error: { code: 'GAME_NOT_FOUND' } });
+  });
 
-  app.post('/api/v1/admin/seasons',
-    mcpTool('create_season', 'Create a season for a sport.', { body: seasonInput }),
-    async (request, reply) => {
-      const actor = await authenticateRequest(auth, request);
-      const id = await service.createSeason(actor, seasonInput.parse(request.body));
-      return reply.status(201).send({ id });
-    });
-  app.post<{ Params: { id: string } }>('/api/v1/admin/seasons/:id/phases',
-    mcpTool('create_season_phase', 'Add a phase to a season by season UUID.', { body: phaseInput }),
-    async (request, reply) => {
-      const actor = await authenticateRequest(auth, request);
-      const id = await service.addSeasonPhase(actor, uuid.parse(request.params.id),
-        phaseInput.parse(request.body));
-      return reply.status(201).send({ id });
-    });
-  app.post('/api/v1/admin/competitions',
-    mcpTool('create_competition', 'Create a competition.', { body: competitionInput }),
-    async (request, reply) => {
-      const actor = await authenticateRequest(auth, request);
-      const id = await service.createCompetition(actor, competitionInput.parse(request.body));
-      return reply.status(201).send({ id });
-    });
-  app.post<{ Params: { id: string } }>('/api/v1/admin/competitions/:id/seasons',
-    mcpTool('create_competition_season', 'Add a season to a competition by competition UUID.', { body: competitionSeasonInput }),
-    async (request, reply) => {
-      const actor = await authenticateRequest(auth, request);
-      const input = competitionSeasonInput.parse(request.body);
-      const id = await service.addCompetitionSeason(actor, uuid.parse(request.params.id), input);
-      return reply.status(201).send({ id });
-    });
-  app.post<{ Params: { id: string } }>('/api/v1/admin/competition-seasons/:id/entries',
-    mcpTool('register_competition_team', 'Register a club team by competition-season UUID.', { body: competitionEntryInput }),
-    async (request, reply) => {
-      const actor = await authenticateRequest(auth, request);
-      const { teamId } = competitionEntryInput.parse(request.body);
-      const saved = await service.registerTeam(actor, uuid.parse(request.params.id), teamId);
-      return saved ? reply.status(201).send({ teamId }) :
-        reply.status(404).send({ error: { code: 'TEAM_NOT_FOUND' } });
-    });
+  app.post('/api/v1/admin/seasons', mcpTool(
+    'create_season', 'Create a season for a sport.', { body: seasonInput },
+  ), async (request, reply) => {
+    const actor = await authenticateRequest(auth, request);
+    const id = await service.createSeason(actor, seasonInput.parse(request.body));
+    return reply.status(201).send({ id });
+  });
+  app.post<{ Params: { id: string } }>('/api/v1/admin/seasons/:id/phases', mcpTool(
+    'create_season_phase', 'Add a phase to a season by season UUID.', { body: phaseInput },
+  ), async (request, reply) => {
+    const actor = await authenticateRequest(auth, request);
+    const id = await service.addSeasonPhase(actor, uuid.parse(request.params.id),
+      phaseInput.parse(request.body));
+    return reply.status(201).send({ id });
+  });
+  app.post('/api/v1/admin/competitions', mcpTool(
+    'create_competition', 'Create a competition.', { body: competitionInput },
+  ), async (request, reply) => {
+    const actor = await authenticateRequest(auth, request);
+    const id = await service.createCompetition(actor, competitionInput.parse(request.body));
+    return reply.status(201).send({ id });
+  });
+  app.post<{ Params: { id: string } }>('/api/v1/admin/competitions/:id/seasons', mcpTool(
+    'create_competition_season', 'Add a season to a competition by competition UUID.', { body: competitionSeasonInput },
+  ), async (request, reply) => {
+    const actor = await authenticateRequest(auth, request);
+    const input = competitionSeasonInput.parse(request.body);
+    const id = await service.addCompetitionSeason(actor, uuid.parse(request.params.id), input);
+    return reply.status(201).send({ id });
+  });
+  app.post<{ Params: { id: string } }>('/api/v1/admin/competition-seasons/:id/entries', mcpTool(
+    'register_competition_team', 'Register a club team by competition-season UUID.', { body: competitionEntryInput },
+  ), async (request, reply) => {
+    const actor = await authenticateRequest(auth, request);
+    const { teamId } = competitionEntryInput.parse(request.body);
+    const saved = await service.registerTeam(actor, uuid.parse(request.params.id), teamId);
+    return saved ? reply.status(201).send({ teamId }) :
+      reply.status(404).send({ error: { code: 'TEAM_NOT_FOUND' } });
+  });
 }

@@ -67,83 +67,83 @@ export function registerMaintenanceRoutes(
     async () => {
     return { items: await catalog.listSportTypes() };
   });
-  app.get('/api/v1/age-groups',
-    mcpTool('list_age_groups', 'List age groups for a sport.', { query: ageGroupsQuery }),
-    async (request) => {
-      const query = ageGroupsQuery.parse(request.query);
-      return { items: await catalog.listAgeGroups(query.sportTypeId) };
-    });
+  app.get('/api/v1/age-groups', mcpTool(
+    'list_age_groups', 'List age groups for a sport.', { query: ageGroupsQuery },
+  ), async (request) => {
+    const query = ageGroupsQuery.parse(request.query);
+    return { items: await catalog.listAgeGroups(query.sportTypeId) };
+  });
 
-  app.get('/api/v1/me',
-    mcpTool('get_my_permissions', 'Read your SquadHub account UUID, system role, and roles by club.'),
-    async (request) => {
-      const actor = await authenticateRequest(auth, request);
-      return {
-        userId: actor.id,
-        systemAdmin: actor.systemAdmin,
-        clubRoles: await auth.listClubRoles(actor),
-      };
-    });
+  app.get('/api/v1/me', mcpTool(
+    'get_my_permissions', 'Read your SquadHub account UUID, system role, and roles by club.',
+  ), async (request) => {
+    const actor = await authenticateRequest(auth, request);
+    return {
+      userId: actor.id,
+      systemAdmin: actor.systemAdmin,
+      clubRoles: await auth.listClubRoles(actor),
+    };
+  });
 
-  app.post('/api/v1/admin/clubs',
-    mcpTool('create_club', 'Create a club and its branding.', { body: newClubSchema }),
-    async (request, reply) => {
-      const actor = await authenticateRequest(auth, request);
-      const input = newClubSchema.parse(request.body);
-      const club = await catalog.createClub(actor, input);
-      return reply.status(201).send(club);
-    });
+  app.post('/api/v1/admin/clubs', mcpTool(
+    'create_club', 'Create a club and its branding.', { body: newClubSchema },
+  ), async (request, reply) => {
+    const actor = await authenticateRequest(auth, request);
+    const input = newClubSchema.parse(request.body);
+    const club = await catalog.createClub(actor, input);
+    return reply.status(201).send(club);
+  });
 
-  app.put<{ Params: { id: string } }>('/api/v1/admin/clubs/:id',
-    mcpTool('update_club', 'Update a club by club UUID.', { body: clubSchema }),
-    async (request, reply) => {
-      const actor = await authenticateRequest(auth, request);
-      const id = uuid.parse(request.params.id);
-      const input = clubSchema.parse(request.body);
-      const club = await catalog.updateClub(actor, id, input);
-      if (!club) return reply.status(404).send({ error: { code: 'CLUB_NOT_FOUND' } });
-      return club;
-    });
+  app.put<{ Params: { id: string } }>('/api/v1/admin/clubs/:id', mcpTool(
+    'update_club', 'Update a club by club UUID.', { body: clubSchema },
+  ), async (request, reply) => {
+    const actor = await authenticateRequest(auth, request);
+    const id = uuid.parse(request.params.id);
+    const input = clubSchema.parse(request.body);
+    const club = await catalog.updateClub(actor, id, input);
+    if (!club) return reply.status(404).send({ error: { code: 'CLUB_NOT_FOUND' } });
+    return club;
+  });
 
-  app.put<{ Params: { id: string } }>('/api/v1/admin/clubs/:id/publication',
-    mcpTool('set_club_publication', 'Publish or unpublish a club by club UUID.', { body: publicationInput }),
-    async (request, reply) => {
-      const actor = await authenticateRequest(auth, request);
-      const id = uuid.parse(request.params.id);
-      const { published } = publicationInput.parse(request.body);
-      const club = await catalog.setClubPublication(actor, id, published);
-      if (!club) return reply.status(404).send({ error: { code: 'CLUB_NOT_FOUND' } });
-      return club;
-    });
+  app.put<{ Params: { id: string } }>('/api/v1/admin/clubs/:id/publication', mcpTool(
+    'set_club_publication', 'Publish or unpublish a club by club UUID.', { body: publicationInput },
+  ), async (request, reply) => {
+    const actor = await authenticateRequest(auth, request);
+    const id = uuid.parse(request.params.id);
+    const { published } = publicationInput.parse(request.body);
+    const club = await catalog.setClubPublication(actor, id, published);
+    if (!club) return reply.status(404).send({ error: { code: 'CLUB_NOT_FOUND' } });
+    return club;
+  });
 
-  app.post<{ Params: { id: string } }>('/api/v1/admin/clubs/:id/teams',
-    mcpTool('create_team', 'Create a team for a club by club UUID.', { body: teamDraftSchema }),
-    async (request, reply) => {
-      const actor = await authenticateRequest(auth, request);
-      const clubId = uuid.parse(request.params.id);
-      const input = teamSchema.parse(request.body);
-      const team = await catalog.createTeam(actor, clubId, input);
-      return reply.status(201).send(team);
-    });
+  app.post<{ Params: { id: string } }>('/api/v1/admin/clubs/:id/teams', mcpTool(
+    'create_team', 'Create a team for a club by club UUID.', { body: teamDraftSchema },
+  ), async (request, reply) => {
+    const actor = await authenticateRequest(auth, request);
+    const clubId = uuid.parse(request.params.id);
+    const input = teamSchema.parse(request.body);
+    const team = await catalog.createTeam(actor, clubId, input);
+    return reply.status(201).send(team);
+  });
 
-  app.get<{ Params: { id: string } }>('/api/v1/admin/teams/:id',
-    mcpTool('get_managed_team', 'Read a team and its edit settings by team UUID.'),
-    async (request, reply) => {
-      const actor = await authenticateRequest(auth, request);
-      const id = uuid.parse(request.params.id);
-      const team = await catalog.getTeamEditor(actor, id);
-      if (!team) return reply.status(404).send({ error: { code: 'TEAM_NOT_FOUND' } });
-      return team;
-    });
+  app.get<{ Params: { id: string } }>('/api/v1/admin/teams/:id', mcpTool(
+    'get_managed_team', 'Read a team and its edit settings by team UUID.',
+  ), async (request, reply) => {
+    const actor = await authenticateRequest(auth, request);
+    const id = uuid.parse(request.params.id);
+    const team = await catalog.getTeamEditor(actor, id);
+    if (!team) return reply.status(404).send({ error: { code: 'TEAM_NOT_FOUND' } });
+    return team;
+  });
 
-  app.put<{ Params: { id: string } }>('/api/v1/admin/teams/:id',
-    mcpTool('update_team', 'Update a team by team UUID.', { body: teamDraftSchema }),
-    async (request, reply) => {
-      const actor = await authenticateRequest(auth, request);
-      const id = uuid.parse(request.params.id);
-      const input = teamSchema.parse(request.body);
-      const team = await catalog.updateTeam(actor, id, input);
-      if (!team) return reply.status(404).send({ error: { code: 'TEAM_NOT_FOUND' } });
-      return team;
-    });
+  app.put<{ Params: { id: string } }>('/api/v1/admin/teams/:id', mcpTool(
+    'update_team', 'Update a team by team UUID.', { body: teamDraftSchema },
+  ), async (request, reply) => {
+    const actor = await authenticateRequest(auth, request);
+    const id = uuid.parse(request.params.id);
+    const input = teamSchema.parse(request.body);
+    const team = await catalog.updateTeam(actor, id, input);
+    if (!team) return reply.status(404).send({ error: { code: 'TEAM_NOT_FOUND' } });
+    return team;
+  });
 }

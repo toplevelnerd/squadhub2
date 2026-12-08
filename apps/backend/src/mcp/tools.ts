@@ -25,9 +25,15 @@ const pathParameter = /:([a-zA-Z]\w*)/g;
 const securitySchemes = [{ type: 'oauth2', scopes: [mcpScope] }];
 const paramsSchema = z.object({ name: z.string(), arguments: z.unknown().optional() });
 
+type ToolMethod = 'GET' | 'POST' | 'PUT' | 'DELETE';
+
+function isToolMethod(method: RouteOptions['method']): method is ToolMethod {
+  return method === 'GET' || method === 'POST' || method === 'PUT' || method === 'DELETE';
+}
+
 function registerTool(app: FastifyInstance, route: RouteOptions, config: ToolConfig) {
   const method = route.method;
-  if (method !== 'GET' && method !== 'POST' && method !== 'PUT' && method !== 'DELETE') {
+  if (!isToolMethod(method)) {
     throw new Error('Unsupported HTTP method for SquadHub MCP tool');
   }
 

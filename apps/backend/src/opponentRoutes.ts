@@ -17,15 +17,15 @@ const missing = { error: { code: 'OPPONENT_NOT_FOUND' } };
 export function registerOpponentRoutes(app: FastifyInstance, pool: Pick<Pool, 'query'>, auth: AdminAuthentication) {
   const service = createOpponentService(pool);
   type Params = { clubId: string; opponentId?: string; teamId?: string };
-  app.get<{ Params: Params }>(base,
-    mcpTool('list_opponents', 'List external opponents and their teams for an accessible club.'),
-    async (request) => {
-      const clubId = uuid.parse(request.params.clubId);
-      const actor = await authenticateRequest(auth, request);
-      await requireAction(actor, 'opponent.read',
-        { type: 'opponent', clubId, id: clubId }, auth.memberships);
-      return { items: await service.list(clubId) };
-    });
+  app.get<{ Params: Params }>(base, mcpTool(
+    'list_opponents', 'List external opponents and their teams for an accessible club.',
+  ), async (request) => {
+    const clubId = uuid.parse(request.params.clubId);
+    const actor = await authenticateRequest(auth, request);
+    await requireAction(actor, 'opponent.read',
+      { type: 'opponent', clubId, id: clubId }, auth.memberships);
+    return { items: await service.list(clubId) };
+  });
   for (const team of [false, true]) {
     const collection = team ? base + '/:opponentId/teams' : base;
     const item = team ? collection + '/:teamId' : base + '/:opponentId';

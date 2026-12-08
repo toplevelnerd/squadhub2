@@ -70,6 +70,20 @@ describe('competition and game publication boundaries', () => {
       expect(games[0].resultFormat).toEqual({ mode: 'sum', unit: 'quarter', regularCount: 4 });
       expect(games[0].shootout).toBeNull();
       const fixtureId = fixtureResult.rows[0].id;
+      await client.query(
+        "INSERT INTO club_stat_metrics (club_id,code,label,scope,unit,enabled) VALUES ($1,'shots','Shots','team','count',true)",
+        [homeId]);
+      await client.query(
+        "INSERT INTO game_stat_values (game_id,team_id,club_id,metric_code,value) VALUES ($1,$2,$3,'shots',0)",
+        [fixtureId, homeTeamId, homeId]);
+      expect((await client.query<{ value: number }>(
+        'SELECT value::float8 AS value FROM game_stat_values WHERE game_id=$1', [fixtureId])).rows)
+        .toEqual([{ value: 0 }]);
+      await client.query('SAVEPOINT invalid_stats_club');
+      await expect(client.query(
+        "INSERT INTO game_stat_values (game_id,team_id,club_id,metric_code,value) VALUES ($1,$2,$3,'shots',2)",
+        [fixtureId, awayTeamId, homeId])).rejects.toMatchObject({ code: '23514' });
+      await client.query('ROLLBACK TO SAVEPOINT invalid_stats_club');
       const format = { mode: 'sum', unit: 'half', regularCount: 2 };
       await client.query('UPDATE games SET result_format=$2 WHERE id=$1', [fixtureId, format]);
       expect((await reader.getGame(fixtureId))?.resultFormat).toEqual(format);

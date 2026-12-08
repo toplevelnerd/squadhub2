@@ -3,6 +3,7 @@ import { registerOpponentRoutes } from '../opponentRoutes.js';
 import { AuthorizationError } from '../authorization/policy.js';
 import pg, { type PoolClient } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createPlayerStatisticsRepository } from '../repositories/playerStatisticsRepository.js';
 import { createGamesRepository } from '../repositories/gamesRepository.js';
 
 let pool: pg.Pool;
@@ -75,24 +76,6 @@ describe('competition and game publication boundaries', () => {
       expect(games[0].resultFormat).toEqual({ mode: 'sum', unit: 'quarter', regularCount: 4 });
       expect(games[0].shootout).toBeNull();
       const fixtureId = fixtureResult.rows[0].id;
-      const player = (await client.query<{ id: string }>(
-        "INSERT INTO players (first_name,last_name) VALUES ('Youth','Example') RETURNING id")).rows[0].id;
-      await client.query('INSERT INTO player_home_club_periods (player_id,club_id,valid_from) VALUES ($1,$2,$3)',
-        [player, homeId, '2026-01-01']);
-      await client.query(
-        'INSERT INTO player_team_memberships (player_id,team_id,season_id,is_primary) VALUES ($1,$2,$3,true)',
-        [player, homeTeamId, seasonId]);
-      await expect(reader.getRosterPlayerPoints(homeTeamId, homeId, seasonId, player)).resolves.toEqual({});
-      await client.query(
-        "INSERT INTO club_stat_metrics (club_id,code,label,scope,unit,enabled) VALUES ($1,'points','Points','player','count',true)",
-        [homeId]);
-      await client.query(
-        "INSERT INTO game_stat_values (game_id,team_id,club_id,player_id,metric_code,value) VALUES ($1,$2,$3,$4,'points',0)",
-        [fixtureId, homeTeamId, homeId, player]);
-      await expect(reader.getRosterPlayerPoints(homeTeamId, homeId, seasonId, player))
-        .resolves.toEqual({ [fixtureId]: 0 });
-      await expect(reader.getRosterPlayerPoints(awayTeamId, awayId, seasonId, player)).resolves.toBeNull();
-      await expect(reader.getRosterPlayerPoints(homeTeamId, homeId, crypto.randomUUID(), player)).resolves.toBeNull();
       await client.query(
         "INSERT INTO club_stat_metrics (club_id,code,label,scope,unit,enabled) VALUES ($1,'shots','Shots','team','count',true)",
         [homeId]);
@@ -107,6 +90,51 @@ describe('competition and game publication boundaries', () => {
         "INSERT INTO game_stat_values (game_id,team_id,club_id,metric_code,value) VALUES ($1,$2,$3,'shots',2)",
         [fixtureId, awayTeamId, homeId])).rejects.toMatchObject({ code: '23514' });
       await client.query('ROLLBACK TO SAVEPOINT invalid_stats_club');
+      // A youth player who has game records in two clubs must only be summarized
+      // in the requested club. A recorded zero still counts as one measured game.
+      const playerId = (await client.query<{ id: string }>(
+        "INSERT INTO players (first_name,last_name) VALUES ('Test','Player') RETURNING id",
+      )).rows[0].id;
+      await client.query(
+        "INSERT INTO club_stat_metrics (club_id,code,label,scope,unit,enabled) VALUES " +
+          "($1,'points','Points','player','count',true),($2,'points','Points','player','count',true)," +
+          "($1,'accuracy','Accuracy','player','percent',true)",
+        [homeId, awayId]);
+      await client.query(
+        "INSERT INTO game_stat_values (game_id,team_id,club_id,player_id,metric_code,value) VALUES " +
+          "($1,$2,$3,$4,'points',0),($1,$5,$6,$4,'points',12),($1,$2,$3,$4,'accuracy',60)",
+        [fixtureId, homeTeamId, homeId, playerId, awayTeamId, awayId]);
+      await client.query("UPDATE club_stat_metrics SET enabled=false WHERE club_id=$1 AND code='accuracy'", [homeId]);
+      const playerStatistics = createPlayerStatisticsRepository(client);
+      const personal = await playerStatistics.getSummary(homeId, playerId, seasonId);
+      expect(personal.seasons).toEqual([{ id: seasonId, label: '2026/27' }]);
+      expect(personal.metrics).toEqual(expect.arrayContaining([
+        expect.objectContaining({ code: 'points', games: 1, total: 0, average: 0 }),
+        expect.objectContaining({ code: 'accuracy', enabled: false, games: 1, total: null, average: 60 }),
+        expect.objectContaining({ code: 'assists', games: 0, total: null, average: null }),
+      ]));
+      expect(personal.metrics).not.toEqual(expect.arrayContaining([expect.objectContaining({ code: 'shots' })]));
+      const otherSeason = await playerStatistics.getSummary(homeId, playerId, crypto.randomUUID());
+      expect(otherSeason.metrics.find(({ code }) => code === 'points'))
+        .toMatchObject({ games: 0, total: null, average: null });
+
+      const player = (await client.query<{ id: string }>(
+        "INSERT INTO players (first_name,last_name) VALUES ('Youth','Example') RETURNING id")).rows[0].id;
+      await client.query('INSERT INTO player_home_club_periods (player_id,club_id,valid_from) VALUES ($1,$2,$3)',
+        [player, homeId, '2026-01-01']);
+      await client.query(
+        'INSERT INTO player_team_memberships (player_id,team_id,season_id,is_primary) VALUES ($1,$2,$3,true)',
+        [player, homeTeamId, seasonId]);
+      await expect(reader.getRosterPlayerScoring(homeTeamId, homeId, seasonId, player, 'points')).resolves.toEqual({});
+      await client.query(
+        "INSERT INTO game_stat_values (game_id,team_id,club_id,player_id,metric_code,value) VALUES ($1,$2,$3,$4,'points',0)",
+        [fixtureId, homeTeamId, homeId, player]);
+      await expect(reader.getRosterPlayerScoring(homeTeamId, homeId, seasonId, player, 'points'))
+        .resolves.toEqual({ [fixtureId]: 0 });
+      await expect(reader.getRosterPlayerScoring(homeTeamId, homeId, seasonId, player, 'goals')).resolves.toEqual({});
+      await expect(reader.getRosterPlayerScoring(awayTeamId, awayId, seasonId, player, 'points')).resolves.toBeNull();
+      await expect(reader.getRosterPlayerScoring(homeTeamId, homeId, crypto.randomUUID(), player, 'points')).resolves.toBeNull();
+
       const format = { mode: 'sum', unit: 'half', regularCount: 2 };
       await client.query('UPDATE games SET result_format=$2 WHERE id=$1', [fixtureId, format]);
       expect((await reader.getGame(fixtureId))?.resultFormat).toEqual(format);
@@ -117,6 +145,8 @@ describe('competition and game publication boundaries', () => {
       await client.query(
         "UPDATE games SET status='cancelled', home_score=NULL, away_score=NULL WHERE id=$1", [fixtureId]);
       expect(await reader.getGame(fixtureId)).toMatchObject({ ruling, homeScore: null, awayScore: null });
+      expect((await playerStatistics.getSummary(homeId, playerId, seasonId)).metrics.find(({ code }) => code === 'points'))
+        .toMatchObject({ games: 0, total: null, average: null });
       await client.query('ROLLBACK TO SAVEPOINT ruling_without_played_score');
       await client.query('SAVEPOINT invalid_result');
       await expect(client.query('UPDATE games SET shootout_home_score=5 WHERE id=$1', [fixtureId]))

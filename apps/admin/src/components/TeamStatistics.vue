@@ -15,9 +15,14 @@ const failed = ref(false);
 const playerBusy = ref(false);
 const playerFailed = ref(false);
 const playerSeries = ref<NonNullable<TeamResultsSummary['playerSeries']>>([]);
+const playerMetric = ref<TeamResultsSummary['playerMetric']>();
 const playerName = computed(() => props.player ? props.player.firstName + ' ' + props.player.lastName : '');
 const chartTitle = computed(() => props.player
-  ? t('ui.teamStatsPlayerChart', { player: playerName.value })
+  ? (playerMetric.value === 'goals'
+    ? t('ui.teamStatsPlayerGoals', { player: playerName.value })
+    : playerMetric.value === 'points'
+      ? t('ui.teamStatsPlayerChart', { player: playerName.value })
+      : playerName.value)
   : t('ui.teamStatsTeamChart'));
 const labels = {
   win: () => t('ui.teamStatsWin'), loss: () => t('ui.teamStatsLoss'), draw: () => t('ui.teamStatsDraw'),
@@ -54,10 +59,14 @@ watch(() => props.player?.playerId, async (id, _old, onCleanup) => {
   playerBusy.value = !!id;
   playerFailed.value = false;
   playerSeries.value = [];
+  playerMetric.value = undefined;
   if (!id) return;
   try {
     const result = await gamesApi.teamResults(props.teamId, props.seasonId, id);
-    if (valid) playerSeries.value = result.playerSeries ?? [];
+    if (valid) {
+      playerSeries.value = result.playerSeries ?? [];
+      playerMetric.value = result.playerMetric;
+    }
   } catch {
     if (valid) playerFailed.value = true;
   } finally {
@@ -67,7 +76,7 @@ watch(() => props.player?.playerId, async (id, _old, onCleanup) => {
 
 const sets = computed(() => {
   if (props.player) {
-    return [{ key: 'player', name: chartTitle.value, values: playerSeries.value.map((g) => g.points) }];
+    return [{ key: 'player', name: chartTitle.value, values: playerSeries.value.map((g) => g.value) }];
   }
   const games = data.value?.series ?? [];
   return [

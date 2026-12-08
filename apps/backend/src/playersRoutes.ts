@@ -3,6 +3,7 @@ import type { Pool } from 'pg';
 import { z } from 'zod';
 import { authenticateRequest, type AdminAuthentication } from './authorization/authService.js';
 import { requireAction } from './authorization/policy.js';
+import { createPlayerStatisticsRepository } from './repositories/playerStatisticsRepository.js';
 import { createPlayersRepository } from './repositories/playersRepository.js';
 import { createPlayerService } from './services/playersService.js';
 import { mcpTool } from './mcp/tools.js';
@@ -33,6 +34,7 @@ const memberDraft = z.strictObject({
 });
 const fromClub = z.strictObject({ clubId: uuid });
 const season = z.strictObject({ seasonId: uuid });
+const statsQuery = fromClub.extend({ seasonId: uuid.optional() });
 const historyPage = page.extend({
   seasonId: uuid.optional(),
   q: z.string().trim().max(120).optional(),
@@ -64,6 +66,7 @@ const transferReviewInput = z.strictObject({
 
 export function registerPlayerRoutes(app: FastifyInstance, pool: Pool, auth: AdminAuthentication) {
   const reader = createPlayersRepository(pool);
+  const statistics = createPlayerStatisticsRepository(pool);
   const service = createPlayerService(pool, auth.memberships);
 
   app.get<{ Params: { id: string } }>('/api/v1/clubs/:id/players', mcpTool(
@@ -144,6 +147,20 @@ export function registerPlayerRoutes(app: FastifyInstance, pool: Pool, auth: Adm
     await requireAction(actor, 'club.read',
       { type: 'club', id: player.homeClubId }, auth.memberships);
     return { items: await reader.listMemberships(id) };
+  });
+  app.get<{ Params: { id: string } }>('/api/v1/admin/players/:id/statistics', mcpTool(
+    'get_player_statistics', 'Read one player’s recorded game statistics in the active club, optionally for a season.', { query: statsQuery },
+  ), async (request, reply) => {
+    const actor = await authenticateRequest(auth, request);
+    const id = uuid.parse(request.params.id);
+    const { clubId, seasonId } = statsQuery.parse(request.query);
+    await requireAction(actor, 'club.read', { type: 'club', id: clubId }, auth.memberships);
+    const player = await reader.getPrivate(id);
+    if (!player || player.homeClubId !== clubId) {
+      return reply.status(404).send({ error: { code: 'PLAYER_NOT_FOUND' } });
+    }
+    reply.header('Cache-Control', 'private, no-store');
+    return statistics.getSummary(clubId, id, seasonId);
   });
   app.get<{ Params: { id: string } }>('/api/v1/admin/players/:id/team-history', mcpTool(
     'get_player_team_history', 'Read a managed player’s saved team and season assignments in the selected club.', { query: fromClub },

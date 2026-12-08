@@ -248,7 +248,7 @@ export function createGamesRepository(pool: Pick<Pool, 'query'>) {
         homeScore: r.home_score, awayScore: r.away_score,
       }));
     },
-    async getRosterPlayerPoints(teamId: string, clubId: string, seasonId: string, playerId: string) {
+    async getRosterPlayerScoring(teamId: string, clubId: string, seasonId: string, playerId: string, metric: 'points' | 'goals') {
       const result = await pool.query<{ points: Record<string, number> }>(`
         SELECT coalesce((
           SELECT jsonb_object_agg(v.game_id, v.value)
@@ -256,11 +256,11 @@ export function createGamesRepository(pool: Pick<Pool, 'query'>) {
           JOIN games g ON g.id=v.game_id
           JOIN competition_seasons cs ON cs.id=g.competition_season_id
           WHERE v.team_id=$1 AND v.club_id=$2 AND cs.season_id=$3
-            AND v.player_id=$4 AND v.metric_code='points'
+            AND v.player_id=$4 AND v.metric_code=$5
         ), '{}'::jsonb) AS points
         FROM player_team_memberships m JOIN teams t ON t.id=m.team_id
         WHERE m.team_id=$1 AND t.club_id=$2 AND m.season_id=$3 AND m.player_id=$4
-      `, [teamId, clubId, seasonId, playerId]);
+      `, [teamId, clubId, seasonId, playerId, metric]);
       return result.rows[0]?.points ?? null;
     },
     async getTeamStats(teamId: string, seasonId?: string, managedClubId?: string) {

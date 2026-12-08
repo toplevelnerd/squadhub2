@@ -180,17 +180,21 @@ export function registerGamesRoutes(app: FastifyInstance, pool: Pool, auth: Admi
     const actor = await authenticateRequest(auth, request);
     const id = uuid.parse(request.params.id);
     const { seasonId, playerId } = teamDashboardQuery.parse(request.query);
-    const clubId = (await pool.query<{ club_id: string }>(
-      'SELECT club_id FROM teams WHERE id=$1', [id])).rows[0]?.club_id;
-    if (!clubId) return reply.status(404).send({ error: { code: 'TEAM_NOT_FOUND' } });
+    const team = (await pool.query<{ club_id: string; sport_code: string }>(
+      'SELECT t.club_id, s.code AS sport_code FROM teams t JOIN clubs c ON c.id=t.club_id ' +
+      'JOIN sport_types s ON s.id=c.sport_type_id WHERE t.id=$1', [id])).rows[0];
+    if (!team) return reply.status(404).send({ error: { code: 'TEAM_NOT_FOUND' } });
+    const clubId = team.club_id;
     await requireAction(actor, 'team.read', { type: 'team', id, clubId }, auth.memberships);
     reply.header('Cache-Control', 'private, no-store');
     const summary = await reader.getTeamStats(id, seasonId, clubId);
     if (!playerId || !seasonId) return summary;
-    const points = await reader.getRosterPlayerPoints(id, clubId, seasonId, playerId);
-    if (!points) return reply.status(404).send({ error: { code: 'ROSTER_PLAYER_NOT_FOUND' } });
-    return { ...summary, playerSeries: (summary.series ?? []).map((game) => ({
-      gameId: game.gameId, startsAt: game.startsAt, points: points[game.gameId] ?? null,
+    const playerMetric = ['football', 'soccer', 'hockey', 'ice_hockey', 'ice-hockey', 'icehockey']
+      .includes(team.sport_code.toLowerCase()) ? 'goals' : 'points';
+    const values = await reader.getRosterPlayerScoring(id, clubId, seasonId, playerId, playerMetric);
+    if (!values) return reply.status(404).send({ error: { code: 'ROSTER_PLAYER_NOT_FOUND' } });
+    return { ...summary, playerMetric, playerSeries: (summary.series ?? []).map((game) => ({
+      gameId: game.gameId, startsAt: game.startsAt, value: values[game.gameId] ?? null,
     })) };
   });
 

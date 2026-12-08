@@ -100,7 +100,8 @@ export interface TeamResultsSummary {
   };
   recent: { gameId: string; startsAt: string; outcome: TeamMatchOutcome }[];
   series?: { gameId: string; startsAt: string; scored: number; conceded: number }[];
-  playerSeries?: { gameId: string; startsAt: string; points: number | null }[];
+  playerMetric?: 'points' | 'goals';
+  playerSeries?: { gameId: string; startsAt: string; value: number | null }[];
 }
 function enc(value: string) { return encodeURIComponent(value); }
 

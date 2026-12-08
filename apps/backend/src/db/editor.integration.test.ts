@@ -353,6 +353,11 @@ describe('authenticated MCP in PostgreSQL', () => {
       expect((await update()).json().result).toMatchObject({
         structuredContent: { id: teamId, teamName: 'Pride MCP' },
       });
+      const deniedEnrollment = await call('set_competition_participant', {
+        id: crypto.randomUUID(), body: { clubId, teamId, kind: 'own', selected: true },
+      });
+      expect(deniedEnrollment.json().result).toMatchObject({ isError: true });
+      expect(deniedEnrollment.json().result.content[0].text).toContain('ACCESS_DENIED');
       const rejected = await call('set_club_publication', { id: clubId, body: { published: true } });
       expect(rejected.json().result).toMatchObject({ isError: true });
       expect(rejected.json().result.content[0].text).toContain('ACCESS_DENIED');

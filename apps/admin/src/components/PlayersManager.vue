@@ -58,7 +58,7 @@ async function loadAssignments() {
   assignmentsBusy.value = true;
   assignmentsError.value = '';
   try {
-    const result = await playersApi.playerTeamAssignments(playerId);
+    const result = await playersApi.playerTeamAssignments(playerId, props.clubId);
     if (request === assignmentRequest) {
       assignments.value = result.items;
       assignmentsLoaded.value = true;

@@ -1,5 +1,9 @@
 {
   "ui": {
+    "playerProfileTab": "Profil",
+    "playerTeamsTab": "Teams",
+    "allPlayerTeams": "Alle Teams",
+    "visiblePlayerTeams": "Gespeicherte Zuordnungen zu Vereinen, auf die du Zugriff hast. Kader bearbeitest du im jeweiligen Team.",
     "playerTeamHistory": "Spieler-Team-Historie",
     "historySearch": "Spieler oder Team suchen",
     "currentSeason": "Aktuell",

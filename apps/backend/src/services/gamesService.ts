@@ -99,13 +99,13 @@ export function createGameMutationService(pool: Pool, memberships: MembershipLoo
           'INSERT INTO games ' +
           '(competition_season_id,home_team_id,away_team_id,organizer_club_id,' +
           'starts_at,venue,status,home_score,away_score,went_overtime,notes,is_published,' +
-          'home_opponent_team_id,away_opponent_team_id,result_format,shootout_home_score,shootout_away_score) ' +
-          'VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING id',
+          'home_opponent_team_id,away_opponent_team_id,result_format,shootout_home_score,shootout_away_score,result_ruling) ' +
+          'VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING id',
           [input.competitionSeasonId, input.homeTeamId, input.awayTeamId, home.club_id,
             input.startsAt, input.venue, input.status, input.homeScore, input.awayScore,
             input.wentOvertime, input.notes, input.published,
             input.homeOpponentTeamId ?? null, input.awayOpponentTeamId ?? null,
-            input.resultFormat ?? null, input.shootout?.homeScore ?? null, input.shootout?.awayScore ?? null],
+            input.resultFormat ?? null, input.shootout?.homeScore ?? null, input.shootout?.awayScore ?? null, input.ruling ?? null],
         );
         const gameId = result.rows[0].id;
         await writePeriods(client, gameId, input.periods);
@@ -122,9 +122,10 @@ export function createGameMutationService(pool: Pool, memberships: MembershipLoo
           home_team_id: string | null; away_team_id: string | null;
           home_opponent_team_id: string | null; away_opponent_team_id: string | null;
           result_format: GameScore['resultFormat'];
+          result_ruling: GameScore['ruling'];
           shootout_home_score: number | null; shootout_away_score: number | null;
         }>('SELECT organizer_club_id, competition_season_id, home_team_id, away_team_id, ' +
-          'home_opponent_team_id, away_opponent_team_id, result_format, shootout_home_score, shootout_away_score ' +
+          'home_opponent_team_id, away_opponent_team_id, result_format, result_ruling, shootout_home_score, shootout_away_score ' +
           'FROM games WHERE id = $1 FOR UPDATE', [id]);
         if (!existing.rows[0]) return false;
         const before = existing.rows[0];
@@ -141,21 +142,22 @@ export function createGameMutationService(pool: Pool, memberships: MembershipLoo
         const previousShootout = before.shootout_home_score != null && before.shootout_away_score != null
           ? { homeScore: before.shootout_home_score, awayScore: before.shootout_away_score } : null;
         const shootout = input.shootout === undefined ? previousShootout : input.shootout;
-        validateGameScore(home.sport_code, { ...input, resultFormat, shootout });
+        const ruling = input.ruling === undefined ? before.result_ruling ?? null : input.ruling;
+        validateGameScore(home.sport_code, { ...input, resultFormat, shootout, ruling });
         await client.query(
           'UPDATE games SET competition_season_id=$2, home_team_id=$3, away_team_id=$4,' +
           'organizer_club_id=$5, starts_at=$6, venue=$7, status=$8, home_score=$9,' +
           'away_score=$10, went_overtime=$11, notes=$12, is_published=$13,' +
           'home_opponent_team_id=$14, away_opponent_team_id=$15, result_format=$16,' +
-          'shootout_home_score=$17, shootout_away_score=$18, updated_at=now() WHERE id=$1',
+          'shootout_home_score=$17, shootout_away_score=$18, result_ruling=$19, updated_at=now() WHERE id=$1',
           [id, input.competitionSeasonId, input.homeTeamId, input.awayTeamId,
             home.club_id, input.startsAt, input.venue, input.status, input.homeScore,
             input.awayScore, input.wentOvertime, input.notes, input.published,
             input.homeOpponentTeamId ?? null, input.awayOpponentTeamId ?? null,
-            resultFormat, shootout?.homeScore ?? null, shootout?.awayScore ?? null],
+            resultFormat, shootout?.homeScore ?? null, shootout?.awayScore ?? null, ruling],
         );
         await writePeriods(client, id, input.periods);
-        await audit(client, actor, before.organizer_club_id, 'game.update', id, before, { ...input, resultFormat, shootout });
+        await audit(client, actor, before.organizer_club_id, 'game.update', id, before, { ...input, resultFormat, shootout, ruling });
         return true;
       });
       return didUpdate ? reader.getGame(id, false) : null;

@@ -123,6 +123,8 @@ describe('competition and game publication boundaries', () => {
       await client.query(
         "UPDATE games SET status='cancelled', home_score=NULL, away_score=NULL WHERE id=$1", [fixtureId]);
       expect(await reader.getGame(fixtureId)).toMatchObject({ ruling, homeScore: null, awayScore: null });
+      expect((await playerStatistics.getSummary(homeId, playerId, seasonId)).metrics.find(({ code }) => code === 'points'))
+        .toMatchObject({ games: 0, total: null, average: null });
       await client.query('ROLLBACK TO SAVEPOINT ruling_without_played_score');
       await client.query('SAVEPOINT invalid_result');
       await expect(client.query('UPDATE games SET shootout_home_score=5 WHERE id=$1', [fixtureId]))

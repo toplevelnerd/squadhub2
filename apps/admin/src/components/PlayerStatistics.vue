@@ -68,6 +68,7 @@ watch(() => [props.playerId, props.clubId, seasonId.value] as const, async ([pla
             <tr v-for="metric in statistics.metrics" :key="metric.code">
               <th scope="row">
                 {{ metric.label }}
+                <small>{{ t('ui.statUnit_' + metric.unit) }}</small>
                 <small v-if="!metric.enabled">{{ t('ui.playerStatHistorical') }}</small>
               </th>
               <td>{{ shown(metric.games) }}</td>

@@ -2,7 +2,7 @@
   "ui": {
     "playerProfileTab": "Profil",
     "playerStatTab": "Statistik",
-    "playerStatScopeHint": "Erfasst in abgeschlossenen Spielen dieses Vereins. Leere Werte zählen nicht als null.",
+    "playerStatScopeHint": "Erfasst in abgeschlossenen Spielen dieses Vereins. Fehlende Werte gehen nicht in den Durchschnitt ein.",
     "playerStatNoMeasurements": "Für diese Auswahl wurden noch keine Werte erfasst.",
     "playerStatMeasuredGames": "Spiele mit Wert",
     "playerStatTotal": "Summe",

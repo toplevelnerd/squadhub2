@@ -31,7 +31,7 @@ export function createPlayerStatisticsRepository(db: Pick<Pool, 'query'>) {
         db.query<Measurement>(`
           WITH per_game AS (
             SELECT v.game_id,v.metric_code AS code,m.unit,
-              CASE WHEN m.unit='percent' THEN avg(v.value) ELSE sum(v.value) END AS value
+              CASE WHEN m.unit IN ('count','minutes') THEN sum(v.value) ELSE avg(v.value) END AS value
             FROM game_stat_values v
             JOIN club_stat_metrics m ON m.club_id=v.club_id AND m.code=v.metric_code AND m.scope='player'
             JOIN games g ON g.id=v.game_id AND g.status='completed'
@@ -40,7 +40,7 @@ export function createPlayerStatisticsRepository(db: Pick<Pool, 'query'>) {
             GROUP BY v.game_id,v.metric_code,m.unit
           )
           SELECT code,count(*)::int AS games,
-            CASE WHEN unit='percent' THEN NULL ELSE sum(value)::float8 END AS total,
+            CASE WHEN unit IN ('count','minutes') THEN sum(value)::float8 ELSE NULL END AS total,
             avg(value)::float8 AS average
           FROM per_game GROUP BY code,unit
         `, [clubId, playerId, seasonId ?? null]),

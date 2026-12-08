@@ -86,6 +86,20 @@ export interface Game {
   shootout?: ShootoutScore | null;
   ruling?: ResultRuling | null;
 }
+export type TeamMatchOutcome = 'win' | 'loss' | 'draw';
+export interface TeamScoringAverage {
+  played: number;
+  forPerGame: number | null;
+  againstPerGame: number | null;
+}
+export interface TeamResultsSummary {
+  scoring: Record<'overall' | TeamMatchOutcome, TeamScoringAverage>;
+  streaks: {
+    current: { outcome: TeamMatchOutcome; length: number } | null;
+    longest: Record<TeamMatchOutcome, number>;
+  };
+  recent: { gameId: string; startsAt: string; outcome: TeamMatchOutcome }[];
+}
 function enc(value: string) { return encodeURIComponent(value); }
 
 export const gamesApi = {
@@ -121,6 +135,8 @@ export const gamesApi = {
   listClubGames: (clubId: string, seasonId?: string) =>
     request<Page<Game>>('/api/v1/admin/games?clubId=' + enc(clubId) + '&limit=100' +
       (seasonId ? '&seasonId=' + enc(seasonId) : '')),
+  teamResults: (teamId: string, seasonId: string) =>
+    request<TeamResultsSummary>('/api/v1/admin/teams/' + enc(teamId) + '/results/summary?seasonId=' + enc(seasonId)),
   getGame: (gameId: string) =>
     request<Game>('/api/v1/admin/games/' + enc(gameId)),
   createGame: (draft: GameDraft) =>

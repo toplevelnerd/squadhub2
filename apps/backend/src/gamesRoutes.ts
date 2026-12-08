@@ -170,6 +170,22 @@ export function registerGamesRoutes(app: FastifyInstance, pool: Pool, auth: Admi
     return reader.getTeamStats(id, seasonId);
   });
 
+  app.get<{ Params: { id: string } }>('/api/v1/admin/teams/:id/results/summary', mcpTool(
+    'get_managed_team_results_summary',
+    'Read a managed team’s scoring averages, recent form and streaks by team UUID.',
+    { query: seasonFilter },
+  ), async (request, reply) => {
+    const actor = await authenticateRequest(auth, request);
+    const id = uuid.parse(request.params.id);
+    const { seasonId } = seasonFilter.parse(request.query);
+    const clubId = (await pool.query<{ club_id: string }>(
+      'SELECT club_id FROM teams WHERE id=$1', [id])).rows[0]?.club_id;
+    if (!clubId) return reply.status(404).send({ error: { code: 'TEAM_NOT_FOUND' } });
+    await requireAction(actor, 'team.read', { type: 'team', id, clubId }, auth.memberships);
+    reply.header('Cache-Control', 'private, no-store');
+    return reader.getTeamStats(id, seasonId, clubId);
+  });
+
   app.get('/api/v1/admin/games', mcpTool(
     'list_managed_games', 'List accessible games including unpublished games. Non-admin users must supply a club UUID.', { query: filters },
   ), async (request) => {

@@ -329,16 +329,21 @@ describe('authenticated MCP in PostgreSQL', () => {
       const list = await app.inject({
         method: 'POST', url: mcpPath, payload: { jsonrpc: '2.0', id: 1, method: 'tools/list' },
       });
-      expect(list.json().result.tools).toHaveLength(78);
+      expect(list.json().result.tools).toHaveLength(79);
       expect(list.json().result.tools).toEqual(expect.arrayContaining([
         expect.objectContaining({ name: 'list_roster_age_rules' }),
         expect.objectContaining({ name: 'create_federation' }),
         expect.objectContaining({ name: 'get_game_statistics' }),
+        expect.objectContaining({ name: 'get_managed_team_results_summary' }),
         expect.objectContaining({ name: 'configure_club_stat_metric' }),
       ]));
       const call = (name: string, args: unknown) => app.inject({
         method: 'POST', url: mcpPath, headers,
         payload: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } },
+      });
+      const teamResults = () => call('get_managed_team_results_summary', { id: teamId });
+      expect((await teamResults()).json().result).toMatchObject({
+        structuredContent: { scoring: { overall: { played: 0, forPerGame: null, againstPerGame: null } } },
       });
       const update = () => call('update_team', { id: teamId, body: teamInput(ageGroupId, 'Pride MCP') });
       expect((await update()).json().result).toMatchObject({
@@ -353,6 +358,7 @@ describe('authenticated MCP in PostgreSQL', () => {
         'UPDATE club_staff_memberships SET is_active = false WHERE user_id = $1 AND club_id = $2',
         [editor.id, clubId],
       );
+      expect((await teamResults()).json().result.content[0].text).toContain('ACCESS_DENIED');
       const afterRevoke = await update();
       expect(afterRevoke.json().result.content[0].text).toContain('ACCESS_DENIED');
 

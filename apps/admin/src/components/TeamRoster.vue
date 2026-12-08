@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TeamStatistics from './TeamStatistics.vue';
 import { useI18n } from 'vue-i18n';
 import {
   IonButton, IonCard, IonCardHeader, IonCardTitle, IonCardContent, IonChip, IonInput,
@@ -172,6 +173,8 @@ async function setPrimary(playerId: string) {
             </IonSelectOption>
           </IonSelect>
         </IonItem>
+        <TeamStatistics v-if="selectedSeason" :key="teamId + ':' + selectedSeason" :team-id="teamId"
+          :season-id="selectedSeason" />
         <p v-if="!selectedSeason" class="empty">{{ seasons.length ? t('ui.selectRosterSeason') : t('ui.noSeasons') }}</p>
         <IonSpinner v-else-if="rosterBusy" name="crescent" />
         <template v-else>

@@ -61,6 +61,11 @@ describe('competition and game publication boundaries', () => {
         expect.objectContaining({ teamId: homeTeamId }),
       ]);
       expect((await reader.getTeamStats(homeTeamId)).overall.played).toBe(0);
+      expect((await reader.getTeamStats(homeTeamId, seasonId, homeId)).scoring).toMatchObject({
+        win: { played: 1, forPerGame: 66, againstPerGame: 52 },
+      });
+      expect((await reader.getTeamStats(awayTeamId, seasonId, awayId)).recent).toEqual([]);
+      expect((await reader.getTeamStats(homeTeamId, crypto.randomUUID(), homeId)).recent).toEqual([]);
 
       await client.query('UPDATE clubs SET is_published=true WHERE id=$1', [awayId]);
       const games = await reader.listGames({ limit: 100, offset: 0 });

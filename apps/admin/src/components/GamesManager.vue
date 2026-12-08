@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import GameStatsPanel from './GameStatsPanel.vue';
-import StatSettings from './StatSettings.vue';
 import { useI18n } from 'vue-i18n';
 import {
   IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle,
@@ -27,7 +26,6 @@ const showOpponents = ref(false);
 const selectedSeason = ref('');
 const editing = ref<string | null>(null);
 const editorOpen = ref(false);
-const statSettingsOpen = ref(false);
 const statsGame = ref<Game | null>(null);
 function statTeams(game: Game): { id: string; name: string }[] {
   return [game.homeTeam, game.awayTeam]
@@ -118,7 +116,7 @@ async function loadEntries() {
   if (draft.competitionSeasonId === chosen) entries.value = result.items;
 }
 watch(() => draft.competitionSeasonId, () => void loadEntries());
-watch(() => [props.clubId, props.sportCode], () => { opponents.value = []; showOpponents.value = false; statSettingsOpen.value = false; statsGame.value = null; editorOpen.value = false; editing.value = null; void load(); void loadOpponents(); });
+watch(() => [props.clubId, props.sportCode], () => { opponents.value = []; showOpponents.value = false; statsGame.value = null; editorOpen.value = false; editing.value = null; void load(); void loadOpponents(); });
 onMounted(() => { void load(); void loadOpponents(); });
 
 function resetDraft() {
@@ -222,10 +220,6 @@ async function deleteGame() {
     <IonButton fill="outline" :aria-expanded="showOpponents" @click="showOpponents = !showOpponents">
       {{ t('ui.opponentMasterData') }}
     </IonButton>
-    <IonButton v-if="canCreate" fill="outline" :aria-expanded="statSettingsOpen" @click="statSettingsOpen = !statSettingsOpen">
-      {{ t('ui.statSettings') }}
-    </IonButton>
-    <StatSettings v-if="statSettingsOpen && canCreate" :key="clubId" :club-id="clubId" />
     <OpponentsManager v-if="showOpponents" :key="clubId" :club-id="clubId" :items="opponents"
       :can-manage="Boolean(canCreate)" @changed="loadOpponents" />
     <p v-if="error" class="notice danger" role="alert">{{ error }}</p>

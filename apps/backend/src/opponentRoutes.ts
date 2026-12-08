@@ -5,6 +5,8 @@ import { authenticateRequest, type AdminAuthentication } from './authorization/a
 import { requireAction, type Action } from './authorization/policy.js';
 import { createOpponentService } from './services/opponentService.js';
 
+import { mcpTool } from './mcp/tools.js';
+
 const uuid = z.uuid();
 const name = z.string().trim().min(1).max(200);
 const createBody = z.strictObject({ name });
@@ -15,7 +17,9 @@ const missing = { error: { code: 'OPPONENT_NOT_FOUND' } };
 export function registerOpponentRoutes(app: FastifyInstance, pool: Pick<Pool, 'query'>, auth: AdminAuthentication) {
   const service = createOpponentService(pool);
   type Params = { clubId: string; opponentId?: string; teamId?: string };
-  app.get<{ Params: Params }>(base, async (request) => {
+  app.get<{ Params: Params }>(base, mcpTool(
+    'list_opponents', 'List external opponents and their teams for an accessible club.',
+  ), async (request) => {
     const clubId = uuid.parse(request.params.clubId);
     const actor = await authenticateRequest(auth, request);
     await requireAction(actor, 'opponent.read',
@@ -34,17 +38,23 @@ export function registerOpponentRoutes(app: FastifyInstance, pool: Pick<Pool, 'q
       await requireAction(actor, action, { type: 'opponent', clubId: owner, id }, auth.memberships);
       return { owner, opponent: team ? uuid.parse(opponentId) : null, id };
     };
-    app.post<{ Params: Params }>(collection, async (request, reply) => {
-      const { owner, opponent } = await scope(request, 'opponent.create');
-      const input = createBody.parse(request.body);
-      const value = await service.create(owner, opponent, input.name);
-      return value ? reply.status(201).send(value) : reply.status(404).send(missing);
-    });
-    app.put<{ Params: Params }>(item, async (request, reply) => {
-      const { owner, opponent, id } = await scope(request, 'opponent.update');
-      const input = updateBody.parse(request.body);
-      const value = id && await service.update(owner, opponent, id, input);
-      return value || reply.status(404).send(missing);
-    });
+    app.post<{ Params: Params }>(collection,
+      team ? mcpTool('create_opponent_team', 'Create a team for an external opponent.', { body: createBody })
+        : mcpTool('create_opponent', 'Create an external opponent for a club.', { body: createBody }),
+      async (request, reply) => {
+        const { owner, opponent } = await scope(request, 'opponent.create');
+        const input = createBody.parse(request.body);
+        const value = await service.create(owner, opponent, input.name);
+        return value ? reply.status(201).send(value) : reply.status(404).send(missing);
+      });
+    app.put<{ Params: Params }>(item,
+      team ? mcpTool('update_opponent_team', 'Update an external opponent team.', { body: updateBody })
+        : mcpTool('update_opponent', 'Update an external opponent.', { body: updateBody }),
+      async (request, reply) => {
+        const { owner, opponent, id } = await scope(request, 'opponent.update');
+        const input = updateBody.parse(request.body);
+        const value = id && await service.update(owner, opponent, id, input);
+        return value || reply.status(404).send(missing);
+      });
   }
 }

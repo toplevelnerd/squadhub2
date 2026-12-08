@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { authenticateRequest, type AdminAuthentication } from './authorization/authService.js';
 import type { CatalogMutationService } from './services/catalogMutationService.js';
+import { mcpTool } from './mcp/tools.js';
 
 const uuid = z.uuid();
 const nullableText = z.string().trim().min(1).max(400).nullable();
@@ -38,7 +39,7 @@ const brandedValue = z.strictObject({
   }
 });
 const teamNameSchema = z.string().trim().max(200);
-const teamSchema = z.strictObject({
+const teamDraftSchema = z.strictObject({
   ageGroupId: uuid,
   teamName: teamNameSchema.optional(),
   variantCode: teamNameSchema.optional(),
@@ -47,25 +48,35 @@ const teamSchema = z.strictObject({
   titleOverride: nullableText,
   shortNameOverride: nullableText,
   branding: brandedValue,
-}).transform(({ teamName, variantCode, ...input }) => ({
+});
+const teamSchema = teamDraftSchema.transform(({ teamName, variantCode, ...input }) => ({
   ...input,
   teamName: teamName ?? variantCode ?? '',
 }));
+
+const ageGroupsQuery = z.object({ sportTypeId: uuid });
+const publicationInput = z.strictObject({ published: z.boolean() });
 
 export function registerMaintenanceRoutes(
   app: FastifyInstance,
   auth: AdminAuthentication,
   catalog: CatalogMutationService,
 ) {
-  app.get('/api/v1/sport-types', async () => {
+  app.get('/api/v1/sport-types',
+    mcpTool('list_sport_types', 'List sport types and their UUIDs.'),
+    async () => {
     return { items: await catalog.listSportTypes() };
   });
-  app.get('/api/v1/age-groups', async (request) => {
-    const query = z.object({ sportTypeId: uuid }).parse(request.query);
+  app.get('/api/v1/age-groups', mcpTool(
+    'list_age_groups', 'List age groups for a sport.', { query: ageGroupsQuery },
+  ), async (request) => {
+    const query = ageGroupsQuery.parse(request.query);
     return { items: await catalog.listAgeGroups(query.sportTypeId) };
   });
 
-  app.get('/api/v1/me', async (request) => {
+  app.get('/api/v1/me', mcpTool(
+    'get_my_permissions', 'Read your SquadHub account UUID, system role, and roles by club.',
+  ), async (request) => {
     const actor = await authenticateRequest(auth, request);
     return {
       userId: actor.id,
@@ -74,14 +85,18 @@ export function registerMaintenanceRoutes(
     };
   });
 
-  app.post('/api/v1/admin/clubs', async (request, reply) => {
+  app.post('/api/v1/admin/clubs', mcpTool(
+    'create_club', 'Create a club and its branding.', { body: newClubSchema },
+  ), async (request, reply) => {
     const actor = await authenticateRequest(auth, request);
     const input = newClubSchema.parse(request.body);
     const club = await catalog.createClub(actor, input);
     return reply.status(201).send(club);
   });
 
-  app.put<{ Params: { id: string } }>('/api/v1/admin/clubs/:id', async (request, reply) => {
+  app.put<{ Params: { id: string } }>('/api/v1/admin/clubs/:id', mcpTool(
+    'update_club', 'Update a club by club UUID.', { body: clubSchema },
+  ), async (request, reply) => {
     const actor = await authenticateRequest(auth, request);
     const id = uuid.parse(request.params.id);
     const input = clubSchema.parse(request.body);
@@ -90,16 +105,20 @@ export function registerMaintenanceRoutes(
     return club;
   });
 
-  app.put<{ Params: { id: string } }>('/api/v1/admin/clubs/:id/publication', async (request, reply) => {
+  app.put<{ Params: { id: string } }>('/api/v1/admin/clubs/:id/publication', mcpTool(
+    'set_club_publication', 'Publish or unpublish a club by club UUID.', { body: publicationInput },
+  ), async (request, reply) => {
     const actor = await authenticateRequest(auth, request);
     const id = uuid.parse(request.params.id);
-    const { published } = z.strictObject({ published: z.boolean() }).parse(request.body);
+    const { published } = publicationInput.parse(request.body);
     const club = await catalog.setClubPublication(actor, id, published);
     if (!club) return reply.status(404).send({ error: { code: 'CLUB_NOT_FOUND' } });
     return club;
   });
 
-  app.post<{ Params: { id: string } }>('/api/v1/admin/clubs/:id/teams', async (request, reply) => {
+  app.post<{ Params: { id: string } }>('/api/v1/admin/clubs/:id/teams', mcpTool(
+    'create_team', 'Create a team for a club by club UUID.', { body: teamDraftSchema },
+  ), async (request, reply) => {
     const actor = await authenticateRequest(auth, request);
     const clubId = uuid.parse(request.params.id);
     const input = teamSchema.parse(request.body);
@@ -107,7 +126,9 @@ export function registerMaintenanceRoutes(
     return reply.status(201).send(team);
   });
 
-  app.get<{ Params: { id: string } }>('/api/v1/admin/teams/:id', async (request, reply) => {
+  app.get<{ Params: { id: string } }>('/api/v1/admin/teams/:id', mcpTool(
+    'get_managed_team', 'Read a team and its edit settings by team UUID.',
+  ), async (request, reply) => {
     const actor = await authenticateRequest(auth, request);
     const id = uuid.parse(request.params.id);
     const team = await catalog.getTeamEditor(actor, id);
@@ -115,7 +136,9 @@ export function registerMaintenanceRoutes(
     return team;
   });
 
-  app.put<{ Params: { id: string } }>('/api/v1/admin/teams/:id', async (request, reply) => {
+  app.put<{ Params: { id: string } }>('/api/v1/admin/teams/:id', mcpTool(
+    'update_team', 'Update a team by team UUID.', { body: teamDraftSchema },
+  ), async (request, reply) => {
     const actor = await authenticateRequest(auth, request);
     const id = uuid.parse(request.params.id);
     const input = teamSchema.parse(request.body);

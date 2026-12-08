@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { consentPath } from '../mcp/config.js';
 import { readCookie, secureCookie, sessionCookieName, sessionLifetime, type BrowserSessions } from './browserSessions.js';
 import { googleCallbackPath, newGoogleLoginTransaction, type GoogleOAuth } from './googleOAuth.js';
 import { AuthorizationError } from './policy.js';
@@ -11,22 +12,28 @@ const callbackQuery = z.object({
   state: randomValue,
   code: z.string().min(1).max(2048),
 });
-const transactionParts = z.tuple([randomValue, randomValue, randomValue]);
+const transactionParts = z.union([
+  z.tuple([randomValue, randomValue, randomValue]),
+  z.tuple([randomValue, randomValue, randomValue, z.literal('mcp')]),
+]);
 
 export interface GoogleLogin {
   oauth: GoogleOAuth;
   sessions: BrowserSessions;
 }
 
-export function registerGoogleRoutes(app: FastifyInstance, login?: GoogleLogin) {
+export function registerGoogleRoutes(app: FastifyInstance, login?: GoogleLogin, mcpEnabled = false) {
   app.get('/api/v1/auth/providers', async () => ({ google: Boolean(login) }));
   if (!login) return;
   const { oauth, sessions } = login;
 
-  app.get('/api/v1/auth/google', async (_request, reply) => {
+  app.get('/api/v1/auth/google', async (request, reply) => {
     const transaction = newGoogleLoginTransaction();
     const { state, nonce, verifier } = transaction;
-    reply.header('Set-Cookie', secureCookie(transactionCookie, [state, nonce, verifier].join('.'), transactionLifetime));
+    const { data: query } = z.object({ continue: z.literal('mcp') }).safeParse(request.query);
+    const values = [state, nonce, verifier];
+    if (query && mcpEnabled) values.push('mcp');
+    reply.header('Set-Cookie', secureCookie(transactionCookie, values.join('.'), transactionLifetime));
     return reply.redirect(oauth.authorizationUrl(transaction).toString());
   });
 
@@ -44,7 +51,7 @@ export function registerGoogleRoutes(app: FastifyInstance, login?: GoogleLogin) 
     if (!query.success || !parts.success || query.data.state !== parts.data[0]) {
       return finish('failed');
     }
-    const [state, nonce, verifier] = parts.data;
+    const [state, nonce, verifier, continuation] = parts.data;
     let identity;
     try {
       identity = await oauth.exchange(query.data.code, { state, nonce, verifier });
@@ -57,6 +64,9 @@ export function registerGoogleRoutes(app: FastifyInstance, login?: GoogleLogin) 
     const oldToken = readCookie(request.headers.cookie, sessionCookieName);
     if (oldToken) await sessions.destroy(oldToken);
     cookies.push(secureCookie(sessionCookieName, token, sessionLifetime));
+    if (continuation === 'mcp' && mcpEnabled) {
+      return reply.header('Set-Cookie', cookies).redirect(consentPath, 303);
+    }
     return finish();
   });
 

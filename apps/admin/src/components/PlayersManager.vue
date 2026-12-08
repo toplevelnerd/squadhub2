@@ -1,18 +1,21 @@
 <script setup lang="ts">
+import { addOutline } from 'ionicons/icons';
 import { useI18n } from 'vue-i18n';
 import {
   IonButton, IonCard, IonCardHeader, IonCardTitle, IonCardContent,
   IonInput, IonItem, IonList, IonModal, IonContent, IonHeader,
   IonToolbar, IonTitle, IonButtons, IonToggle, IonLabel,
-  IonSpinner, IonTextarea, IonSegment, IonSegmentButton, IonBadge,
+  IonSpinner, IonTextarea, IonSegment, IonSegmentButton, IonBadge, IonIcon, IonSelect, IonSelectOption,
 } from '@ionic/vue';
 import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { gamesApi, type Season } from '../services/gamesApi.js';
+import type { TeamRecord } from '../services/catalogApi.js';
 import { authProfile } from '../services/auth.js';
 import { playersApi, type Player, type PlayerDraft, type PlayerTeamAssignment } from '../services/playersApi.js';
 
 const { t } = useI18n({ useScope: 'global' });
 
-const props = defineProps<{ clubId: string }>();
+const props = defineProps<{ clubId: string; sportCode: string; teams: TeamRecord[] }>();
 const players = ref<Player[]>([]);
 const busy = ref(false);
 const saving = ref(false);
@@ -24,10 +27,28 @@ const assignments = ref<PlayerTeamAssignment[]>([]);
 const assignmentsBusy = ref(false);
 const assignmentsLoaded = ref(false);
 const assignmentsError = ref('');
+const addOpen = ref(false);
+const addSeasons = ref<Season[]>([]);
+const addSeason = ref('');
+const addTeam = ref('');
+const addBusy = ref(false);
+const addSaving = ref(false);
+const addError = ref('');
+const addFeedback = ref('');
+let detailSession = 0;
 let listRequest = 0;
 let assignmentRequest = 0;
 function resetDetail() {
+  detailSession++;
   assignmentRequest++;
+  addOpen.value = false;
+  addSeasons.value = [];
+  addSeason.value = '';
+  addTeam.value = '';
+  addBusy.value = false;
+  addSaving.value = false;
+  addError.value = '';
+  addFeedback.value = '';
   detailTab.value = 'profile';
   assignments.value = [];
   assignmentsBusy.value = false;
@@ -64,6 +85,48 @@ function selectDetailTab(tab: unknown) {
 }
 const clubRole = computed(() => authProfile.value?.clubRoles.find((x) => x.clubId === props.clubId)?.role);
 const canManage = computed(() => authProfile.value?.systemAdmin || clubRole.value === 'manager');
+const availableTeams = computed(() => props.teams.filter((team) =>
+  team.clubId === props.clubId && !assignments.value.some((row) =>
+    row.teamId === team.id && row.seasonId === addSeason.value)));
+async function openAddAssignment() {
+  if (!canManage.value || !edited.value || !assignmentsLoaded.value) return;
+  addOpen.value = true;
+  addSeason.value = '';
+  addTeam.value = '';
+  addError.value = '';
+  addFeedback.value = '';
+  const session = detailSession;
+  addBusy.value = true;
+  try {
+    const result = await gamesApi.listSeasons(props.sportCode);
+    if (session === detailSession) addSeasons.value = result.items;
+  } catch (cause) {
+    if (session === detailSession) addError.value = formatError(cause);
+  } finally {
+    if (session === detailSession) addBusy.value = false;
+  }
+}
+async function saveAssignment() {
+  const playerId = edited.value;
+  const seasonId = addSeason.value;
+  const teamId = addTeam.value;
+  if (!canManage.value || !addOpen.value || !playerId || !seasonId || addSaving.value ||
+      !availableTeams.value.some((team) => team.id === teamId)) return;
+  const session = detailSession;
+  addSaving.value = true;
+  addError.value = '';
+  try {
+    await playersApi.assignOwn({ playerId, teamId, seasonId, jerseyNumber: null, position: null });
+    if (session !== detailSession) return;
+    addOpen.value = false;
+    addFeedback.value = t('ui.rosterPlayerAdded');
+    await loadAssignments();
+  } catch (cause) {
+    if (session === detailSession) addError.value = formatError(cause);
+  } finally {
+    if (session === detailSession) addSaving.value = false;
+  }
+}
 const draft = reactive<PlayerDraft>({
   firstName: '', lastName: '', birthDate: null, nationality: null,
   portraitUrl: null, email: null, phone: null, biography: null, published: false,
@@ -182,7 +245,44 @@ async function save() {
           @click="save">{{ saving ? t('ui.saving') : t('ui.playerSave') }}</IonButton>
         </section>
         <section v-if="edited && detailTab === 'teams'" :aria-busy="assignmentsBusy">
-          <p>{{ t('ui.visiblePlayerTeams') }}</p>
+          <div class="records-toolbar team-toolbar">
+            <p>{{ t('ui.visiblePlayerTeams') }}</p>
+            <IonButton v-if="canManage && !addOpen" fill="clear" :disabled="!assignmentsLoaded || assignmentsBusy"
+              :aria-label="t('ui.addPlayerTeam')" @click="openAddAssignment">
+              <IonIcon slot="icon-only" :icon="addOutline" aria-hidden="true" />
+            </IonButton>
+          </div>
+          <p v-if="addFeedback" class="notice" role="status">{{ addFeedback }}</p>
+          <div v-if="addOpen" class="section-form" :aria-busy="addBusy || addSaving">
+            <h3>{{ t('ui.addPlayerTeam') }}</h3>
+            <p v-if="addError" class="notice danger" role="alert">{{ addError }}</p>
+            <IonSpinner v-if="addBusy" />
+            <IonList v-else>
+              <IonItem v-if="addSeasons.length">
+                <IonSelect :value="addSeason" :label="t('ui.season')" label-placement="stacked" :disabled="addSaving"
+                  @ionChange="addSeason = String($event.detail.value ?? ''); addTeam = ''">
+                  <IonSelectOption v-for="season in addSeasons" :key="season.id" :value="season.id">
+                    {{ season.label }}
+                  </IonSelectOption>
+                </IonSelect>
+              </IonItem>
+              <p v-else-if="!addError" class="empty">{{ t('ui.noSeasons') }}</p>
+              <IonItem v-if="addSeason && availableTeams.length">
+                <IonSelect v-model="addTeam" :label="t('ui.team')" label-placement="stacked" :disabled="addSaving">
+                  <IonSelectOption v-for="team in availableTeams" :key="team.id" :value="team.id">
+                    {{ team.name }}
+                  </IonSelectOption>
+                </IonSelect>
+              </IonItem>
+              <p v-else-if="addSeason" class="empty">{{ t('ui.noAssignablePlayerTeams') }}</p>
+            </IonList>
+            <IonButton :disabled="addBusy || addSaving || !addTeam" @click="saveAssignment">
+              {{ addSaving ? t('ui.saving') : t('ui.addPlayerTeam') }}
+            </IonButton>
+            <IonButton fill="clear" :disabled="addBusy || addSaving" @click="addOpen = false">
+              {{ t('ui.close') }}
+            </IonButton>
+          </div>
           <IonSpinner v-if="assignmentsBusy" />
           <p v-else-if="assignmentsError" class="notice danger" role="alert">{{ assignmentsError }}</p>
           <IonList v-else-if="assignments.length" class="records-list">

@@ -9,13 +9,14 @@ import {
 import {
   peopleOutline, shieldOutline, calendarOutline, trophyOutline, settingsOutline,
   businessOutline, chevronForwardOutline, refreshOutline, pencilOutline,
-  cloudOfflineOutline, addOutline, basketballOutline, logOutOutline, swapHorizontalOutline, gridOutline, arrowBackOutline, personOutline, timeOutline,
+  cloudOfflineOutline, addOutline, basketballOutline, logOutOutline, swapHorizontalOutline, gridOutline, arrowBackOutline, personOutline, timeOutline, statsChartOutline,
 } from 'ionicons/icons';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { setAppLocale } from './i18n/index.js';
 import ClubEditor from './components/ClubEditor.vue';
 import TeamEditor from './components/TeamEditor.vue';
 import GamesManager from './components/GamesManager.vue';
+import StatSettings from './components/StatSettings.vue';
 import CompetitionsManager from './components/CompetitionsManager.vue';
 import FederationsManager from './components/FederationsManager.vue';
 import PlayersManager from './components/PlayersManager.vue';
@@ -34,7 +35,7 @@ const { t, locale } = useI18n({ useScope: 'global' });
 
 type Section = 'dashboard' | 'teams' | 'players' | 'playerHistory' | 'coaches' | 'competitions' | 'games' | 'settings';
 const section = ref<Section>('dashboard');
-const settingsView = ref<'menu' | 'club' | 'seasons' | 'requests' | 'federations'>('menu');
+const settingsView = ref<'menu' | 'club' | 'seasons' | 'requests' | 'federations' | 'statFields'>('menu');
 const rosterTeamId = ref<string | null>(null);
 const clubs = ref<ClubRecord[]>([]);
 const teams = ref<TeamRecord[]>([]);
@@ -64,6 +65,9 @@ const menuEntries = computed<{ section: Section; label: string; icon: string }[]
   { section: 'games', label: t('ui.games'), icon: calendarOutline },
   { section: 'settings', label: t('ui.settings'), icon: settingsOutline },
 ]);
+const canConfigureStats = computed(() => Boolean(workspaceClubId.value &&
+  (authProfile.value?.systemAdmin ||
+    authProfile.value?.clubRoles.some((role) => role.clubId === workspaceClubId.value && role.role === 'manager'))));
 const rosterTeam = computed(() => teams.value.find((team) => team.id === rosterTeamId.value));
 const sectionTitle = computed(() => {
   if (!workspaceClubId.value) return 'SquadHub';
@@ -71,6 +75,7 @@ const sectionTitle = computed(() => {
   if (section.value === 'settings') {
     if (settingsView.value === 'club') return t('ui.club');
     if (settingsView.value === 'seasons') return t('ui.seasons');
+    if (settingsView.value === 'statFields') return t('ui.statSettings');
     if (settingsView.value === 'federations') return t('ui.federations');
     if (settingsView.value === 'requests') return t('ui.playerRequests');
   }
@@ -531,6 +536,15 @@ onUnmounted(() => {
                 :sport-type-id="sports.find((sport) => sport.code === clubs[0].sportCode)?.id ?? ''" />
             </template>
 
+            <template v-else-if="section === 'settings' && settingsView === 'statFields' && workspaceClubId && canConfigureStats">
+              <div class="settings-back">
+                <IonButton fill="clear" @click="settingsView = 'menu'">
+                  <IonIcon :icon="arrowBackOutline" slot="start" aria-hidden="true" /> {{ t('ui.settings') }}
+                </IonButton>
+              </div>
+              <StatSettings :key="workspaceClubId" :club-id="workspaceClubId" />
+            </template>
+
             <template v-else-if="section === 'settings' && settingsView === 'federations' && clubs[0] && authProfile?.systemAdmin">
               <div class="settings-back">
                 <IonButton fill="clear" @click="settingsView = 'menu'">
@@ -560,6 +574,10 @@ onUnmounted(() => {
                 <IonItem button :detail="true" @click="settingsView = 'seasons'">
                   <IonIcon :icon="calendarOutline" slot="start" aria-hidden="true" />
                   <IonLabel><h2>{{ t('ui.seasons') }}</h2><p>{{ t('ui.seasonsSettingsHint') }}</p></IonLabel>
+                </IonItem>
+                <IonItem v-if="canConfigureStats" button :detail="true" @click="settingsView = 'statFields'">
+                  <IonIcon :icon="statsChartOutline" slot="start" aria-hidden="true" />
+                  <IonLabel><h2>{{ t('ui.statSettings') }}</h2><p>{{ t('ui.statSettingsHint') }}</p></IonLabel>
                 </IonItem>
                 <IonItem v-if="authProfile?.systemAdmin" button :detail="true" @click="settingsView = 'federations'">
                   <IonIcon :icon="shieldOutline" slot="start" aria-hidden="true" />

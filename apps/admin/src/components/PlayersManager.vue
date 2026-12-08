@@ -4,7 +4,7 @@ import {
   IonButton, IonCard, IonCardHeader, IonCardTitle, IonCardContent,
   IonInput, IonItem, IonList, IonModal, IonContent, IonHeader,
   IonToolbar, IonTitle, IonButtons, IonToggle, IonLabel,
-  IonSpinner, IonTextarea, IonSegment, IonSegmentButton, IonSelect, IonSelectOption,
+  IonSpinner, IonTextarea, IonSegment, IonSegmentButton, IonBadge,
 } from '@ionic/vue';
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { authProfile } from '../services/auth.js';
@@ -24,19 +24,8 @@ const assignments = ref<PlayerTeamAssignment[]>([]);
 const assignmentsBusy = ref(false);
 const assignmentsLoaded = ref(false);
 const assignmentsError = ref('');
-const filterSeason = ref('');
-const filterTeam = ref('');
 let listRequest = 0;
 let assignmentRequest = 0;
-const seasonOptions = computed(() => [...new Map(
-  assignments.value.map((row) => [row.seasonId, row.seasonLabel]),
-)]);
-const teamOptions = computed(() => [...new Map(
-  assignments.value.map((row) => [row.teamId, row.teamName]),
-)].sort((a, b) => a[1].localeCompare(b[1])));
-const filteredAssignments = computed(() => assignments.value.filter((row) =>
-  (!filterSeason.value || row.seasonId === filterSeason.value) &&
-  (!filterTeam.value || row.teamId === filterTeam.value)));
 function resetDetail() {
   assignmentRequest++;
   detailTab.value = 'profile';
@@ -44,8 +33,6 @@ function resetDetail() {
   assignmentsBusy.value = false;
   assignmentsLoaded.value = false;
   assignmentsError.value = '';
-  filterSeason.value = '';
-  filterTeam.value = '';
 }
 function closeDetail() {
   editorOpen.value = false;
@@ -196,33 +183,33 @@ async function save() {
         </section>
         <section v-if="edited && detailTab === 'teams'" :aria-busy="assignmentsBusy">
           <p>{{ t('ui.visiblePlayerTeams') }}</p>
-          <IonList v-if="assignments.length">
-            <IonItem>
-              <IonSelect v-model="filterSeason" :label="t('ui.season')">
-                <IonSelectOption value="">{{ t('ui.allSeasons') }}</IonSelectOption>
-                <IonSelectOption v-for="[id, name] in seasonOptions" :key="id" :value="id">{{ name }}</IonSelectOption>
-              </IonSelect>
-            </IonItem>
-            <IonItem>
-              <IonSelect v-model="filterTeam" :label="t('ui.team')">
-                <IonSelectOption value="">{{ t('ui.allPlayerTeams') }}</IonSelectOption>
-                <IonSelectOption v-for="[id, name] in teamOptions" :key="id" :value="id">{{ name }}</IonSelectOption>
-              </IonSelect>
-            </IonItem>
-          </IonList>
           <IonSpinner v-if="assignmentsBusy" />
           <p v-else-if="assignmentsError" class="notice danger" role="alert">{{ assignmentsError }}</p>
-          <IonList v-else-if="filteredAssignments.length" class="records-list">
-            <IonItem v-for="row in filteredAssignments" :key="row.teamId + ':' + row.seasonId">
+          <IonList v-else-if="assignments.length" class="records-list">
+            <IonItem v-for="row in assignments" :key="row.teamId + ':' + row.seasonId"
+              :class="{ 'past-assignment': row.past }">
               <IonLabel>
                 <h2>{{ row.teamName }}</h2>
-                <p>{{ row.seasonLabel }}<template v-if="row.primary"> · {{ t('ui.primary') }}</template></p>
+                <p>{{ row.seasonLabel }}</p>
               </IonLabel>
+              <IonBadge v-if="row.primary" slot="end" :color="row.past ? 'medium' : 'primary'">
+                {{ t('ui.primaryPlayerTeam') }}
+              </IonBadge>
             </IonItem>
           </IonList>
-          <p v-else-if="assignmentsLoaded" class="empty">{{ t('ui.noPlayerTeamHistory') }}</p>
+          <p v-else-if="assignmentsLoaded" class="empty">{{ t('ui.noPlayerTeams') }}</p>
         </section>
       </IonContent>
     </IonModal>
   </div>
 </template>
+
+<style scoped>
+.past-assignment {
+  --background: var(--ion-color-light, #f3f4f6);
+}
+.past-assignment h2,
+.past-assignment p {
+  color: var(--ion-color-medium-shade, #555f69);
+}
+</style>

@@ -494,7 +494,8 @@ onUnmounted(() => {
             </template>
 
             <template v-else-if="section === 'players'">
-              <PlayersManager v-if="workspaceClubId && clubs[0]" :club-id="workspaceClubId" />
+              <PlayersManager v-if="workspaceClubId && clubs[0]" :club-id="workspaceClubId"
+                :sport-code="clubs[0].sportCode" :teams="teams" />
             </template>
 
             <template v-else-if="section === 'playerHistory'">

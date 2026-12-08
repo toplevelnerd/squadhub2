@@ -111,7 +111,8 @@ describe('global players, privacy and roster invariants', () => {
         [youngerTeam, data.season, false],
         [data.homeTeam, earlierSeason, true],
       ]);
-      expect(details[1]).toMatchObject({ teamName: 'HomeClub U14 Pride', seasonLabel: '2026/27' });
+      expect(details[1]).toMatchObject({ teamName: 'HomeClub U14 Pride', seasonLabel: '2026/27', past: expect.any(Boolean) });
+      expect(details[2]).toMatchObject({ seasonLabel: '2025/26', past: true });
       expect(details.map((row) => row.teamId)).not.toContain(data.otherTeam);
       const history = await reader.listClubTeamHistory(data.home, { limit: 10, offset: 0 });
       expect(history.items.map((row) => [row.playerId, row.teamId, row.seasonId])).toEqual([

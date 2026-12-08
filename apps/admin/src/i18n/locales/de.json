@@ -1,5 +1,12 @@
 {
   "ui": {
+    "playerProfileTab": "Profil",
+    "playerTeamsTab": "Teams",
+    "primaryPlayerTeam": "Hauptteam",
+    "noPlayerTeams": "Keine Teamzuordnungen in diesem Verein.",
+    "visiblePlayerTeams": "Teamzuordnungen im ausgewählten Verein.",
+    "addPlayerTeam": "Team zuordnen",
+    "noAssignablePlayerTeams": "In dieser Saison sind keine weiteren Teams verfügbar.",
     "playerTeamHistory": "Spieler-Team-Historie",
     "historySearch": "Spieler oder Team suchen",
     "currentSeason": "Aktuell",

@@ -145,6 +145,22 @@ export function registerPlayerRoutes(app: FastifyInstance, pool: Pool, auth: Adm
       { type: 'club', id: player.homeClubId }, auth.memberships);
     return { items: await reader.listMemberships(id) };
   });
+  app.get<{ Params: { id: string } }>('/api/v1/admin/players/:id/team-history', mcpTool(
+    'get_player_team_history', 'Read a managed player’s saved team and season assignments in the selected club.', { query: fromClub },
+  ), async (request, reply) => {
+    const actor = await authenticateRequest(auth, request);
+    const id = uuid.parse(request.params.id);
+    const player = await reader.getPrivate(id);
+    if (!player) return reply.status(404).send({ error: { code: 'PLAYER_NOT_FOUND' } });
+    await requireAction(actor, 'club.read',
+      { type: 'club', id: player.homeClubId }, auth.memberships);
+    const { clubId } = fromClub.parse(request.query);
+    if (clubId !== player.homeClubId) {
+      return reply.status(404).send({ error: { code: 'PLAYER_NOT_FOUND' } });
+    }
+    reply.header('Cache-Control', 'private, no-store');
+    return { items: await reader.listMembershipDetails(id, clubId) };
+  });
   app.get<{ Params: { id: string } }>('/api/v1/admin/teams/:id/roster', mcpTool(
     'get_managed_roster', 'Read an accessible team roster by team UUID and season.', { query: season },
   ), async (request, reply) => {

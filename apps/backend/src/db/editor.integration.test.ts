@@ -325,7 +325,7 @@ describe('authenticated MCP in PostgreSQL', () => {
       const list = await app.inject({
         method: 'POST', url: mcpPath, payload: { jsonrpc: '2.0', id: 1, method: 'tools/list' },
       });
-      expect(list.json().result.tools).toHaveLength(69);
+      expect(list.json().result.tools).toHaveLength(70);
       const call = (name: string, args: unknown) => app.inject({
         method: 'POST', url: mcpPath, headers,
         payload: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } },

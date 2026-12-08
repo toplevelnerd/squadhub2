@@ -160,7 +160,7 @@ export function createPlayersRepository(pool: Pick<Pool, 'query'>) {
         },
       };
     },
-    async listMembershipDetails(playerId: string, readableClubs: string[] | null) {
+    async listMembershipDetails(playerId: string, clubId: string) {
       const result = await pool.query<{
         team_id: string; season_id: string; season_label: string; club_name: string;
         age_group_label: string; team_name: string; title_prefix: string | null;
@@ -174,9 +174,9 @@ export function createPlayersRepository(pool: Pick<Pool, 'query'>) {
         JOIN clubs c ON c.id=t.club_id
         JOIN age_groups a ON a.id=t.age_group_id
         JOIN seasons s ON s.id=m.season_id
-        WHERE m.player_id=$1 AND ($2::uuid[] IS NULL OR t.club_id=ANY($2))
+        WHERE m.player_id=$1 AND t.club_id=$2
         ORDER BY s.starts_on DESC, s.id, m.is_primary DESC, c.name, a.label, t.variant_code, t.id
-      `, [playerId, readableClubs]);
+      `, [playerId, clubId]);
       return result.rows.map((row) => ({
         teamId: row.team_id, seasonId: row.season_id, seasonLabel: row.season_label,
         primary: row.is_primary,

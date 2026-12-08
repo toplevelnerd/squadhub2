@@ -170,20 +170,28 @@ export function registerGamesRoutes(app: FastifyInstance, pool: Pool, auth: Admi
     return reader.getTeamStats(id, seasonId);
   });
 
+  const teamDashboardQuery = seasonFilter.extend({ playerId: uuid.optional() })
+    .refine((query) => !query.playerId || !!query.seasonId, { path: ['seasonId'], message: 'Player series requires a season' });
   app.get<{ Params: { id: string } }>('/api/v1/admin/teams/:id/results/summary', mcpTool(
     'get_managed_team_results_summary',
-    'Read a managed team’s scoring averages, recent form and streaks by team UUID.',
-    { query: seasonFilter },
+    'Read a managed team’s scoring, form and optional roster-player points by game.',
+    { query: teamDashboardQuery },
   ), async (request, reply) => {
     const actor = await authenticateRequest(auth, request);
     const id = uuid.parse(request.params.id);
-    const { seasonId } = seasonFilter.parse(request.query);
+    const { seasonId, playerId } = teamDashboardQuery.parse(request.query);
     const clubId = (await pool.query<{ club_id: string }>(
       'SELECT club_id FROM teams WHERE id=$1', [id])).rows[0]?.club_id;
     if (!clubId) return reply.status(404).send({ error: { code: 'TEAM_NOT_FOUND' } });
     await requireAction(actor, 'team.read', { type: 'team', id, clubId }, auth.memberships);
     reply.header('Cache-Control', 'private, no-store');
-    return reader.getTeamStats(id, seasonId, clubId);
+    const summary = await reader.getTeamStats(id, seasonId, clubId);
+    if (!playerId || !seasonId) return summary;
+    const points = await reader.getRosterPlayerPoints(id, clubId, seasonId, playerId);
+    if (!points) return reply.status(404).send({ error: { code: 'ROSTER_PLAYER_NOT_FOUND' } });
+    return { ...summary, playerSeries: (summary.series ?? []).map((game) => ({
+      gameId: game.gameId, startsAt: game.startsAt, points: points[game.gameId] ?? null,
+    })) };
   });
 
   app.get('/api/v1/admin/games', mcpTool(

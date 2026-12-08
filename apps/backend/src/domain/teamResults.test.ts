@@ -22,6 +22,10 @@ describe('team statistics', () => {
       draw: { played: 1, forPerGame: 77, againstPerGame: 77 },
     });
     expect(summary.recent.map((g) => g.outcome)).toEqual(['win', 'draw', 'loss', 'win']);
+    expect(summary.series).toBeUndefined();
+    const dashboard = aggregateTeamResults([game(2, 4, 3), game(1, 0, 2)], 'own', 1, true);
+    expect(dashboard.series?.map(({ gameId, scored, conceded }) => [gameId, scored, conceded]))
+      .toEqual([['1', 0, 2], ['2', 4, 3]]);
   });
   it('measures the current run across the whole chronology, not only the visible form', () => {
     const summary = aggregateTeamResults([

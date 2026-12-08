@@ -75,6 +75,24 @@ describe('competition and game publication boundaries', () => {
       expect(games[0].resultFormat).toEqual({ mode: 'sum', unit: 'quarter', regularCount: 4 });
       expect(games[0].shootout).toBeNull();
       const fixtureId = fixtureResult.rows[0].id;
+      const player = (await client.query<{ id: string }>(
+        "INSERT INTO players (first_name,last_name) VALUES ('Youth','Example') RETURNING id")).rows[0].id;
+      await client.query('INSERT INTO player_home_club_periods (player_id,club_id,valid_from) VALUES ($1,$2,$3)',
+        [player, homeId, '2026-01-01']);
+      await client.query(
+        'INSERT INTO player_team_memberships (player_id,team_id,season_id,is_primary) VALUES ($1,$2,$3,true)',
+        [player, homeTeamId, seasonId]);
+      await expect(reader.getRosterPlayerPoints(homeTeamId, homeId, seasonId, player)).resolves.toEqual({});
+      await client.query(
+        "INSERT INTO club_stat_metrics (club_id,code,label,scope,unit,enabled) VALUES ($1,'points','Points','player','count',true)",
+        [homeId]);
+      await client.query(
+        "INSERT INTO game_stat_values (game_id,team_id,club_id,player_id,metric_code,value) VALUES ($1,$2,$3,$4,'points',0)",
+        [fixtureId, homeTeamId, homeId, player]);
+      await expect(reader.getRosterPlayerPoints(homeTeamId, homeId, seasonId, player))
+        .resolves.toEqual({ [fixtureId]: 0 });
+      await expect(reader.getRosterPlayerPoints(awayTeamId, awayId, seasonId, player)).resolves.toBeNull();
+      await expect(reader.getRosterPlayerPoints(homeTeamId, homeId, crypto.randomUUID(), player)).resolves.toBeNull();
       await client.query(
         "INSERT INTO club_stat_metrics (club_id,code,label,scope,unit,enabled) VALUES ($1,'shots','Shots','team','count',true)",
         [homeId]);

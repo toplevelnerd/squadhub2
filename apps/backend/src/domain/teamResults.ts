@@ -21,6 +21,11 @@ export interface ResultTotals {
 }
 
 export type MatchOutcome = 'win' | 'loss' | 'draw';
+interface TeamResultGame {
+  gameId: string; startsAt: string; isHome: boolean; scored: number; conceded: number;
+  wentOvertime: boolean; outcome: MatchOutcome;
+  shootout?: { scored: number; conceded: number };
+}
 interface OutcomeTotals { played: number; scored: number; conceded: number }
 
 function empty(): ResultTotals {
@@ -37,7 +42,7 @@ function perGame(totals: OutcomeTotals) {
   };
 }
 
-export function aggregateTeamResults(games: CompletedGame[], teamId: string, recentCount = 5) {
+export function aggregateTeamResults(games: CompletedGame[], teamId: string, recentCount = 5, includeSeries = false) {
   const overall = empty();
   const home = empty();
   const away = empty();
@@ -47,7 +52,8 @@ export function aggregateTeamResults(games: CompletedGame[], teamId: string, rec
   let previousOutcome: MatchOutcome | null = null;
   let length = 0;
   let stillCurrent = true;
-  const recent = [];
+  const recent: TeamResultGame[] = [];
+  const series: TeamResultGame[] = [];
   const limit = Math.max(0, Math.min(recentCount, 25));
   const relevant = games.filter((g) =>
     g.status === 'completed' &&
@@ -84,18 +90,18 @@ export function aggregateTeamResults(games: CompletedGame[], teamId: string, rec
     longest[outcome] = Math.max(longest[outcome], length);
     if (current && current.outcome !== outcome) stillCurrent = false;
     if (stillCurrent) current = { outcome, length };
-    if (recent.length < limit) {
-      recent.push({
-        gameId: game.id, startsAt: game.startsAt, isHome, scored, conceded,
-        wentOvertime: game.wentOvertime, outcome, ...(shootout ? { shootout } : {}),
-      });
-    }
+    const entry = {
+      gameId: game.id, startsAt: game.startsAt, isHome, scored, conceded,
+      wentOvertime: game.wentOvertime, outcome, ...(shootout ? { shootout } : {}),
+    };
+    if (recent.length < limit) recent.push(entry);
+    if (includeSeries) series.push(entry);
   }
   return {
     overall, home, away,
     scoring: { overall: perGame(overall), win: perGame(outcomes.win),
       loss: perGame(outcomes.loss), draw: perGame(outcomes.draw) },
     streaks: { current, longest },
-    recent,
+    recent, ...(includeSeries ? { series: series.reverse() } : {}),
   };
 }

@@ -248,6 +248,21 @@ export function createGamesRepository(pool: Pick<Pool, 'query'>) {
         homeScore: r.home_score, awayScore: r.away_score,
       }));
     },
+    async getRosterPlayerPoints(teamId: string, clubId: string, seasonId: string, playerId: string) {
+      const result = await pool.query<{ points: Record<string, number> }>(`
+        SELECT coalesce((
+          SELECT jsonb_object_agg(v.game_id, v.value)
+          FROM game_stat_values v
+          JOIN games g ON g.id=v.game_id
+          JOIN competition_seasons cs ON cs.id=g.competition_season_id
+          WHERE v.team_id=$1 AND v.club_id=$2 AND cs.season_id=$3
+            AND v.player_id=$4 AND v.metric_code='points'
+        ), '{}'::jsonb) AS points
+        FROM player_team_memberships m JOIN teams t ON t.id=m.team_id
+        WHERE m.team_id=$1 AND t.club_id=$2 AND m.season_id=$3 AND m.player_id=$4
+      `, [teamId, clubId, seasonId, playerId]);
+      return result.rows[0]?.points ?? null;
+    },
     async getTeamStats(teamId: string, seasonId?: string, managedClubId?: string) {
       const args = [teamId];
       const visibility = managedClubId
@@ -272,7 +287,7 @@ export function createGamesRepository(pool: Pick<Pool, 'query'>) {
         homeScore: r.home_score, awayScore: r.away_score, wentOvertime: r.went_overtime,
         shootout: r.shootout_home_score != null && r.shootout_away_score != null
           ? { homeScore: r.shootout_home_score, awayScore: r.shootout_away_score } : null,
-      })), teamId);
+      })), teamId, 5, Boolean(managedClubId));
     },
   };
 }

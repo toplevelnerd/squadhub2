@@ -99,6 +99,8 @@ export interface TeamResultsSummary {
     longest: Record<TeamMatchOutcome, number>;
   };
   recent: { gameId: string; startsAt: string; outcome: TeamMatchOutcome }[];
+  series?: { gameId: string; startsAt: string; scored: number; conceded: number }[];
+  playerSeries?: { gameId: string; startsAt: string; points: number | null }[];
 }
 function enc(value: string) { return encodeURIComponent(value); }
 
@@ -135,8 +137,8 @@ export const gamesApi = {
   listClubGames: (clubId: string, seasonId?: string) =>
     request<Page<Game>>('/api/v1/admin/games?clubId=' + enc(clubId) + '&limit=100' +
       (seasonId ? '&seasonId=' + enc(seasonId) : '')),
-  teamResults: (teamId: string, seasonId: string) =>
-    request<TeamResultsSummary>('/api/v1/admin/teams/' + enc(teamId) + '/results/summary?seasonId=' + enc(seasonId)),
+  teamResults: (teamId: string, seasonId: string, playerId?: string) =>
+    request<TeamResultsSummary>('/api/v1/admin/teams/' + enc(teamId) + '/results/summary?seasonId=' + enc(seasonId) + (playerId ? '&playerId=' + enc(playerId) : '')),
   getGame: (gameId: string) =>
     request<Game>('/api/v1/admin/games/' + enc(gameId)),
   createGame: (draft: GameDraft) =>

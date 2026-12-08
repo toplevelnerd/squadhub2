@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import TeamStatistics from './TeamStatistics.vue';
 import { useI18n } from 'vue-i18n';
 import {
-  IonButton, IonCard, IonCardHeader, IonCardTitle, IonCardContent, IonChip, IonInput,
+  IonButton, IonCard, IonCardContent, IonChip, IonInput,
   IonItem, IonLabel, IonList, IonNote, IonSelect, IonSelectOption, IonSpinner,
 } from '@ionic/vue';
 import { computed, ref, watch } from 'vue';
@@ -16,6 +17,11 @@ const { t } = useI18n({ useScope: 'global' });
 const seasons = ref<Season[]>([]);
 const players = ref<Player[]>([]);
 const roster = ref<RosterEntry[]>([]);
+const selectedPlayerId = ref('');
+const selectedPlayer = computed(() => roster.value.find((entry) => entry.playerId === selectedPlayerId.value));
+function selectPlayer(entry: RosterEntry) {
+  selectedPlayerId.value = selectedPlayerId.value === entry.playerId ? '' : entry.playerId;
+}
 const selectedSeason = ref('');
 const metadataBusy = ref(false);
 const rosterBusy = ref(false);
@@ -65,6 +71,7 @@ async function loadMetadata() {
   seasons.value = [];
   players.value = [];
   selectedSeason.value = '';
+  selectedPlayerId.value = '';
   resetAssignment();
   try {
     const [allSeasons, clubPlayers] = await Promise.all([
@@ -113,6 +120,7 @@ async function loadRoster() {
 function chooseSeason(seasonId: string) {
   if (saving.value || selectedSeason.value === seasonId) return;
   selectedSeason.value = seasonId;
+  selectedPlayerId.value = '';
   error.value = '';
   resetAssignment();
   void loadRoster();
@@ -158,7 +166,6 @@ async function setPrimary(playerId: string) {
 
 <template>
   <IonCard :aria-busy="metadataBusy || rosterBusy">
-    <IonCardHeader><IonCardTitle>{{ t('ui.seasonRoster') }}</IonCardTitle></IonCardHeader>
     <IonCardContent>
       <p v-if="error" class="notice danger" role="alert">{{ error }}</p>
       <p v-if="feedback" class="notice" role="status">{{ feedback }}</p>
@@ -172,19 +179,24 @@ async function setPrimary(playerId: string) {
             </IonSelectOption>
           </IonSelect>
         </IonItem>
+        <TeamStatistics v-if="selectedSeason" :key="teamId + ':' + selectedSeason" :team-id="teamId"
+          :season-id="selectedSeason" :player="selectedPlayer" @clear-player="selectedPlayerId = ''" />
+        <h3>{{ t('ui.seasonRoster') }}</h3>
         <p v-if="!selectedSeason" class="empty">{{ seasons.length ? t('ui.selectRosterSeason') : t('ui.noSeasons') }}</p>
         <IonSpinner v-else-if="rosterBusy" name="crescent" />
         <template v-else>
           <IonList v-if="roster.length" class="records-list">
-            <IonItem v-for="entry in roster" :key="entry.playerId">
+            <IonItem v-for="entry in roster" :key="entry.playerId" @click="selectPlayer(entry)" class="roster-player"
+              :class="{ 'selected-player': selectedPlayerId === entry.playerId }">
               <IonLabel>
-                <h2>{{ entry.firstName }} {{ entry.lastName }}</h2>
+                <h2><button type="button" class="roster-chart-select" :aria-pressed="selectedPlayerId === entry.playerId"
+                  @click.stop="selectPlayer(entry)">{{ entry.firstName }} {{ entry.lastName }}</button></h2>
                 <p>{{ entry.position ?? t('ui.noPosition') }}
                   <span v-if="entry.jerseyNumber !== null"> · #{{ entry.jerseyNumber }}</span></p>
               </IonLabel>
               <IonChip v-if="entry.primary" slot="end">{{ t('ui.primary') }}</IonChip>
               <IonButton v-else-if="canManage" slot="end" size="small" fill="clear" :disabled="saving"
-                @click="setPrimary(entry.playerId)">{{ t('ui.primary') }}</IonButton>
+                @click.stop="setPrimary(entry.playerId)">{{ t('ui.primary') }}</IonButton>
             </IonItem>
           </IonList>
           <p v-else class="empty">{{ t('ui.noRoster') }}</p>
@@ -234,3 +246,10 @@ async function setPrimary(playerId: string) {
     </IonCardContent>
   </IonCard>
 </template>
+
+<style scoped>
+.roster-player { cursor: pointer; }
+.selected-player { --background: var(--ion-color-light); }
+.roster-chart-select { background: none; color: inherit; padding: 0; font: inherit; text-align: left; text-decoration: underline; }
+.roster-chart-select:focus-visible { outline: 2px solid var(--ion-color-primary); outline-offset: 3px; }
+</style>

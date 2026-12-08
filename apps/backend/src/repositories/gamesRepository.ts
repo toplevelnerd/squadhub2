@@ -248,7 +248,27 @@ export function createGamesRepository(pool: Pick<Pool, 'query'>) {
         homeScore: r.home_score, awayScore: r.away_score,
       }));
     },
-    async getTeamStats(teamId: string, seasonId?: string) {
+    async getRosterPlayerScoring(teamId: string, clubId: string, seasonId: string, playerId: string, metric: 'points' | 'goals') {
+      const result = await pool.query<{ points: Record<string, number> }>(`
+        SELECT coalesce((
+          SELECT jsonb_object_agg(v.game_id, v.value)
+          FROM game_stat_values v
+          JOIN games g ON g.id=v.game_id
+          JOIN competition_seasons cs ON cs.id=g.competition_season_id
+          WHERE v.team_id=$1 AND v.club_id=$2 AND cs.season_id=$3
+            AND v.player_id=$4 AND v.metric_code=$5
+        ), '{}'::jsonb) AS points
+        FROM player_team_memberships m JOIN teams t ON t.id=m.team_id
+        WHERE m.team_id=$1 AND t.club_id=$2 AND m.season_id=$3 AND m.player_id=$4
+      `, [teamId, clubId, seasonId, playerId, metric]);
+      return result.rows[0]?.points ?? null;
+    },
+    async getTeamStats(teamId: string, seasonId?: string, managedClubId?: string) {
+      const args = [teamId];
+      const visibility = managedClubId
+        ? '(g.organizer_club_id = $' + args.push(managedClubId) + ' OR (' + PUBLIC_GAME + '))'
+        : PUBLIC_GAME;
+      const seasonSql = seasonId ? ' AND cs.season_id = $' + args.push(seasonId) : '';
       const result = await pool.query<{
         id: string; starts_at: Date; status: CompletedGame['status'];
         home_team_id: string | null; away_team_id: string | null;
@@ -258,17 +278,16 @@ export function createGamesRepository(pool: Pick<Pool, 'query'>) {
           " g.home_score, g.away_score, g.went_overtime, g.shootout_home_score, g.shootout_away_score" +
           ' FROM games g ' + GAME_PARTICIPANTS +
           ' JOIN competition_seasons cs ON cs.id = g.competition_season_id' +
-          ' WHERE ' + PUBLIC_GAME + " AND g.status = 'completed'" +
+          ' WHERE ' + visibility + " AND g.status = 'completed'" +
           " AND (g.home_team_id = $1 OR g.away_team_id = $1)" +
-          (seasonId ? ' AND cs.season_id = $2' : '') +
-          ' ORDER BY g.starts_at DESC, g.id DESC', seasonId ? [teamId, seasonId] : [teamId]);
+          seasonSql + ' ORDER BY g.starts_at DESC, g.id DESC', args);
       return aggregateTeamResults(result.rows.map((r) => ({
         id: r.id, startsAt: r.starts_at.toISOString(), status: r.status,
         homeTeamId: r.home_team_id, awayTeamId: r.away_team_id,
         homeScore: r.home_score, awayScore: r.away_score, wentOvertime: r.went_overtime,
         shootout: r.shootout_home_score != null && r.shootout_away_score != null
           ? { homeScore: r.shootout_home_score, awayScore: r.shootout_away_score } : null,
-      })), teamId);
+      })), teamId, 5, Boolean(managedClubId));
     },
   };
 }

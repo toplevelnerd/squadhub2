@@ -62,6 +62,11 @@ describe('competition and game publication boundaries', () => {
         expect.objectContaining({ teamId: homeTeamId }),
       ]);
       expect((await reader.getTeamStats(homeTeamId)).overall.played).toBe(0);
+      expect((await reader.getTeamStats(homeTeamId, seasonId, homeId)).scoring).toMatchObject({
+        win: { played: 1, forPerGame: 66, againstPerGame: 52 },
+      });
+      expect((await reader.getTeamStats(awayTeamId, seasonId, awayId)).recent).toEqual([]);
+      expect((await reader.getTeamStats(homeTeamId, crypto.randomUUID(), homeId)).recent).toEqual([]);
 
       await client.query('UPDATE clubs SET is_published=true WHERE id=$1', [awayId]);
       const games = await reader.listGames({ limit: 100, offset: 0 });
@@ -112,6 +117,23 @@ describe('competition and game publication boundaries', () => {
       const otherSeason = await playerStatistics.getSummary(homeId, playerId, crypto.randomUUID());
       expect(otherSeason.metrics.find(({ code }) => code === 'points'))
         .toMatchObject({ games: 0, total: null, average: null });
+
+      const player = (await client.query<{ id: string }>(
+        "INSERT INTO players (first_name,last_name) VALUES ('Youth','Example') RETURNING id")).rows[0].id;
+      await client.query('INSERT INTO player_home_club_periods (player_id,club_id,valid_from) VALUES ($1,$2,$3)',
+        [player, homeId, '2026-01-01']);
+      await client.query(
+        'INSERT INTO player_team_memberships (player_id,team_id,season_id,is_primary) VALUES ($1,$2,$3,true)',
+        [player, homeTeamId, seasonId]);
+      await expect(reader.getRosterPlayerScoring(homeTeamId, homeId, seasonId, player, 'points')).resolves.toEqual({});
+      await client.query(
+        "INSERT INTO game_stat_values (game_id,team_id,club_id,player_id,metric_code,value) VALUES ($1,$2,$3,$4,'points',0)",
+        [fixtureId, homeTeamId, homeId, player]);
+      await expect(reader.getRosterPlayerScoring(homeTeamId, homeId, seasonId, player, 'points'))
+        .resolves.toEqual({ [fixtureId]: 0 });
+      await expect(reader.getRosterPlayerScoring(homeTeamId, homeId, seasonId, player, 'goals')).resolves.toEqual({});
+      await expect(reader.getRosterPlayerScoring(awayTeamId, awayId, seasonId, player, 'points')).resolves.toBeNull();
+      await expect(reader.getRosterPlayerScoring(homeTeamId, homeId, crypto.randomUUID(), player, 'points')).resolves.toBeNull();
 
       const format = { mode: 'sum', unit: 'half', regularCount: 2 };
       await client.query('UPDATE games SET result_format=$2 WHERE id=$1', [fixtureId, format]);

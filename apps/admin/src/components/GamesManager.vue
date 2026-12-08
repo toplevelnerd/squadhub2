@@ -5,7 +5,7 @@ import {
   IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle,
   IonContent, IonModal, IonHeader, IonToolbar, IonTitle, IonButtons,
   IonList, IonItem, IonInput, IonSelect, IonSelectOption, IonToggle,
-  IonTextarea, IonNote, IonChip, IonSpinner,
+  IonTextarea, IonNote, IonChip, IonSpinner, IonSegment, IonSegmentButton, IonLabel,
 } from '@ionic/vue';
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { gamesApi, type Game, type Competition, type CompetitionEntry, type CompetitionOpponentEntry,
@@ -30,6 +30,16 @@ const selectedSeason = ref('');
 const editing = ref<string | null>(null);
 const editorOpen = ref(false);
 const statsGame = ref<Game | null>(null);
+type GameSection = 'details' | 'result' | 'statistics';
+const gameSection = ref<GameSection>('details');
+const visitedStats = ref(false);
+const editableStatTeams = computed(() => statsGame.value ? statTeams(statsGame.value) : []);
+function selectGameSection(value: unknown) {
+  if (value === 'details' || value === 'result' || (value === 'statistics' && editableStatTeams.value.length)) {
+    gameSection.value = value;
+    if (value === 'statistics') visitedStats.value = true;
+  }
+}
 function statTeams(game: Game): { id: string; name: string }[] {
   return [game.homeTeam, game.awayTeam]
     .flatMap((clubTeam) => clubTeam.id && clubTeam.clubId === props.clubId
@@ -161,15 +171,22 @@ function resetDraft() {
 function newGame() {
   if (!canCreate.value) return;
   editing.value = null;
+  statsGame.value = null;
+  visitedStats.value = false;
+  gameSection.value = 'details';
   resetDraft();
   editorOpen.value = true;
 }
-async function editGame(game: Game) {
-  if (!canEdit.value) return;
+async function editGame(game: Game, section: GameSection = 'details') {
+  if (!canEdit.value || saving.value) return;
   saving.value = true;
   try {
     const details = await gamesApi.getGame(game.id);
     editing.value = details.id;
+    statsGame.value = details;
+    visitedStats.value = false;
+    gameSection.value = 'details';
+    selectGameSection(section);
     Object.assign(draft, {
       competitionSeasonId: details.competitionSeasonId,
       homeTeamId: details.homeTeam.id, awayTeamId: details.awayTeam.id,
@@ -281,23 +298,17 @@ async function deleteGame() {
         </strong>
         <p v-if="game.venue">{{ game.venue }}</p>
         <IonButton v-if="canEdit" fill="outline" size="small" @click="editGame(game)">{{ t('ui.edit') }}</IonButton>
-        <IonButton v-if="canEdit && statTeams(game).length" fill="outline" size="small" @click="statsGame = game">
-          {{ t('ui.gameStatistics') }}
+        <IonButton v-if="canEdit" fill="outline" size="small" @click="editGame(game, 'result')">
+          {{ t('ui.gameResultSection') }}
+        </IonButton>
+        <IonButton v-if="canEdit && statTeams(game).length" fill="outline" size="small" @click="editGame(game, 'statistics')">
+          {{ t('ui.gameStatisticsSection') }}
         </IonButton>
       </IonCardContent>
     </IonCard>
 
-    <IonModal :is-open="Boolean(statsGame)" @didDismiss="statsGame = null">
-      <IonHeader><IonToolbar>
-        <IonTitle>{{ t('ui.gameStatistics') }}</IonTitle>
-        <IonButtons slot="end"><IonButton @click="statsGame = null">{{ t('ui.close') }}</IonButton></IonButtons>
-      </IonToolbar></IonHeader>
-      <IonContent class="ion-padding">
-        <GameStatsPanel v-if="statsGame" :key="statsGame.id" :game-id="statsGame.id" :teams="statTeams(statsGame)" />
-      </IonContent>
-    </IonModal>
-
-    <IonModal :is-open="editorOpen" @didDismiss="editorOpen = false">
+    <IonModal class="game-editor" :is-open="editorOpen"
+      @didDismiss="editorOpen = false; statsGame = null; visitedStats = false">
       <IonHeader>
         <IonToolbar>
           <IonTitle>{{ editing ? t('ui.gameEdit') : t('ui.gameSchedule') }}</IonTitle>
@@ -307,7 +318,18 @@ async function deleteGame() {
         </IonToolbar>
       </IonHeader>
       <IonContent class="ion-padding">
-        <IonList>
+        <p v-if="error" class="notice danger" role="alert">{{ error }}</p>
+        <IonSegment v-if="editing" :value="gameSection" @ionChange="selectGameSection($event.detail.value)">
+          <IonSegmentButton value="details"><IonLabel>{{ t('ui.gameDetailsSection') }}</IonLabel></IonSegmentButton>
+          <IonSegmentButton value="result"><IonLabel>{{ t('ui.gameResultSection') }}</IonLabel></IonSegmentButton>
+          <IonSegmentButton v-if="editableStatTeams.length" value="statistics">
+            <IonLabel>{{ t('ui.gameStatisticsSection') }}</IonLabel>
+          </IonSegmentButton>
+        </IonSegment>
+        <GameStatsPanel v-if="statsGame && visitedStats" v-show="gameSection === 'statistics'"
+          :key="statsGame.id" :game-id="statsGame.id" :teams="editableStatTeams" />
+        <template v-if="gameSection !== 'statistics'">
+        <IonList v-if="!editing || gameSection === 'details'">
           <IonItem>
             <IonSelect :label="t('ui.competitionSeason')" label-placement="stacked"
               :value="draft.competitionSeasonId"
@@ -348,6 +370,8 @@ async function deleteGame() {
             <IonInput :label="t('ui.venue')" label-placement="stacked"
               :value="draft.venue ?? ''" @ionInput="draft.venue = String($event.detail.value ?? '') || null" />
           </IonItem>
+        </IonList>
+        <IonList v-if="!editing || gameSection === 'result'">
           <IonItem>
             <IonSelect :label="t('ui.status')" label-placement="stacked" :value="draft.status"
               @ionChange="changeStatus(String($event.detail.value))">
@@ -391,6 +415,8 @@ async function deleteGame() {
               {{ t('ui.removeLastPeriod') }}
             </IonButton>
           </template>
+        </IonList>
+        <IonList v-if="!editing || gameSection === 'details'">
           <IonItem>
             <IonTextarea :label="t('ui.notes')" label-placement="stacked" :auto-grow="true"
               :value="draft.notes ?? ''" @ionInput="draft.notes = String($event.detail.value ?? '') || null" />
@@ -407,8 +433,9 @@ async function deleteGame() {
           !localDate" @click="saveGame">
           {{ saving ? t('ui.saving') : t('ui.gameSave') }}
         </IonButton>
-        <IonButton v-if="editing && canCreate" color="danger" fill="outline"
+        <IonButton v-if="editing && canCreate && gameSection === 'details'" color="danger" fill="outline"
           expand="block" :disabled="saving" @click="deleteGame">{{ t('ui.gameDelete') }}</IonButton>
+        </template>
       </IonContent>
     </IonModal>
     </template>
@@ -419,4 +446,7 @@ async function deleteGame() {
 .games-toolbar { display: flex; align-items: center; justify-content: space-between;
   flex-wrap: wrap; gap: 12px; }
 .games-toolbar ion-select { min-width: 180px; flex: 1; max-width: 340px; }
+@media (min-width: 768px) {
+  .game-editor { --width: min(94vw, 72rem); --height: min(91vh, 57rem); }
+}
 </style>

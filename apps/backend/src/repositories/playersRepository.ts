@@ -164,11 +164,12 @@ export function createPlayersRepository(pool: Pick<Pool, 'query'>) {
       const result = await pool.query<{
         team_id: string; season_id: string; season_label: string; club_name: string;
         age_group_label: string; team_name: string; title_prefix: string | null;
-        title_suffix: string | null; title_override: string | null; is_primary: boolean;
+        title_suffix: string | null; title_override: string | null; is_primary: boolean; is_past: boolean;
       }>(`
         SELECT t.id AS team_id, s.id AS season_id, s.label AS season_label, c.name AS club_name,
           a.label AS age_group_label, t.variant_code AS team_name, t.title_prefix,
-          t.title_suffix, t.title_override, m.is_primary
+          t.title_suffix, t.title_override, m.is_primary,
+          (CURRENT_TIMESTAMP AT TIME ZONE s.timezone)::date >= s.ends_on AS is_past
         FROM player_team_memberships m
         JOIN teams t ON t.id=m.team_id
         JOIN clubs c ON c.id=t.club_id
@@ -179,7 +180,7 @@ export function createPlayersRepository(pool: Pick<Pool, 'query'>) {
       `, [playerId, clubId]);
       return result.rows.map((row) => ({
         teamId: row.team_id, seasonId: row.season_id, seasonLabel: row.season_label,
-        primary: row.is_primary,
+        primary: row.is_primary, past: row.is_past,
         teamName: resolveTeamPresentation({
           name: row.club_name, shortName: null,
           branding: { logoUrl: null, primaryColor: null, secondaryColor: null },

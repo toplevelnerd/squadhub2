@@ -2,6 +2,8 @@ import { readFile } from 'node:fs/promises';
 import pg, { type PoolClient } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { createFederationRepository } from '../repositories/federationRepository.js';
+
 let pool: pg.Pool;
 
 beforeAll(() => {
@@ -52,6 +54,33 @@ async function seedAgeGroup(client: PoolClient, sportId: string) {
 }
 
 describe('catalog relational invariants', () => {
+  it('derives independent roster birth-date limits from club federation rules and verifies season context', async () => {
+    await inTransaction(async (client) => {
+      const sport = await seedSport(client, 'basketball');
+      const club = await seedClub(client, sport);
+      const age = await seedAgeGroup(client, sport);
+      const team = (await client.query<{ id: string }>(
+        'INSERT INTO teams (club_id, age_group_id, variant_code) VALUES ($1,$2,$3) RETURNING id',
+        [club, age, 'A'])).rows[0].id;
+      const seasonId = (await client.query<{ id: string }>(
+        'INSERT INTO seasons (sport_type_id, code, label, starts_on, ends_on) VALUES ($1,$2,$3,$4,$5) RETURNING id',
+        [sport, 'test-cutoff-season', '2026/27', '2026-07-01', '2027-07-01'])).rows[0].id;
+      const catalog = createFederationRepository(client);
+      const a = (await catalog.create(sport, {
+        code: 'TEST_ALFA', name: 'Alfa', month: 12, day: 31, yearBasis: 'season_start',
+      }))!;
+      const b = (await catalog.create(sport, {
+        code: 'TEST_BETA', name: 'Beta', month: 1, day: 1, yearBasis: 'season_end',
+      }))!;
+      await client.query(
+        "INSERT INTO club_federation_memberships (club_id, federation_id, valid_from) VALUES ($1,$2,'2026-07-01'),($1,$3,'2026-07-01')",
+        [club, a.id, b.id]);
+      expect(await catalog.rosterRules(team, seasonId)).toEqual([
+        { id: a.id, name: 'Alfa', firstEligibleBirthDate: '2011-01-01' },
+        { id: b.id, name: 'Beta', firstEligibleBirthDate: '2011-01-02' },
+      ]);
+    });
+  });
   it('allows Pride and Roar in one age group while rejecting case-only duplicates', async () => {
     await inTransaction(async (client) => {
       const sport = await seedSport(client, 'basketball');

@@ -7,6 +7,7 @@ import {
 import { computed, ref, watch } from 'vue';
 import { authProfile } from '../services/auth.js';
 import { gamesApi, type Season } from '../services/gamesApi.js';
+import { federationsApi, type FederationRule } from '../services/federationsApi.js';
 import { isCurrentSeason } from '../services/seasonInterval.js';
 import { playersApi, type Player, type RosterEntry } from '../services/playersApi.js';
 
@@ -27,8 +28,20 @@ const jersey = ref<number | null>(null);
 const position = ref('');
 const clubRole = computed(() => authProfile.value?.clubRoles.find((membership) => membership.clubId === props.clubId)?.role);
 const canManage = computed(() => authProfile.value?.systemAdmin || clubRole.value === 'manager');
-const ownCandidates = computed(() => players.value.filter((player) =>
-  player.homeClubId === props.clubId && !roster.value.some((entry) => entry.playerId === player.id)));
+const ageRules = ref<FederationRule[]>([]);
+const activeRule = ref('');
+const ruleLoadFailed = ref(false);
+const ageRule = computed(() => ageRules.value.find((rule) => rule.id === activeRule.value));
+const chooseAgeRule = computed(() => ageRules.value.length > 1 && !ageRule.value);
+const ruleHasNoCutoff = computed(() => ageRules.value.length === 0 ||
+  Boolean(ageRule.value && !ageRule.value.firstEligibleBirthDate));
+const ownCandidates = computed(() => {
+  if (chooseAgeRule.value || ruleLoadFailed.value) return [];
+  const first = ageRule.value?.firstEligibleBirthDate;
+  return players.value.filter((player) => player.homeClubId === props.clubId &&
+    !roster.value.some((entry) => entry.playerId === player.id) &&
+    (!first || (player.birthDate !== null && player.birthDate >= first)));
+});
 let metadataRequest = 0;
 let rosterRequest = 0;
 
@@ -75,12 +88,21 @@ async function loadRoster() {
   const teamId = props.teamId;
   const seasonId = selectedSeason.value;
   roster.value = [];
+  ageRules.value = [];
+  activeRule.value = '';
+  ruleLoadFailed.value = false;
   rosterBusy.value = Boolean(seasonId);
   if (!seasonId) return;
   try {
-    const result = await playersApi.roster(teamId, seasonId);
+    const [result, rules] = await Promise.all([
+      playersApi.roster(teamId, seasonId),
+      canManage.value ? federationsApi.rosterRules(teamId, seasonId).catch(() => null) : Promise.resolve({ items: [] }),
+    ]);
     if (request === rosterRequest && teamId === props.teamId && seasonId === selectedSeason.value) {
       roster.value = result.items;
+      ruleLoadFailed.value = rules === null;
+      ageRules.value = rules?.items ?? [];
+      activeRule.value = ageRules.value.length === 1 ? ageRules.value[0].id : '';
     }
   } catch (cause) {
     if (request === rosterRequest) error.value = describe(cause);
@@ -101,7 +123,8 @@ async function addPlayer(crossClub: boolean) {
   const teamId = props.teamId;
   const seasonId = selectedSeason.value;
   const playerId = crossClub ? externalPlayerId.value.trim() : addPlayerId.value;
-  if (!canManage.value || !seasonId || !playerId || saving.value || rosterBusy.value) return;
+  if (!canManage.value || !seasonId || !playerId || saving.value || rosterBusy.value ||
+      (!crossClub && !ownCandidates.value.some((player) => player.id === playerId))) return;
   saving.value = true;
   error.value = '';
   feedback.value = '';
@@ -175,8 +198,20 @@ async function setPrimary(playerId: string) {
             </IonList>
             <div class="roster-forms">
               <div>
+                <IonItem v-if="ageRules.length > 1">
+                  <IonSelect :label="t('ui.federationForAge')" label-placement="stacked" :value="activeRule"
+                    :disabled="saving" @ionChange="activeRule = String($event.detail.value ?? ''); addPlayerId = ''">
+                    <IonSelectOption v-for="rule in ageRules" :key="rule.id" :value="rule.id">{{ rule.name }}</IonSelectOption>
+                  </IonSelect>
+                </IonItem>
+                <p v-if="ageRule?.firstEligibleBirthDate" class="notice">
+                  {{ t('ui.ageCandidateBoundary', { federation: ageRule.name, date: ageRule.firstEligibleBirthDate }) }}
+                </p>
+                <p v-else-if="ruleLoadFailed" class="notice danger" role="alert">{{ t('ui.ageRuleLoadFailed') }}</p>
+                <p v-else-if="ruleHasNoCutoff" class="empty">{{ t('ui.noRuleForRoster') }}</p>
                 <IonItem>
                   <IonSelect :label="t('ui.ownPlayer')" label-placement="stacked" :value="addPlayerId"
+                    :disabled="chooseAgeRule || ruleLoadFailed || !ownCandidates.length"
                     @ionChange="addPlayerId = String($event.detail.value ?? '')">
                     <IonSelectOption v-for="player in ownCandidates" :key="player.id" :value="player.id">
                       {{ player.firstName }} {{ player.lastName }}

@@ -32,6 +32,10 @@ export interface Period {
   awayScore: number;
 }
 export type GameStatus = 'scheduled' | 'in_progress' | 'completed' | 'cancelled';
+export type ResultFormat =
+  | { mode: 'sum'; unit: 'half' | 'third' | 'quarter' | 'period'; regularCount: number }
+  | { mode: 'sets_won'; setsToWin: number };
+export interface ShootoutScore { homeScore: number; awayScore: number }
 export interface GameDraft {
   competitionSeasonId: string;
   homeTeamId: string | null;
@@ -47,6 +51,8 @@ export interface GameDraft {
   notes: string | null;
   published: boolean;
   periods: Period[];
+  resultFormat?: ResultFormat | null;
+  shootout?: ShootoutScore | null;
 }
 export interface Game {
   id: string;
@@ -70,6 +76,8 @@ export interface Game {
   notes: string | null;
   published: boolean;
   periods?: Period[];
+  resultFormat?: ResultFormat | null;
+  shootout?: ShootoutScore | null;
 }
 function enc(value: string) { return encodeURIComponent(value); }
 

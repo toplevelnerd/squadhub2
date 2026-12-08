@@ -217,12 +217,14 @@ async function deleteGame() {
 
 <template>
   <div>
-    <IonButton fill="outline" :aria-expanded="showOpponents" @click="showOpponents = !showOpponents">
-      {{ t('ui.opponentMasterData') }}
-    </IonButton>
-    <OpponentsManager v-if="showOpponents" :key="clubId" :club-id="clubId" :items="opponents"
-      :can-manage="Boolean(canCreate)" @changed="loadOpponents" />
     <p v-if="error" class="notice danger" role="alert">{{ error }}</p>
+    <template v-if="showOpponents">
+      <IonButton fill="clear" @click="showOpponents = false">{{ t('ui.games') }}</IonButton>
+      <OpponentsManager :key="clubId" :club-id="clubId" :items="opponents"
+        :can-manage="Boolean(canCreate)" @changed="loadOpponents" />
+    </template>
+    <template v-else>
+    <IonButton fill="outline" @click="showOpponents = true">{{ t('ui.opponentMasterData') }}</IonButton>
     <div class="games-toolbar">
       <IonSelect :aria-label="t('ui.season')" :label="t('ui.season')" label-placement="stacked"
         :value="selectedSeason"
@@ -379,6 +381,7 @@ async function deleteGame() {
           expand="block" :disabled="saving" @click="deleteGame">{{ t('ui.gameDelete') }}</IonButton>
       </IonContent>
     </IonModal>
+    </template>
   </div>
 </template>
 

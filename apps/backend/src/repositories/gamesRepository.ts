@@ -1,4 +1,5 @@
 import type { Pool, QueryResultRow } from 'pg';
+import { defaultResultFormat, type ResultFormat, type ResultRuling } from '../domain/scoreRules.js';
 import { aggregateTeamResults, type CompletedGame } from '../domain/teamResults.js';
 
 export interface GamesFilter {
@@ -41,6 +42,10 @@ interface GameRow extends QueryResultRow {
   home_score: number | null;
   away_score: number | null;
   went_overtime: boolean;
+  result_format: ResultFormat | null;
+  result_ruling: ResultRuling | null;
+  shootout_home_score: number | null;
+  shootout_away_score: number | null;
   notes: string | null;
   is_published: boolean;
 }
@@ -72,7 +77,7 @@ const GAME_QUERY = [
   "CASE WHEN ab.logo_mode = 'clear' THEN NULL",
   "WHEN ab.logo_mode = 'override' THEN ab.logo_url ELSE acb.logo_url END AS away_logo,",
   "g.starts_at, g.venue, g.status, g.home_score, g.away_score,",
-  "g.went_overtime, g.notes, g.is_published",
+  "g.went_overtime, g.notes, g.is_published, g.result_format, g.result_ruling, g.shootout_home_score, g.shootout_away_score",
   "FROM games g JOIN competition_seasons cs ON cs.id = g.competition_season_id",
   "JOIN competitions c ON c.id = cs.competition_id",
   "JOIN seasons s ON s.id = cs.season_id",
@@ -108,6 +113,10 @@ export function mapGame(row: GameRow, includePrivateOpponentIds = false) {
     homeScore: row.home_score,
     awayScore: row.away_score,
     wentOvertime: row.went_overtime,
+    resultFormat: row.result_format ?? defaultResultFormat(row.sport_code),
+    ruling: row.result_ruling ?? null,
+    shootout: row.shootout_home_score != null && row.shootout_away_score != null
+      ? { homeScore: row.shootout_home_score, awayScore: row.shootout_away_score } : null,
     notes: !includePrivateOpponentIds && (row.home_opponent_team_id || row.away_opponent_team_id) ? null : row.notes,
     published: row.is_published,
   };
@@ -244,8 +253,9 @@ export function createGamesRepository(pool: Pick<Pool, 'query'>) {
         id: string; starts_at: Date; status: CompletedGame['status'];
         home_team_id: string | null; away_team_id: string | null;
         home_score: number | null; away_score: number | null; went_overtime: boolean;
+        shootout_home_score: number | null; shootout_away_score: number | null;
       }>("SELECT g.id, g.starts_at, g.status, g.home_team_id, g.away_team_id," +
-          " g.home_score, g.away_score, g.went_overtime" +
+          " g.home_score, g.away_score, g.went_overtime, g.shootout_home_score, g.shootout_away_score" +
           ' FROM games g ' + GAME_PARTICIPANTS +
           ' JOIN competition_seasons cs ON cs.id = g.competition_season_id' +
           ' WHERE ' + PUBLIC_GAME + " AND g.status = 'completed'" +
@@ -256,6 +266,8 @@ export function createGamesRepository(pool: Pick<Pool, 'query'>) {
         id: r.id, startsAt: r.starts_at.toISOString(), status: r.status,
         homeTeamId: r.home_team_id, awayTeamId: r.away_team_id,
         homeScore: r.home_score, awayScore: r.away_score, wentOvertime: r.went_overtime,
+        shootout: r.shootout_home_score != null && r.shootout_away_score != null
+          ? { homeScore: r.shootout_home_score, awayScore: r.shootout_away_score } : null,
       })), teamId);
     },
   };

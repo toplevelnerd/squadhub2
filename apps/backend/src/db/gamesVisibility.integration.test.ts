@@ -46,10 +46,10 @@ describe('competition and game publication boundaries', () => {
       const awayTeamId = await createTeam(awayId, 'Roar');
       await client.query('INSERT INTO team_entries (competition_season_id,team_id) ' +
         'VALUES ($1,$2),($1,$3)', [editionId, homeTeamId, awayTeamId]);
-      await client.query(
+      const fixtureResult = await client.query<{ id: string }>(
         'INSERT INTO games (competition_season_id,home_team_id,away_team_id,' +
         'organizer_club_id,starts_at,status,home_score,away_score,is_published) ' +
-        "VALUES ($1,$2,$3,$4,$5,'completed',66,52,true)",
+        "VALUES ($1,$2,$3,$4,$5,'completed',66,52,true) RETURNING id",
         [editionId, homeTeamId, awayTeamId, homeId, '2026-10-18T15:00:00Z'],
       );
       const reader = createGamesRepository(client);
@@ -67,6 +67,24 @@ describe('competition and game publication boundaries', () => {
       expect(games).toMatchObject([
         { homeTeam: { id: homeTeamId }, awayTeam: { id: awayTeamId } },
       ]);
+      expect(games[0].resultFormat).toEqual({ mode: 'sum', unit: 'quarter', regularCount: 4 });
+      expect(games[0].shootout).toBeNull();
+      const fixtureId = fixtureResult.rows[0].id;
+      const format = { mode: 'sum', unit: 'half', regularCount: 2 };
+      await client.query('UPDATE games SET result_format=$2 WHERE id=$1', [fixtureId, format]);
+      expect((await reader.getGame(fixtureId))?.resultFormat).toEqual(format);
+      const ruling = { kind: 'forfeit', winner: 'away', officialScore: { homeScore: 0, awayScore: 20 } };
+      await client.query('UPDATE games SET result_ruling=$2 WHERE id=$1', [fixtureId, ruling]);
+      expect(await reader.getGame(fixtureId)).toMatchObject({ ruling, homeScore: 66, awayScore: 52 });
+      await client.query('SAVEPOINT ruling_without_played_score');
+      await client.query(
+        "UPDATE games SET status='cancelled', home_score=NULL, away_score=NULL WHERE id=$1", [fixtureId]);
+      expect(await reader.getGame(fixtureId)).toMatchObject({ ruling, homeScore: null, awayScore: null });
+      await client.query('ROLLBACK TO SAVEPOINT ruling_without_played_score');
+      await client.query('SAVEPOINT invalid_result');
+      await expect(client.query('UPDATE games SET shootout_home_score=5 WHERE id=$1', [fixtureId]))
+        .rejects.toMatchObject({ code: '23514' });
+      await client.query('ROLLBACK TO SAVEPOINT invalid_result');
       expect(await reader.listEntries(editionId)).toHaveLength(2);
       expect((await reader.getTeamStats(homeTeamId)).overall).toMatchObject({
         played: 1, wins: 1, scored: 66, conceded: 52,

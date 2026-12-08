@@ -7,6 +7,7 @@ export interface CompletedGame {
   homeScore: number | null;
   awayScore: number | null;
   wentOvertime: boolean;
+  shootout?: { homeScore: number; awayScore: number } | null;
 }
 
 export interface ResultTotals {
@@ -39,12 +40,17 @@ export function aggregateTeamResults(
     const hosted = game.homeTeamId === teamId;
     const scored = hosted ? game.homeScore! : game.awayScore!;
     const conceded = hosted ? game.awayScore! : game.homeScore!;
+    const matchDifference = scored - conceded;
+    const decidingDifference = game.shootout
+      ? (game.shootout.homeScore - game.shootout.awayScore) * (hosted ? 1 : -1)
+      : 0;
+    const outcome = matchDifference || decidingDifference;
     for (const totals of [overall, hosted ? home : away]) {
       totals.played += 1;
       totals.scored += scored;
       totals.conceded += conceded;
-      if (scored > conceded) totals.wins += 1;
-      else if (scored < conceded) totals.losses += 1;
+      if (outcome > 0) totals.wins += 1;
+      else if (outcome < 0) totals.losses += 1;
       else totals.draws += 1;
       if (game.wentOvertime) totals.overtimeGames += 1;
     }
@@ -59,6 +65,10 @@ export function aggregateTeamResults(
         scored: game.homeTeamId === teamId ? game.homeScore : game.awayScore,
         conceded: game.homeTeamId === teamId ? game.awayScore : game.homeScore,
         wentOvertime: game.wentOvertime,
+        ...(game.shootout ? { shootout: {
+          scored: game.homeTeamId === teamId ? game.shootout.homeScore : game.shootout.awayScore,
+          conceded: game.homeTeamId === teamId ? game.shootout.awayScore : game.shootout.homeScore,
+        } } : {}),
       })),
   };
 }

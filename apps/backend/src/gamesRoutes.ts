@@ -17,6 +17,15 @@ const periodSchema = z.strictObject({
   homeScore: z.number().int().nonnegative(),
   awayScore: z.number().int().nonnegative(),
 });
+const resultFormatSchema = z.discriminatedUnion('mode', [
+  z.strictObject({ mode: z.literal('sum'), unit: z.enum(['half', 'third', 'quarter', 'period']),
+    regularCount: z.number().int().min(1).max(50) }),
+  z.strictObject({ mode: z.literal('sets_won'), setsToWin: z.number().int().min(1).max(12) }),
+]);
+const officialScoreSchema = z.strictObject({
+  homeScore: z.number().int().nonnegative().max(2147483647),
+  awayScore: z.number().int().nonnegative().max(2147483647),
+});
 const gameSchema = z.strictObject({
   competitionSeasonId: uuid,
   homeTeamId: uuid.nullable(),
@@ -32,6 +41,13 @@ const gameSchema = z.strictObject({
   notes: z.string().trim().max(4000).nullable(),
   published: z.boolean(),
   periods: z.array(periodSchema).max(50),
+  resultFormat: resultFormatSchema.nullable().optional(),
+  shootout: officialScoreSchema.nullable().optional(),
+  ruling: z.strictObject({
+    kind: z.enum(['forfeit', 'awarded', 'void', 'other']),
+    winner: z.enum(['home', 'away', 'draw']).optional(),
+    officialScore: officialScoreSchema.optional(),
+  }).nullable().optional(),
 }).refine((game) => Boolean(game.homeTeamId) !== Boolean(game.homeOpponentTeamId)
   && Boolean(game.awayTeamId) !== Boolean(game.awayOpponentTeamId)
   && Boolean(game.homeTeamId || game.awayTeamId)

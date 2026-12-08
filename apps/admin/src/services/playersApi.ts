@@ -38,6 +38,7 @@ export interface PlayerTeamAssignment {
   seasonId: string;
   seasonLabel: string;
   primary: boolean;
+  past: boolean;
 }
 export interface Membership {
   playerId: string;

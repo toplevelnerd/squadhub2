@@ -2,7 +2,8 @@
   "ui": {
     "playerProfileTab": "Profile",
     "playerTeamsTab": "Teams",
-    "allPlayerTeams": "All teams",
+    "primaryPlayerTeam": "Primary team",
+    "noPlayerTeams": "No team assignments in this club.",
     "visiblePlayerTeams": "Team assignments in the selected club. Edit rosters in the relevant team.",
     "playerTeamHistory": "Player team history",
     "historySearch": "Search players or teams",

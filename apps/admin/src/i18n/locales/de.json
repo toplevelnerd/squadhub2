@@ -2,7 +2,8 @@
   "ui": {
     "playerProfileTab": "Profil",
     "playerTeamsTab": "Teams",
-    "allPlayerTeams": "Alle Teams",
+    "primaryPlayerTeam": "Hauptteam",
+    "noPlayerTeams": "Keine Teamzuordnungen in diesem Verein.",
     "visiblePlayerTeams": "Teamzuordnungen im ausgewählten Verein. Kader bearbeitest du im jeweiligen Team.",
     "playerTeamHistory": "Spieler-Team-Historie",
     "historySearch": "Spieler oder Team suchen",

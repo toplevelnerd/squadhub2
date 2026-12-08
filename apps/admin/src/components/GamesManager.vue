@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import GameStatsPanel from './GameStatsPanel.vue';
+import StatSettings from './StatSettings.vue';
 import { useI18n } from 'vue-i18n';
 import {
   IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle,
@@ -25,6 +27,13 @@ const showOpponents = ref(false);
 const selectedSeason = ref('');
 const editing = ref<string | null>(null);
 const editorOpen = ref(false);
+const statSettingsOpen = ref(false);
+const statsGame = ref<Game | null>(null);
+function statTeams(game: Game): { id: string; name: string }[] {
+  return [game.homeTeam, game.awayTeam]
+    .flatMap((clubTeam) => clubTeam.id && clubTeam.clubId === props.clubId
+      ? [{ id: clubTeam.id, name: clubTeam.name }] : []);
+}
 const saving = ref(false);
 const loading = ref(false);
 const error = ref('');
@@ -109,7 +118,7 @@ async function loadEntries() {
   if (draft.competitionSeasonId === chosen) entries.value = result.items;
 }
 watch(() => draft.competitionSeasonId, () => void loadEntries());
-watch(() => [props.clubId, props.sportCode], () => { opponents.value = []; showOpponents.value = false; editorOpen.value = false; editing.value = null; void load(); void loadOpponents(); });
+watch(() => [props.clubId, props.sportCode], () => { opponents.value = []; showOpponents.value = false; statSettingsOpen.value = false; statsGame.value = null; editorOpen.value = false; editing.value = null; void load(); void loadOpponents(); });
 onMounted(() => { void load(); void loadOpponents(); });
 
 function resetDraft() {
@@ -213,6 +222,10 @@ async function deleteGame() {
     <IonButton fill="outline" :aria-expanded="showOpponents" @click="showOpponents = !showOpponents">
       {{ t('ui.opponentMasterData') }}
     </IonButton>
+    <IonButton v-if="canCreate" fill="outline" :aria-expanded="statSettingsOpen" @click="statSettingsOpen = !statSettingsOpen">
+      {{ t('ui.statSettings') }}
+    </IonButton>
+    <StatSettings v-if="statSettingsOpen && canCreate" :key="clubId" :club-id="clubId" />
     <OpponentsManager v-if="showOpponents" :key="clubId" :club-id="clubId" :items="opponents"
       :can-manage="Boolean(canCreate)" @changed="loadOpponents" />
     <p v-if="error" class="notice danger" role="alert">{{ error }}</p>
@@ -242,8 +255,21 @@ async function deleteGame() {
         </strong>
         <p v-if="game.venue">{{ game.venue }}</p>
         <IonButton v-if="canEdit" fill="outline" size="small" @click="editGame(game)">{{ t('ui.edit') }}</IonButton>
+        <IonButton v-if="canEdit && statTeams(game).length" fill="outline" size="small" @click="statsGame = game">
+          {{ t('ui.gameStatistics') }}
+        </IonButton>
       </IonCardContent>
     </IonCard>
+
+    <IonModal :is-open="Boolean(statsGame)" @didDismiss="statsGame = null">
+      <IonHeader><IonToolbar>
+        <IonTitle>{{ t('ui.gameStatistics') }}</IonTitle>
+        <IonButtons slot="end"><IonButton @click="statsGame = null">{{ t('ui.close') }}</IonButton></IonButtons>
+      </IonToolbar></IonHeader>
+      <IonContent class="ion-padding">
+        <GameStatsPanel v-if="statsGame" :key="statsGame.id" :game-id="statsGame.id" :teams="statTeams(statsGame)" />
+      </IonContent>
+    </IonModal>
 
     <IonModal :is-open="editorOpen" @didDismiss="editorOpen = false">
       <IonHeader>

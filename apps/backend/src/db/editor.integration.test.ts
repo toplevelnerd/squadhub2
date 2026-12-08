@@ -9,6 +9,7 @@ import type { Actor } from '../authorization/policy.js';
 import { createAdminAuthentication, type AdminAuthentication } from '../authorization/authService.js';
 
 import { registerFederationRoutes } from '../federationRoutes.js';
+import { registerGameStatsRoutes } from '../gameStatsRoutes.js';
 import { registerGamesRoutes } from '../gamesRoutes.js';
 import { registerPlayerRoutes } from '../playersRoutes.js';
 import { registerCoachRoutes } from '../coachesRoutes.js';
@@ -308,6 +309,7 @@ describe('authenticated MCP in PostgreSQL', () => {
       },
     });
     registerFederationRoutes(app, pool, auth);
+    registerGameStatsRoutes(app, pool, auth);
     registerGamesRoutes(app, pool, auth);
     registerPlayerRoutes(app, pool, auth);
     registerCoachRoutes(app, pool, auth);
@@ -327,10 +329,12 @@ describe('authenticated MCP in PostgreSQL', () => {
       const list = await app.inject({
         method: 'POST', url: mcpPath, payload: { jsonrpc: '2.0', id: 1, method: 'tools/list' },
       });
-      expect(list.json().result.tools).toHaveLength(74);
+      expect(list.json().result.tools).toHaveLength(78);
       expect(list.json().result.tools).toEqual(expect.arrayContaining([
         expect.objectContaining({ name: 'list_roster_age_rules' }),
         expect.objectContaining({ name: 'create_federation' }),
+        expect.objectContaining({ name: 'get_game_statistics' }),
+        expect.objectContaining({ name: 'configure_club_stat_metric' }),
       ]));
       const call = (name: string, args: unknown) => app.inject({
         method: 'POST', url: mcpPath, headers,

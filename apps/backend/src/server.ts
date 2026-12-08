@@ -7,6 +7,7 @@ import { createOidcVerifier } from './authorization/oidc.js';
 import { createCatalogRepository } from './repositories/catalogRepository.js';
 import { createCatalogMutationService } from './services/catalogMutationService.js';
 import { registerFederationRoutes } from './federationRoutes.js';
+import { registerGameStatsRoutes } from './gameStatsRoutes.js';
 import { registerGamesRoutes } from './gamesRoutes.js';
 import { registerPlayerRoutes } from './playersRoutes.js';
 import { registerCoachRoutes } from './coachesRoutes.js';
@@ -41,6 +42,7 @@ const app = createApp(createCatalogRepository(pool, true), {
 });
 
 registerFederationRoutes(app, pool, auth);
+registerGameStatsRoutes(app, pool, auth);
 registerGamesRoutes(app, pool, auth);
 registerPlayerRoutes(app, pool, auth);
 registerCoachRoutes(app, pool, auth);

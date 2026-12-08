@@ -1,6 +1,13 @@
 {
   "ui": {
     "playerProfileTab": "Profil",
+    "playerStatTab": "Statistik",
+    "playerStatScopeHint": "Erfasst in abgeschlossenen Spielen dieses Vereins. Leere Werte zählen nicht als null.",
+    "playerStatNoMeasurements": "Für diese Auswahl wurden noch keine Werte erfasst.",
+    "playerStatMeasuredGames": "Spiele mit Wert",
+    "playerStatTotal": "Summe",
+    "playerStatPerGame": "Ø pro Spiel",
+    "playerStatHistorical": "Historisch",
     "playerTeamsTab": "Teams",
     "primaryPlayerTeam": "Hauptteam",
     "noPlayerTeams": "Keine Teamzuordnungen in diesem Verein.",

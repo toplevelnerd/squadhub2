@@ -1,3 +1,4 @@
+import type { StatMetric } from './gameStatsApi.js';
 import { request, type Page } from './catalogApi.js';
 
 export interface Player {
@@ -39,6 +40,10 @@ export interface PlayerTeamAssignment {
   seasonLabel: string;
   primary: boolean;
   past: boolean;
+}
+export interface PlayerStatistics {
+  seasons: { id: string; label: string }[];
+  metrics: (StatMetric & { games: number; total: number | null; average: number | null })[];
 }
 export interface Membership {
   playerId: string;
@@ -83,6 +88,11 @@ export const playersApi = {
   },
   playerTeamAssignments: (id: string, clubId: string) =>
     request<{ items: PlayerTeamAssignment[] }>('/api/v1/admin/players/' + enc(id) + '/team-history?clubId=' + enc(clubId)),
+  statistics: (id: string, clubId: string, seasonId?: string) => {
+    const params = new URLSearchParams({ clubId });
+    if (seasonId) params.set('seasonId', seasonId);
+    return request<PlayerStatistics>('/api/v1/admin/players/' + enc(id) + '/statistics?' + params);
+  },
   get: (id: string) =>
     request<Player>('/api/v1/admin/players/' + enc(id)),
   create: (clubId: string, draft: PlayerDraft) =>

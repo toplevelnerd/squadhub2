@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PlayerStatistics from './PlayerStatistics.vue';
 import { addOutline } from 'ionicons/icons';
 import { useI18n } from 'vue-i18n';
 import {
@@ -22,7 +23,7 @@ const saving = ref(false);
 const error = ref('');
 const editorOpen = ref(false);
 const edited = ref<string | null>(null);
-const detailTab = ref<'profile' | 'teams'>('profile');
+const detailTab = ref<'profile' | 'teams' | 'statistics'>('profile');
 const assignments = ref<PlayerTeamAssignment[]>([]);
 const assignmentsBusy = ref(false);
 const assignmentsLoaded = ref(false);
@@ -78,7 +79,7 @@ async function loadAssignments() {
   }
 }
 function selectDetailTab(tab: unknown) {
-  detailTab.value = tab === 'teams' ? 'teams' : 'profile';
+  detailTab.value = tab === 'teams' || tab === 'statistics' ? tab : 'profile';
   if (detailTab.value === 'teams' && !assignmentsLoaded.value && !assignmentsBusy.value) {
     void loadAssignments();
   }
@@ -217,6 +218,7 @@ async function save() {
         <IonSegment v-if="edited" :value="detailTab" @ionChange="selectDetailTab($event.detail.value)">
           <IonSegmentButton value="profile"><IonLabel>{{ t('ui.playerProfileTab') }}</IonLabel></IonSegmentButton>
           <IonSegmentButton value="teams"><IonLabel>{{ t('ui.playerTeamsTab') }}</IonLabel></IonSegmentButton>
+          <IonSegmentButton value="statistics"><IonLabel>{{ t('ui.playerStatTab') }}</IonLabel></IonSegmentButton>
         </IonSegment>
         <section v-show="detailTab === 'profile'">
         <IonList>
@@ -244,6 +246,8 @@ async function save() {
         <IonButton v-if="canManage" expand="block" :disabled="saving || !draft.firstName || !draft.lastName"
           @click="save">{{ saving ? t('ui.saving') : t('ui.playerSave') }}</IonButton>
         </section>
+        <PlayerStatistics v-if="edited && detailTab === 'statistics'" :key="clubId + ':' + edited"
+          :player-id="edited" :club-id="clubId" />
         <section v-if="edited && detailTab === 'teams'" :aria-busy="assignmentsBusy">
           <div class="records-toolbar team-toolbar">
             <p>{{ t('ui.visiblePlayerTeams') }}</p>

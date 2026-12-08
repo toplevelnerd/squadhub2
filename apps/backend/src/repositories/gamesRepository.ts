@@ -1,5 +1,5 @@
 import type { Pool, QueryResultRow } from 'pg';
-import { defaultResultFormat, type ResultFormat } from '../domain/scoreRules.js';
+import { defaultResultFormat, type ResultFormat, type ResultRuling } from '../domain/scoreRules.js';
 import { aggregateTeamResults, type CompletedGame } from '../domain/teamResults.js';
 
 export interface GamesFilter {
@@ -43,6 +43,7 @@ interface GameRow extends QueryResultRow {
   away_score: number | null;
   went_overtime: boolean;
   result_format: ResultFormat | null;
+  result_ruling: ResultRuling | null;
   shootout_home_score: number | null;
   shootout_away_score: number | null;
   notes: string | null;
@@ -76,7 +77,7 @@ const GAME_QUERY = [
   "CASE WHEN ab.logo_mode = 'clear' THEN NULL",
   "WHEN ab.logo_mode = 'override' THEN ab.logo_url ELSE acb.logo_url END AS away_logo,",
   "g.starts_at, g.venue, g.status, g.home_score, g.away_score,",
-  "g.went_overtime, g.notes, g.is_published, g.result_format, g.shootout_home_score, g.shootout_away_score",
+  "g.went_overtime, g.notes, g.is_published, g.result_format, g.result_ruling, g.shootout_home_score, g.shootout_away_score",
   "FROM games g JOIN competition_seasons cs ON cs.id = g.competition_season_id",
   "JOIN competitions c ON c.id = cs.competition_id",
   "JOIN seasons s ON s.id = cs.season_id",
@@ -113,6 +114,7 @@ export function mapGame(row: GameRow, includePrivateOpponentIds = false) {
     awayScore: row.away_score,
     wentOvertime: row.went_overtime,
     resultFormat: row.result_format ?? defaultResultFormat(row.sport_code),
+    ruling: row.result_ruling ?? null,
     shootout: row.shootout_home_score != null && row.shootout_away_score != null
       ? { homeScore: row.shootout_home_score, awayScore: row.shootout_away_score } : null,
     notes: !includePrivateOpponentIds && (row.home_opponent_team_id || row.away_opponent_team_id) ? null : row.notes,

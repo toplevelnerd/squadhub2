@@ -73,6 +73,14 @@ describe('competition and game publication boundaries', () => {
       const format = { mode: 'sum', unit: 'half', regularCount: 2 };
       await client.query('UPDATE games SET result_format=$2 WHERE id=$1', [fixtureId, format]);
       expect((await reader.getGame(fixtureId))?.resultFormat).toEqual(format);
+      const ruling = { kind: 'forfeit', winner: 'away', officialScore: { homeScore: 0, awayScore: 20 } };
+      await client.query('UPDATE games SET result_ruling=$2 WHERE id=$1', [fixtureId, ruling]);
+      expect(await reader.getGame(fixtureId)).toMatchObject({ ruling, homeScore: 66, awayScore: 52 });
+      await client.query('SAVEPOINT ruling_without_played_score');
+      await client.query(
+        "UPDATE games SET status='cancelled', home_score=NULL, away_score=NULL WHERE id=$1", [fixtureId]);
+      expect(await reader.getGame(fixtureId)).toMatchObject({ ruling, homeScore: null, awayScore: null });
+      await client.query('ROLLBACK TO SAVEPOINT ruling_without_played_score');
       await client.query('SAVEPOINT invalid_result');
       await expect(client.query('UPDATE games SET shootout_home_score=5 WHERE id=$1', [fixtureId]))
         .rejects.toMatchObject({ code: '23514' });

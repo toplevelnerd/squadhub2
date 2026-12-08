@@ -105,16 +105,14 @@ describe('global players, privacy and roster invariants', () => {
         [data.player, data.season, data.homeTeam, youngerTeam, data.otherTeam, earlierSeason],
       );
       const reader = createPlayersRepository(client);
-      const details = await reader.listMembershipDetails(data.player, [data.home]);
+      const details = await reader.listMembershipDetails(data.player, data.home);
       expect(details.map((row) => [row.teamId, row.seasonId, row.primary])).toEqual([
         [data.homeTeam, data.season, true],
         [youngerTeam, data.season, false],
         [data.homeTeam, earlierSeason, true],
       ]);
       expect(details[1]).toMatchObject({ teamName: 'HomeClub U14 Pride', seasonLabel: '2026/27' });
-      expect(await reader.listMembershipDetails(data.player, [])).toEqual([]);
-      expect((await reader.listMembershipDetails(data.player, null)).map((row) => row.teamId))
-        .toContain(data.otherTeam);
+      expect(details.map((row) => row.teamId)).not.toContain(data.otherTeam);
       const history = await reader.listClubTeamHistory(data.home, { limit: 10, offset: 0 });
       expect(history.items.map((row) => [row.playerId, row.teamId, row.seasonId])).toEqual([
         [data.player, youngerTeam, data.season],
@@ -251,7 +249,7 @@ describe('roster service permissions', () => {
       expect(read.statusCode).toBe(200);
       expect(read.headers['cache-control']).toContain('no-store');
       expect(read.json()).toMatchObject({ items: expect.any(Array), page: { limit: 1, offset: 0 } });
-      const playerUrl = '/api/v1/admin/players/' + data.player + '/team-history';
+      const playerUrl = '/api/v1/admin/players/' + data.player + '/team-history?clubId=' + data.home;
       expect((await app.inject({ url: playerUrl })).statusCode).toBe(401);
       expect((await app.inject({ url: playerUrl, headers: { authorization: 'outsider' } })).statusCode).toBe(403);
       const playerRead = await app.inject({ url: playerUrl, headers: { authorization: 'editor' } });

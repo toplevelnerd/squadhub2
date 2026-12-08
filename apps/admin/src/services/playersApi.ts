@@ -80,8 +80,8 @@ export const playersApi = {
       '/api/v1/admin/clubs/' + enc(clubId) + '/player-team-history?' + params,
     );
   },
-  playerTeamAssignments: (id: string) =>
-    request<{ items: PlayerTeamAssignment[] }>('/api/v1/admin/players/' + enc(id) + '/team-history'),
+  playerTeamAssignments: (id: string, clubId: string) =>
+    request<{ items: PlayerTeamAssignment[] }>('/api/v1/admin/players/' + enc(id) + '/team-history?clubId=' + enc(clubId)),
   get: (id: string) =>
     request<Player>('/api/v1/admin/players/' + enc(id)),
   create: (clubId: string, draft: PlayerDraft) =>

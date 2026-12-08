@@ -214,6 +214,8 @@
     "edition": "Edition",
     "noEntries": "No teams registered yet.",
     "registerOwnTeam": "Register own team",
+    "registerLeagueOpponent": "Enter opponent team",
+    "removeLeagueParticipant": "Remove",
     "registerTeam": "Register team",
     "competitionsLoadFailed": "Could not load competitions.",
     "changeSaveFailed": "Could not save changes.",

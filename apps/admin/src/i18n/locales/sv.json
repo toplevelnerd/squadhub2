@@ -214,6 +214,8 @@
     "edition": "Upplaga",
     "noEntries": "Inga lag har anmälts ännu.",
     "registerOwnTeam": "Anmäl eget lag",
+    "registerLeagueOpponent": "Anmäl motståndarlag",
+    "removeLeagueParticipant": "Ta bort",
     "registerTeam": "Anmäl lag",
     "competitionsLoadFailed": "Det gick inte att läsa in tävlingarna.",
     "changeSaveFailed": "Det gick inte att spara ändringarna.",

@@ -214,6 +214,8 @@
     "edition": "Austragung",
     "noEntries": "Noch keine Teams gemeldet.",
     "registerOwnTeam": "Eigenes Team anmelden",
+    "registerLeagueOpponent": "Gegnerteam melden",
+    "removeLeagueParticipant": "Entfernen",
     "registerTeam": "Team anmelden",
     "competitionsLoadFailed": "Wettbewerbe konnten nicht geladen werden.",
     "changeSaveFailed": "Änderung konnte nicht gespeichert werden.",

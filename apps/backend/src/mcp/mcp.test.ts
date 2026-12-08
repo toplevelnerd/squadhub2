@@ -98,6 +98,7 @@ describe('SquadHub MCP HTTP contract', () => {
       const cookie = begin.cookies[0];
       const cookies = { [sessionCookieName]: token, [cookie.name]: cookie.value };
       const page = await app.inject({ url: consentPath, cookies });
+      expect(page.headers['referrer-policy']).toBe('same-origin');
       const csrf = page.body.match(/name="csrf" value="([^"]+)"/)?.[1];
       expect(csrf).toBeTruthy();
       const form = new URLSearchParams({ decision: 'approve', csrf: csrf ?? '' }).toString();

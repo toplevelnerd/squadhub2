@@ -20,10 +20,9 @@ const transactionParts = z.union([
 export interface GoogleLogin {
   oauth: GoogleOAuth;
   sessions: BrowserSessions;
-  mcpEnabled?: boolean;
 }
 
-export function registerGoogleRoutes(app: FastifyInstance, login?: GoogleLogin) {
+export function registerGoogleRoutes(app: FastifyInstance, login?: GoogleLogin, mcpEnabled = false) {
   app.get('/api/v1/auth/providers', async () => ({ google: Boolean(login) }));
   if (!login) return;
   const { oauth, sessions } = login;
@@ -33,7 +32,7 @@ export function registerGoogleRoutes(app: FastifyInstance, login?: GoogleLogin) 
     const { state, nonce, verifier } = transaction;
     const { data: query } = z.object({ continue: z.literal('mcp') }).safeParse(request.query);
     const values = [state, nonce, verifier];
-    if (query && login.mcpEnabled) values.push('mcp');
+    if (query && mcpEnabled) values.push('mcp');
     reply.header('Set-Cookie', secureCookie(transactionCookie, values.join('.'), transactionLifetime));
     return reply.redirect(oauth.authorizationUrl(transaction).toString());
   });
@@ -65,7 +64,7 @@ export function registerGoogleRoutes(app: FastifyInstance, login?: GoogleLogin) 
     const oldToken = readCookie(request.headers.cookie, sessionCookieName);
     if (oldToken) await sessions.destroy(oldToken);
     cookies.push(secureCookie(sessionCookieName, token, sessionLifetime));
-    if (continuation === 'mcp' && login.mcpEnabled) {
+    if (continuation === 'mcp' && mcpEnabled) {
       return reply.header('Set-Cookie', cookies).redirect(consentPath, 303);
     }
     return finish();

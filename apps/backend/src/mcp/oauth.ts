@@ -187,7 +187,8 @@ export function registerMcpAuthorization(
       if (!session || !await sessions.resolve(session)) {
         return reply.redirect('/api/v1/auth/google?continue=mcp', 303);
       }
-      return reply.type('text/html; charset=utf-8').send(consentPage(transaction.csrf));
+      return reply.header('Referrer-Policy', 'same-origin')
+        .type('text/html; charset=utf-8').send(consentPage(transaction.csrf));
     });
 
     oauth.post(consentPath, async (request, reply) => {

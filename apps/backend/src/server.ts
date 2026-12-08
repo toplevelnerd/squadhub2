@@ -34,6 +34,7 @@ const auth = createAdminAuthentication(pool, verifier, sessions);
 const app = createApp(createCatalogRepository(pool, true), {
   reader: createCatalogRepository(pool),
   auth,
+  mcp,
   google: googleOAuth && sessions ? { oauth: googleOAuth, sessions } : undefined,
   catalog: createCatalogMutationService(pool),
 });

@@ -61,7 +61,7 @@ export function createApp(catalog: CatalogReader, maintenance?: MaintenanceDepen
     registerMcpTransport(app, { origin: sessions.origin, resolve: maintenance.mcp.resolve });
     registerMcpAuthorization(app, sessions, maintenance.mcp);
   }
-  registerGoogleRoutes(app, maintenance?.google);
+  registerGoogleRoutes(app, maintenance?.google, Boolean(maintenance?.mcp));
 
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof ZodError) {

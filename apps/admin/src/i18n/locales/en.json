@@ -388,6 +388,8 @@
     "activeAgeGroups": "Active age groups",
     "inactiveAgeGroups": "Inactive age groups",
     "ageGroupInactive": "Inactive",
-    "openExistingAgeGroup": "Open existing age group"
+    "openExistingAgeGroup": "Open existing age group",
+    "assignExistingPlayer": "Assign an existing player",
+    "playerSavedAssignmentFailed": "The player was created, but the team assignment failed. Retry saving or assign the existing player later."
   }
 }

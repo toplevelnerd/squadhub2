@@ -47,7 +47,7 @@ jobs:
           node --check infrastructure/deploy/squadhub2-prepare-db.mjs
       - name: Typecheck, lint, unit tests, builds
         run: npm run check
-      - name: Verify Ionic age-group editor recovery in Chromium
+      - name: Verify Ionic editors and team-player flows in Chromium
         run: |
           npx playwright install --with-deps chromium
           npx playwright test

@@ -388,6 +388,8 @@
     "activeAgeGroups": "Aktiva åldersklasser",
     "inactiveAgeGroups": "Inaktiva åldersklasser",
     "ageGroupInactive": "Inaktiv",
-    "openExistingAgeGroup": "Öppna befintlig åldersklass"
+    "openExistingAgeGroup": "Öppna befintlig åldersklass",
+    "assignExistingPlayer": "Tilldela en befintlig spelare",
+    "playerSavedAssignmentFailed": "Spelaren skapades, men lagtilldelningen misslyckades. Försök spara igen eller tilldela den befintliga spelaren senare."
   }
 }

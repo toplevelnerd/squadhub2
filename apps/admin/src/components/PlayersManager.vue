@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import PlayerStatistics from './PlayerStatistics.vue';
-import { addOutline } from 'ionicons/icons';
+import { addOutline, arrowBackOutline } from 'ionicons/icons';
 import { useI18n } from 'vue-i18n';
 import {
-  IonButton, IonCard, IonCardHeader, IonCardTitle, IonCardContent,
+  IonButton,
   IonInput, IonItem, IonList, IonModal, IonContent, IonHeader,
   IonToolbar, IonTitle, IonButtons, IonToggle, IonLabel,
   IonSpinner, IonTextarea, IonSegment, IonSegmentButton, IonBadge, IonIcon, IonSelect, IonSelectOption,
 } from '@ionic/vue';
-import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
 import { gamesApi, type Season } from '../services/gamesApi.js';
 import type { TeamRecord } from '../services/catalogApi.js';
 import { authProfile } from '../services/auth.js';
@@ -18,8 +18,9 @@ const { t } = useI18n({ useScope: 'global' });
 
 const props = defineProps<{
   clubId: string; sportCode: string; teams: TeamRecord[]; embedded?: boolean; openPlayerId?: string | null;
+  rosterContext?: { teamId: string; seasonId: string };
 }>();
-const emit = defineEmits<{ 'close-profile': []; 'profile-saved': []; 'select-profile': [id: string] }>();
+const emit = defineEmits<{ 'close-profile': []; 'profile-saved': []; 'select-profile': [id: string]; 'assign-existing': [] }>();
 const players = ref<Player[]>([]);
 const busy = ref(false);
 const saving = ref(false);
@@ -29,6 +30,13 @@ const edited = ref<string | null>(null);
 const profileLoading = ref(false);
 const profileError = ref('');
 const homeClubId = ref<string | null>(null);
+const creatingForRoster = ref<{ teamId: string; seasonId: string } | null>(null);
+const jersey = ref<number | null>(null);
+const position = ref('');
+const assignmentPending = ref(false);
+const validJersey = computed(() => jersey.value === null ||
+  Number.isInteger(jersey.value) && jersey.value >= 0 && jersey.value <= 999);
+const canDismiss = async () => !saving.value && !addSaving.value;
 const detailTab = ref<'profile' | 'teams' | 'statistics'>('profile');
 const assignments = ref<PlayerTeamAssignment[]>([]);
 const assignmentsBusy = ref(false);
@@ -47,6 +55,10 @@ let listRequest = 0;
 let assignmentRequest = 0;
 function resetDetail() {
   detailSession++;
+  creatingForRoster.value = null;
+  assignmentPending.value = false;
+  jersey.value = null;
+  position.value = '';
   assignmentRequest++;
   addOpen.value = false;
   addSeasons.value = [];
@@ -66,6 +78,7 @@ function resetDetail() {
   assignmentsError.value = '';
 }
 function closeDetail(updateHistory = true) {
+  if (saving.value || addSaving.value) return;
   const notify = updateHistory && editorOpen.value && props.openPlayerId;
   editorOpen.value = false;
   if (notify) emit('close-profile');
@@ -131,10 +144,13 @@ async function saveAssignment() {
   addSaving.value = true;
   addError.value = '';
   try {
-    await playersApi.assignOwn({ playerId, teamId, seasonId, jerseyNumber: null, position: null });
+    const input = { playerId, teamId, seasonId, jerseyNumber: null, position: null };
+    if (homeClubId.value === props.clubId) await playersApi.assignOwn(input);
+    else await playersApi.requestCross(input);
     if (session !== detailSession) return;
     addOpen.value = false;
-    addFeedback.value = t('ui.rosterPlayerAdded');
+    addFeedback.value = t(homeClubId.value === props.clubId ? 'ui.rosterPlayerAdded' : 'ui.rosterRequestSent');
+    emit('profile-saved');
     await loadAssignments();
   } catch (cause) {
     if (session === detailSession) addError.value = formatError(cause);
@@ -160,6 +176,7 @@ function openCreate() {
   if (!canManage.value) return;
   resetDetail();
   edited.value = null;
+  creatingForRoster.value = props.rosterContext ? { ...props.rosterContext } : null;
   clearDraft();
   editorOpen.value = true;
 }
@@ -215,17 +232,57 @@ watch(() => props.openPlayerId, async (id) => {
   }
 }, { immediate: true });
 
+defineExpose({ openCreate });
+async function assignExisting() {
+  if (saving.value || addSaving.value || assignmentPending.value) return;
+  closeDetail();
+  await nextTick();
+  emit('assign-existing');
+}
+async function makePrimary(row: PlayerTeamAssignment) {
+  const playerId = edited.value;
+  if (!playerId || !canManage.value || !canEditProfile.value || row.primary || saving.value || addSaving.value) return;
+  const session = detailSession;
+  addSaving.value = true;
+  assignmentsError.value = '';
+  try {
+    await playersApi.setPrimary(playerId, row.seasonId, row.teamId);
+    if (session !== detailSession) return;
+    emit('profile-saved');
+    await loadAssignments();
+  } catch (cause) {
+    if (session === detailSession) assignmentsError.value = formatError(cause);
+  } finally {
+    if (session === detailSession) addSaving.value = false;
+  }
+}
 async function save() {
-  if (!canEditProfile.value || !draft.firstName.trim() || !draft.lastName.trim() || saving.value) return;
+  if (!canEditProfile.value || !draft.firstName.trim() || !draft.lastName.trim() || saving.value ||
+      (creatingForRoster.value && !validJersey.value)) return;
   saving.value = true;
-  error.value = '';
+  profileError.value = '';
   try {
     if (edited.value) await playersApi.update(edited.value, { ...draft });
-    else await playersApi.create(props.clubId, { ...draft });
+    else {
+      const created = await playersApi.create(props.clubId, { ...draft });
+      edited.value = created.id;
+      homeClubId.value = created.homeClubId;
+      assignmentPending.value = Boolean(creatingForRoster.value);
+    }
+    if (creatingForRoster.value && assignmentPending.value) {
+      await playersApi.assignOwn({ ...creatingForRoster.value, playerId: edited.value!,
+        jerseyNumber: jersey.value, position: position.value.trim() || null });
+      assignmentPending.value = false;
+    }
+    saving.value = false;
+    await nextTick();
     closeDetail();
     if (props.embedded) emit('profile-saved');
     else await load();
-  } catch (cause) { profileError.value = formatError(cause); }
+  } catch (cause) {
+    profileError.value = assignmentPending.value
+      ? t('ui.playerSavedAssignmentFailed') + ' ' + formatError(cause) : formatError(cause);
+  }
   finally { saving.value = false; }
 }
 </script>
@@ -247,46 +304,57 @@ async function save() {
     </IonList>
     <p v-else class="empty">{{ t('ui.noPlayers') }}</p>
     </template>
-    <IonModal :class="{ 'fullscreen-player-profile': embedded }" :is-open="editorOpen" @didDismiss="closeDetail()">
+    <IonModal :class="{ 'fullscreen-player-profile': embedded }" :is-open="editorOpen"
+      :can-dismiss="canDismiss" @didDismiss.stop="closeDetail()">
       <IonHeader><IonToolbar>
+        <IonButtons slot="start"><IonButton :disabled="saving || addSaving" :aria-label="t('ui.close')"
+          @click="closeDetail()"><IonIcon slot="icon-only" :icon="arrowBackOutline" /></IonButton></IonButtons>
         <IonTitle>{{ profileLoading || (edited && !homeClubId) ? t('ui.playerProfileTab') :
-          edited ? draft.firstName + ' ' + draft.lastName : t('ui.playerCreate') }}</IonTitle>
-        <IonButtons slot="end"><IonButton @click="closeDetail()">{{ t('ui.close') }}</IonButton></IonButtons>
+          edited && !creatingForRoster ? draft.firstName + ' ' + draft.lastName : t('ui.playerCreate') }}</IonTitle>
+        <IonButtons slot="end"><IonButton :disabled="saving || addSaving" @click="closeDetail()">{{ t('ui.close') }}</IonButton></IonButtons>
       </IonToolbar></IonHeader>
       <IonContent class="ion-padding">
         <p v-if="profileError" class="notice danger" role="alert">{{ profileError }}</p>
         <IonSpinner v-if="profileLoading" />
         <template v-else-if="!edited || homeClubId">
-        <IonSegment v-if="edited" :value="detailTab" @ionChange="selectDetailTab($event.detail.value)">
+        <IonSegment v-if="edited && !creatingForRoster" :value="detailTab" @ionChange="selectDetailTab($event.detail.value)">
           <IonSegmentButton value="profile"><IonLabel>{{ t('ui.playerProfileTab') }}</IonLabel></IonSegmentButton>
           <IonSegmentButton value="teams"><IonLabel>{{ t('ui.playerTeamsTab') }}</IonLabel></IonSegmentButton>
           <IonSegmentButton value="statistics"><IonLabel>{{ t('ui.playerStatTab') }}</IonLabel></IonSegmentButton>
         </IonSegment>
         <section v-show="detailTab === 'profile'">
+        <IonList v-if="creatingForRoster">
+          <IonItem><IonInput :label="t('ui.jerseyNumber')" label-placement="stacked" type="number" min="0" max="999" step="1"
+            :readonly="saving" :value="jersey" @ionInput="jersey = $event.detail.value ? Number($event.detail.value) : null" /></IonItem>
+          <IonItem><IonInput :label="t('ui.position')" label-placement="stacked" :maxlength="100" :readonly="saving"
+            :value="position" @ionInput="position = String($event.detail.value ?? '')" /></IonItem>
+        </IonList>
         <IonList>
-          <IonItem><IonInput :readonly="!canEditProfile" :label="t('ui.firstName')" label-placement="stacked" :value="draft.firstName"
+          <IonItem><IonInput :readonly="!canEditProfile || saving" :label="t('ui.firstName')" label-placement="stacked" :value="draft.firstName"
             @ionInput="draft.firstName = String($event.detail.value ?? '')" /></IonItem>
-          <IonItem><IonInput :readonly="!canEditProfile" :label="t('ui.lastName')" label-placement="stacked" :value="draft.lastName"
+          <IonItem><IonInput :readonly="!canEditProfile || saving" :label="t('ui.lastName')" label-placement="stacked" :value="draft.lastName"
             @ionInput="draft.lastName = String($event.detail.value ?? '')" /></IonItem>
-          <IonItem><IonInput :readonly="!canEditProfile" :label="t('ui.birthDatePrivate')" type="date" label-placement="stacked"
+          <IonItem><IonInput :readonly="!canEditProfile || saving" :label="t('ui.birthDatePrivate')" type="date" label-placement="stacked"
             :value="draft.birthDate" @ionInput="draft.birthDate = String($event.detail.value ?? '') || null" /></IonItem>
-          <IonItem><IonInput :readonly="!canEditProfile" :label="t('ui.nationalityPrivate')" label-placement="stacked"
+          <IonItem><IonInput :readonly="!canEditProfile || saving" :label="t('ui.nationalityPrivate')" label-placement="stacked"
             :value="draft.nationality" @ionInput="draft.nationality = String($event.detail.value ?? '') || null" /></IonItem>
-          <IonItem><IonInput :readonly="!canEditProfile" :label="t('ui.emailPrivate')" type="email" label-placement="stacked"
+          <IonItem><IonInput :readonly="!canEditProfile || saving" :label="t('ui.emailPrivate')" type="email" label-placement="stacked"
             :value="draft.email" @ionInput="draft.email = String($event.detail.value ?? '') || null" /></IonItem>
-          <IonItem><IonInput :readonly="!canEditProfile" :label="t('ui.phonePrivate')" label-placement="stacked"
+          <IonItem><IonInput :readonly="!canEditProfile || saving" :label="t('ui.phonePrivate')" label-placement="stacked"
             :value="draft.phone" @ionInput="draft.phone = String($event.detail.value ?? '') || null" /></IonItem>
-          <IonItem><IonInput :readonly="!canEditProfile" :label="t('ui.imageUrl')" type="url" label-placement="stacked"
+          <IonItem><IonInput :readonly="!canEditProfile || saving" :label="t('ui.imageUrl')" type="url" label-placement="stacked"
             :value="draft.portraitUrl" @ionInput="draft.portraitUrl = String($event.detail.value ?? '') || null" /></IonItem>
-          <IonItem><IonTextarea :readonly="!canEditProfile" :label="t('ui.publicDescription')" label-placement="stacked"
+          <IonItem><IonTextarea :readonly="!canEditProfile || saving" :label="t('ui.publicDescription')" label-placement="stacked"
             :value="draft.biography" @ionInput="draft.biography = String($event.detail.value ?? '') || null" /></IonItem>
-          <IonItem><IonToggle :disabled="!canEditProfile" :checked="draft.published"
+          <IonItem><IonToggle :disabled="!canEditProfile || saving" :checked="draft.published"
             @ionChange="draft.published = Boolean($event.detail.checked)">
             {{ t('ui.publicShow') }}
           </IonToggle></IonItem>
         </IonList>
-        <IonButton v-if="canEditProfile" expand="block" :disabled="saving || !draft.firstName || !draft.lastName"
+        <IonButton v-if="canEditProfile" expand="block" :disabled="saving || !draft.firstName.trim() || !draft.lastName.trim() || (creatingForRoster && !validJersey)"
           @click="save">{{ saving ? t('ui.saving') : t('ui.playerSave') }}</IonButton>
+        <IonButton v-if="creatingForRoster && !assignmentPending" fill="clear" expand="block" :disabled="saving"
+          @click="assignExisting">{{ t('ui.assignExistingPlayer') }}</IonButton>
         </section>
         <PlayerStatistics v-if="edited && detailTab === 'statistics'" :key="clubId + ':' + edited"
           :player-id="edited" :club-id="clubId" />
@@ -331,7 +399,7 @@ async function save() {
           </div>
           <IonSpinner v-if="assignmentsBusy" />
           <p v-else-if="assignmentsError" class="notice danger" role="alert">{{ assignmentsError }}</p>
-          <IonList v-else-if="assignments.length" class="records-list">
+          <IonList v-if="!assignmentsBusy && assignments.length" class="records-list">
             <IonItem v-for="row in assignments" :key="row.teamId + ':' + row.seasonId"
               :class="{ 'past-assignment': row.past }">
               <IonLabel>
@@ -341,9 +409,11 @@ async function save() {
               <IonBadge v-if="row.primary" slot="end" :color="row.past ? 'medium' : 'primary'">
                 {{ t('ui.primaryPlayerTeam') }}
               </IonBadge>
+              <IonButton v-else-if="canManage && canEditProfile && !row.past" slot="end" fill="clear" :disabled="addSaving"
+                @click="makePrimary(row)">{{ t('ui.primaryPlayerTeam') }}</IonButton>
             </IonItem>
           </IonList>
-          <p v-else-if="assignmentsLoaded" class="empty">{{ t('ui.noPlayerTeams') }}</p>
+          <p v-else-if="!assignmentsBusy && !assignmentsError && assignmentsLoaded" class="empty">{{ t('ui.noPlayerTeams') }}</p>
         </section>
         </template>
       </IonContent>

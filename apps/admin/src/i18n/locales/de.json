@@ -388,6 +388,8 @@
     "activeAgeGroups": "Aktive Altersklassen",
     "inactiveAgeGroups": "Inaktive Altersklassen",
     "ageGroupInactive": "Inaktiv",
-    "openExistingAgeGroup": "Vorhandene Altersklasse öffnen"
+    "openExistingAgeGroup": "Vorhandene Altersklasse öffnen",
+    "assignExistingPlayer": "Vorhandenen Spieler zuordnen",
+    "playerSavedAssignmentFailed": "Der Spieler wurde angelegt. Die Teamzuordnung ist fehlgeschlagen. Speichern erneut versuchen oder den vorhandenen Spieler später zuordnen."
   }
 }

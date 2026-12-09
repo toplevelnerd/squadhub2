@@ -1,0 +1,25 @@
+<!doctype html><html lang="de"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head><body>
+<div id="app"></div><script type="module">
+import { createApp, h, ref } from 'vue';
+import { IonicVue, IonApp, IonPage, IonContent } from '@ionic/vue';
+import '@ionic/vue/css/core.css';
+import '@ionic/vue/css/normalize.css';
+import '@ionic/vue/css/structure.css';
+import '@ionic/vue/css/typography.css';
+import TeamRoster from '../src/components/TeamRoster.vue';
+import { authProfile } from '../src/services/auth.ts';
+import { i18n, setAppLocale } from '../src/i18n/index.ts';
+setAppLocale('de');
+const params = new URLSearchParams(location.search);
+authProfile.value = { userId: 'fixture', systemAdmin: false, clubRoles: [
+  { clubId: 'club', clubName: 'Testverein', role: params.get('role') === 'editor' ? 'editor' : 'manager' }
+] };
+const playerId = ref(null);
+createApp({ render: () => h(IonApp, null, { default: () => h(IonPage, null, {
+  default: () => h(IonContent, null, { default: () => h(TeamRoster, {
+    clubId: 'club', teamId: 'team', sportCode: 'basketball', teams: [],
+    tab: 'players', profilePlayerId: playerId.value,
+    'onSelect-profile': (id) => { playerId.value = id; }
+  }) })
+}) }) }).use(IonicVue, { mode: 'md', animated: false }).use(i18n).mount('#app');
+</script></body></html>

@@ -2,10 +2,11 @@
 import TeamStatistics from './TeamStatistics.vue';
 import TeamPlayerStatsGrid from './TeamPlayerStatsGrid.vue';
 import PlayersManager from './PlayersManager.vue';
+import { addOutline, arrowBackOutline } from 'ionicons/icons';
 import type { TeamRecord } from '../services/catalogApi.js';
 import { useI18n } from 'vue-i18n';
 import {
-  IonButton, IonChip, IonInput,
+  IonButton, IonButtons, IonChip, IonContent, IonHeader, IonIcon, IonInput, IonModal, IonTitle, IonToolbar,
   IonItem, IonLabel, IonList, IonNote, IonSelect, IonSelectOption, IonSpinner,
 } from '@ionic/vue';
 import { computed, ref, watch } from 'vue';
@@ -30,6 +31,10 @@ const rosterBusy = ref(false);
 const saving = ref(false);
 const error = ref('');
 const feedback = ref('');
+const assignmentOpen = ref(false);
+const playerEditor = ref<InstanceType<typeof PlayersManager> | null>(null);
+const rosterContext = computed(() => selectedSeason.value ? { teamId: props.teamId, seasonId: selectedSeason.value } : undefined);
+const canDismissAssignment = async () => !saving.value;
 const addPlayerId = ref('');
 const externalPlayerId = ref('');
 const jersey = ref<number | null>(null);
@@ -74,6 +79,7 @@ async function loadMetadata() {
   players.value = [];
   selectedSeason.value = '';
   selectedPlayerId.value = '';
+  assignmentOpen.value = false;
   resetAssignment();
   try {
     const [allSeasons, clubPlayers] = await Promise.all([
@@ -124,6 +130,7 @@ async function loadRoster() {
 }
 function chooseSeason(seasonId: string) {
   if (saving.value || selectedSeason.value === seasonId) return;
+  assignmentOpen.value = false;
   selectedSeason.value = seasonId;
   selectedPlayerId.value = '';
   error.value = '';
@@ -148,24 +155,29 @@ async function addPlayer(crossClub: boolean) {
     if (teamId !== props.teamId || seasonId !== selectedSeason.value) return;
     resetAssignment();
     feedback.value = crossClub ? t('ui.rosterRequestSent') : t('ui.rosterPlayerAdded');
+    saving.value = false;
+    assignmentOpen.value = false;
     await loadRoster();
   } catch (cause) {
     if (teamId === props.teamId && seasonId === selectedSeason.value) error.value = describe(cause);
   } finally { saving.value = false; }
 }
-async function setPrimary(playerId: string) {
-  const teamId = props.teamId;
-  const seasonId = selectedSeason.value;
-  if (!canManage.value || !seasonId || saving.value || rosterBusy.value) return;
-  saving.value = true;
-  error.value = '';
-  feedback.value = '';
+async function refreshPlayers() {
+  const clubId = props.clubId;
+  const request = ++metadataRequest;
+  await loadRoster();
+  if (!canManage.value) return;
   try {
-    await playersApi.setPrimary(playerId, seasonId, teamId);
-    if (teamId === props.teamId && seasonId === selectedSeason.value) await loadRoster();
+    const result = await playersApi.list(clubId);
+    if (request === metadataRequest && clubId === props.clubId) players.value = result.items;
   } catch (cause) {
-    if (teamId === props.teamId && seasonId === selectedSeason.value) error.value = describe(cause);
-  } finally { saving.value = false; }
+    if (request === metadataRequest) error.value = describe(cause);
+  }
+}
+function openAssignment() {
+  if (!canManage.value || !selectedSeason.value || rosterBusy.value) return;
+  resetAssignment();
+  assignmentOpen.value = true;
 }
 </script>
 
@@ -193,26 +205,37 @@ async function setPrimary(playerId: string) {
             :active-player-id="selectedPlayerId" @select-player="selectedPlayerId = $event" />
         </template>
         <template v-else>
-          <PlayersManager embedded :open-player-id="profilePlayerId" :club-id="clubId" :sport-code="sportCode"
-            :teams="teams" @close-profile="emit('select-profile', null)" @profile-saved="loadRoster" />
-          <h3>{{ t('ui.seasonRoster') }}</h3>
+          <PlayersManager ref="playerEditor" embedded :roster-context="rosterContext" :open-player-id="profilePlayerId" :club-id="clubId" :sport-code="sportCode"
+            :teams="teams" @close-profile="emit('select-profile', null)" @profile-saved="refreshPlayers"
+            @assign-existing="openAssignment" />
+          <div class="records-toolbar team-toolbar">
+            <h3>{{ t('ui.seasonRoster') }}</h3>
+            <IonButton v-if="canManage" fill="clear" :disabled="rosterBusy" :aria-label="t('ui.playerCreate')"
+              @click="playerEditor?.openCreate()"><IonIcon slot="icon-only" :icon="addOutline" /></IonButton>
+          </div>
           <IonSpinner v-if="rosterBusy" name="crescent" />
           <template v-else>
           <IonList v-if="roster.length" class="records-list">
-            <IonItem v-for="entry in roster" :key="entry.playerId" @click="emit('select-profile', entry.playerId)" class="roster-player">
+            <IonItem v-for="entry in roster" :key="entry.playerId" button :detail="true"
+              @click="emit('select-profile', entry.playerId)">
+              <IonNote v-if="entry.jerseyNumber !== null" slot="start" class="roster-number">#{{ entry.jerseyNumber }}</IonNote>
               <IonLabel>
-                <h2><button type="button" class="roster-profile-link"
-                  @click.stop="emit('select-profile', entry.playerId)">{{ entry.firstName }} {{ entry.lastName }}</button></h2>
-                <p><span v-if="entry.jerseyNumber !== null">#{{ entry.jerseyNumber }} · </span>{{ entry.position ?? t('ui.noPosition') }}</p>
+                <h2>{{ entry.firstName }} {{ entry.lastName }}</h2>
+                <p>{{ entry.position ?? t('ui.noPosition') }}</p>
               </IonLabel>
               <IonChip v-if="entry.primary" slot="end">{{ t('ui.primary') }}</IonChip>
-              <IonButton v-else-if="canManage" slot="end" size="small" fill="clear" :disabled="saving"
-                @click.stop="setPrimary(entry.playerId)">{{ t('ui.primary') }}</IonButton>
             </IonItem>
           </IonList>
           <p v-else class="empty">{{ t('ui.noRoster') }}</p>
-          <div v-if="canManage" class="section-form">
-            <h3>{{ t('ui.rosterAssignment') }}</h3>
+          <IonModal v-if="canManage" class="roster-assignment-editor" :is-open="assignmentOpen"
+            :can-dismiss="canDismissAssignment" @didDismiss.stop="assignmentOpen = false">
+            <IonHeader><IonToolbar>
+              <IonButtons slot="start"><IonButton :disabled="saving" :aria-label="t('ui.close')"
+                @click="assignmentOpen = false"><IonIcon slot="icon-only" :icon="arrowBackOutline" /></IonButton></IonButtons>
+              <IonTitle>{{ t('ui.rosterAssignment') }}</IonTitle>
+            </IonToolbar></IonHeader>
+            <IonContent class="ion-padding">
+            <p v-if="error" class="notice danger" role="alert">{{ error }}</p>
             <IonList>
               <IonItem><IonInput :label="t('ui.jerseyNumber')" label-placement="stacked" type="number"
                 :value="jersey" @ionInput="jersey = $event.detail.value ? Number($event.detail.value) : null" /></IonItem>
@@ -251,7 +274,8 @@ async function setPrimary(playerId: string) {
                   @click="addPlayer(true)">{{ t('ui.requestApproval') }}</IonButton>
               </div>
             </div>
-          </div>
+            </IonContent>
+          </IonModal>
           </template>
         </template>
       </template>
@@ -259,7 +283,8 @@ async function setPrimary(playerId: string) {
 </template>
 
 <style scoped>
-.roster-player { cursor: pointer; }
-.roster-profile-link { background: none; color: inherit; padding: 0; font: inherit; text-align: left; text-decoration: underline; }
-.roster-profile-link:focus-visible { outline: 2px solid var(--ion-color-primary); outline-offset: 3px; }
+.roster-number { min-width: 2.5rem; font-weight: 600; }
+</style>
+<style>
+ion-modal.roster-assignment-editor { --width: 100%; --height: 100%; --max-width: 100%; --max-height: 100%; --border-radius: 0; }
 </style>

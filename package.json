@@ -15,7 +15,7 @@
     "db:migrate": "npm run db:migrate --workspace @squadhub2/backend",
     "typecheck": "npm run typecheck --workspace @squadhub2/backend && npm run typecheck --workspace @squadhub2/admin",
     "lint": "eslint apps/backend/src apps/admin/src apps/admin/vite.config.ts",
-    "test": "npm run test --workspace @squadhub2/backend && node --experimental-strip-types --test apps/admin/src/services/workspaceHistory.test.mjs",
+    "test": "npm run test --workspace @squadhub2/backend && node --experimental-strip-types --test apps/admin/src/services/*.test.mjs",
     "test:db": "npm run test:db --workspace @squadhub2/backend",
     "build": "npm run build --workspace @squadhub2/backend && npm run build --workspace @squadhub2/admin",
     "check": "npm run typecheck && npm run lint && npm test && npm run build"

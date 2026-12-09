@@ -58,6 +58,7 @@ const filters = z.strictObject({
   teamId: uuid.optional(),
   seasonId: uuid.optional(),
   competitionId: uuid.optional(),
+  competitionSeasonId: uuid.optional(),
   ageGroupId: uuid.optional(),
   homeAway: z.enum(['home', 'away']).optional(),
   status: z.enum(['scheduled', 'in_progress', 'completed', 'cancelled']).optional(),

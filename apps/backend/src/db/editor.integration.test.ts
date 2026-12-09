@@ -30,6 +30,7 @@ let clubId: string;
 let teamId: string;
 let ageGroupId: string;
 let sportId: string;
+let federationId: string;
 
 const branding: TeamInput['branding'] = {
   logoMode: 'inherit',
@@ -65,10 +66,13 @@ beforeAll(async () => {
     "SELECT id FROM sport_types WHERE code = 'basketball'",
   );
   sportId = sport.rows[0].id;
+  federationId = (await pool.query<{ id: string }>(
+    "INSERT INTO federations(sport_type_id,code,name) VALUES ($1,$2,'Test Federation') RETURNING id",
+    [sportId, crypto.randomUUID()])).rows[0].id;
   const group = await pool.query<{ id: string }>(
-    `INSERT INTO age_groups (sport_type_id, code, label)
-      VALUES ($1, $2, 'U16') RETURNING id`,
-    [sportId, `test-${crypto.randomUUID()}`],
+    `INSERT INTO age_groups (sport_type_id, code, label, federation_id)
+      VALUES ($1, $2, 'U16', $3) RETURNING id`,
+    [sportId, `test-${crypto.randomUUID()}`, federationId],
   );
   ageGroupId = group.rows[0].id;
   admin = await createUser(true);
@@ -85,6 +89,7 @@ afterAll(async () => {
     await pool.query('DELETE FROM clubs WHERE id = $1', [clubId]);
   }
   if (ageGroupId) await pool.query('DELETE FROM age_groups WHERE id = $1', [ageGroupId]);
+  if (federationId) await pool.query('DELETE FROM federations WHERE id=$1', [federationId]);
   for (const actor of [admin, manager, editor, outsider]) {
     if (actor) await pool.query('DELETE FROM app_users WHERE id = $1', [actor.id]);
   }
@@ -288,7 +293,7 @@ describe('central age-group maintenance over HTTP and MCP', () => {
     let groupId: string | undefined;
     let mcpGroupId: string | undefined;
     const code = 'test-age-' + crypto.randomUUID();
-    const body = { code, label: 'MU14', minAge: null, maxAge: 13, genderCategory: 'male' as const };
+    const body = { federationId, code, label: 'MU14', minAge: null, maxAge: 13, genderCategory: 'male' as const };
     try {
       const session = await sessions.create(identity);
       const managerSession = await sessions.create(managerIdentity);
@@ -305,6 +310,9 @@ describe('central age-group maintenance over HTTP and MCP', () => {
         { ...body, maxAge: -1 }, { ...body, maxAge: 32768 },
         { ...body, genderCategory: 'invalid' },
       ]) expect((await create(invalid)).statusCode).toBe(400);
+      const { federationId: omitted, ...withoutFederation } = body;
+      expect(omitted).toBe(federationId);
+      expect((await create(withoutFederation)).statusCode).toBe(400);
       const created = await create(body);
       expect(created.statusCode).toBe(201);
       groupId = created.json().id;
@@ -337,7 +345,7 @@ describe('central age-group maintenance over HTTP and MCP', () => {
       expect((await call('update_age_group', { id: crypto.randomUUID(), body: changed })).json().result.content[0].text)
         .toContain('AGE_GROUP_NOT_FOUND');
       const listed = await app.inject(`/api/v1/age-groups?sportTypeId=${sportId}`);
-      expect(listed.json().items).toContainEqual({ id: groupId, sportTypeId: sportId, ...changed });
+      expect(listed.json().items).toContainEqual({ id: groupId, sportTypeId: sportId, ...changed, federationName: 'Test Federation' });
       await expect(catalog.updateAgeGroup(editor, groupId!, body)).rejects.toMatchObject({ status: 403 });
 
       await pool.query('DELETE FROM system_administrators WHERE user_id=$1', [admin.id]);

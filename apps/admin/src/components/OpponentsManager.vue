@@ -25,16 +25,25 @@ const clubName = ref('');
 const clubInput = ref<{ $el: { setFocus(): Promise<void> } } | null>(null);
 const name = ref('');
 const ageGroupId = ref('');
+const federationId = ref('');
+const federationOptions = computed(() => [...new Map(props.ageGroups.filter((g) => g.federationId)
+  .map((g) => [g.federationId!, { id: g.federationId!, name: g.federationName ?? g.federationId! }])).values()]);
+const selectableGroups = computed(() => props.ageGroups.filter((g) =>
+  (g.federationId && g.federationId === federationId.value) || (!federationId.value && g.id === team.value?.ageGroupId)));
+const validClassification = computed(() => newClub.value || Boolean(ageGroupId.value) || (!newTeam.value && !team.value?.ageGroupId));
+function chooseFederation(id: string) { federationId.value = id; ageGroupId.value = ''; }
 const active = ref(true);
 const busy = ref(false);
 const error = ref('');
 const editorTitle = computed(() => newClub.value ? t('ui.opponentAdd')
   : newTeam.value ? t('ui.opponentTeamAdd') : team.value?.name ?? t('ui.team'));
 
+watch(() => props.ageGroups, () => { federationId.value = props.ageGroups.find((g) => g.id === ageGroupId.value)?.federationId ?? ''; });
 watch(() => [props.clubId, props.opponentId], () => { editClub.value = false; error.value = ''; });
 watch(() => props.teamId, () => {
   name.value = team.value?.name ?? '';
   ageGroupId.value = team.value?.ageGroupId ?? '';
+  federationId.value = props.ageGroups.find((g) => g.id === ageGroupId.value)?.federationId ?? '';
   active.value = team.value?.active ?? true;
   error.value = '';
 }, { immediate: true });
@@ -64,7 +73,7 @@ function closeEditor() {
 }
 async function saveEditor() {
   const owner = club.value;
-  if (!props.canManage || busy.value || !name.value.trim() || (!newClub.value && !owner)) return;
+  if (!props.canManage || busy.value || !validClassification.value || !name.value.trim() || (!newClub.value && !owner)) return;
   busy.value = true;
   error.value = '';
   try {
@@ -117,7 +126,7 @@ async function saveEditor() {
       </div>
       <IonList v-if="club.teams.length" class="records-list">
         <IonItem v-for="item in club.teams" :key="item.id" button :detail="true" @click="emit('select-team', item.id)">
-          <IonLabel><h2>{{ item.name }}</h2><p v-if="item.ageGroupLabel">{{ item.ageGroupLabel }}</p></IonLabel>
+          <IonLabel><h2>{{ item.name }}</h2><p v-if="item.ageGroupLabel">{{ item.ageGroupLabel }} · {{ item.federationName || t('ui.ageGroupUnassigned') }}</p></IonLabel>
           <IonNote v-if="!item.active" slot="end">{{ t('ui.opponentInactive') }}</IonNote>
         </IonItem>
       </IonList>
@@ -148,7 +157,7 @@ async function saveEditor() {
           </IonButtons>
           <IonTitle>{{ editorTitle }}</IonTitle>
           <IonButtons v-if="canManage" slot="end">
-            <IonButton :disabled="busy || !name.trim()" @click="saveEditor">{{ t('ui.save') }}</IonButton>
+            <IonButton :disabled="busy || !name.trim() || !validClassification" @click="saveEditor">{{ t('ui.save') }}</IonButton>
           </IonButtons>
         </IonToolbar>
       </IonHeader>
@@ -156,7 +165,14 @@ async function saveEditor() {
         <p v-if="error" class="notice danger" role="alert">{{ error }}</p>
         <form @submit.prevent="saveEditor">
           <h2 v-if="!newClub && club" class="opponent-team-club-name">{{ club.name }}</h2>
+          <p v-if="!newClub && !federationId" class="helper">{{ t('ui.federationPending') }}</p>
           <IonList>
+            <IonItem v-if="!newClub">
+              <IonSelect :label="t('ui.federation')" label-placement="stacked" :value="federationId"
+                :disabled="!canManage || busy || Boolean(team?.federationId)" @ionChange="chooseFederation(String($event.detail.value ?? ''))">
+                <IonSelectOption v-for="f in federationOptions" :key="f.id" :value="f.id">{{ f.name }}</IonSelectOption>
+              </IonSelect>
+            </IonItem>
             <IonItem>
               <IonInput :label="t(newClub ? 'ui.clubName' : 'ui.teamName')" label-placement="stacked"
                 :value="name" :maxlength="200" :readonly="!canManage || busy" @ionInput="name = String($event.detail.value ?? '')" />
@@ -164,8 +180,7 @@ async function saveEditor() {
             <IonItem v-if="!newClub">
               <IonSelect :label="t('ui.ageGroup')" label-placement="stacked" :value="ageGroupId" interface="alert"
                 :disabled="!canManage || busy || Boolean(ageGroupsError)" @ionChange="ageGroupId = String($event.detail.value ?? '')">
-                <IonSelectOption value="">{{ t('ui.ageGroupUnassigned') }}</IonSelectOption>
-                <IonSelectOption v-for="group in ageGroups" :key="group.id" :value="group.id">{{ group.label }}</IonSelectOption>
+                <IonSelectOption v-for="group in selectableGroups" :key="group.id" :value="group.id">{{ group.label }}</IonSelectOption>
               </IonSelect>
             </IonItem>
             <IonItem v-if="team">

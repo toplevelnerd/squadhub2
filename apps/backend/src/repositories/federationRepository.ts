@@ -50,7 +50,7 @@ export function createFederationRepository(pool: Pick<Pool, 'query'>) {
       }>(`
         WITH context AS (
           SELECT t.id AS team_id, t.club_id, a.id AS age_group_id, a.code AS age_code,
-            a.max_age, a.sport_type_id, s.id AS season_id, s.starts_on, s.ends_on
+            a.max_age, a.federation_id, a.sport_type_id, s.id AS season_id, s.starts_on, s.ends_on
           FROM teams t JOIN age_groups a ON a.id=t.age_group_id
           JOIN seasons s ON s.sport_type_id=a.sport_type_id
           WHERE t.id=$1 AND s.id=$2
@@ -71,10 +71,10 @@ export function createFederationRepository(pool: Pick<Pool, 'query'>) {
         FROM context x JOIN federations f ON f.sport_type_id=x.sport_type_id
         LEFT JOIN federation_age_group_rules r ON r.federation_id=f.id AND r.age_group_id=x.age_group_id
           AND r.valid_from<=x.starts_on AND (r.valid_to IS NULL OR r.valid_to>x.starts_on)
-        WHERE f.id IN (SELECT federation_id FROM entered)
+        WHERE f.id=x.federation_id OR (x.federation_id IS NULL AND (f.id IN (SELECT federation_id FROM entered)
           OR (NOT EXISTS (SELECT 1 FROM entered) AND f.id IN (SELECT federation_id FROM affiliated))
           OR (NOT EXISTS (SELECT 1 FROM entered) AND NOT EXISTS (SELECT 1 FROM affiliated)
-            AND f.age_cutoff_month IS NOT NULL)
+            AND f.age_cutoff_month IS NOT NULL)))
         ORDER BY f.name, f.id
       `, [teamId, seasonId]);
       return result.rows.map((row) => {

@@ -170,7 +170,7 @@
     "sportsLoadFailed": "Det gick inte att läsa in sporterna.",
     "teamsLoadFailed": "Det gick inte att läsa in laguppgifterna.",
     "publishFailed": "Det gick inte att ändra publiceringsstatus.",
-    "ageGroupRequired": "Skapa åldersklasser för sporten först.",
+    "ageGroupRequired": "Skapa först en åldersklass under Inställningar → Förbund.",
     "teamSaved": "Laget har sparats.",
     "teamSaveFailed": "Det gick inte att spara laget.",
     "adminCaption": "Klubbadministration",
@@ -362,6 +362,18 @@
     "editClubName": "Redigera föreningsnamn",
     "backToClub": "Tillbaka till föreningen",
     "ageGroupUnassigned": "Inte tilldelad",
-    "opponentActive": "Aktiv"
+    "opponentActive": "Aktiv",
+    "federation": "Förbund",
+    "ageGroups": "Åldersklasser",
+    "ageGroupAdd": "Lägg till åldersklass",
+    "ageGroupCode": "Kod",
+    "minAge": "Lägsta ålder",
+    "maxAge": "Högsta ålder",
+    "genderCategory": "Könskategori",
+    "genderOpen": "Öppen",
+    "genderMixed": "Blandad",
+    "genderFemale": "Kvinnlig",
+    "genderMale": "Manlig",
+    "federationPending": "Inget förbund tilldelat ännu. Välj en officiell åldersklass för förbundet."
   }
 }

@@ -22,6 +22,8 @@ export interface Team {
   clubId: string;
   ageGroupId: string;
   ageGroupLabel: string;
+  federationId: string | null;
+  federationName: string | null;
   teamName: string;
   name: string;
   shortName: string;
@@ -34,7 +36,11 @@ export type ClubRecord = Club & { actions: string[]; teamActions: string[] };
 export type TeamRecord = Team & { actions: string[] };
 
 export interface SportType { id: string; code: string; label: string }
-export interface AgeGroup { id: string; code: string; label: string }
+export interface AgeGroup {
+  id: string; code: string; label: string; federationId: string | null; federationName: string | null;
+  minAge: number | null; maxAge: number | null; genderCategory: 'open' | 'mixed' | 'female' | 'male';
+}
+export type AgeGroupDraft = Pick<AgeGroup, 'code' | 'label' | 'minAge' | 'maxAge' | 'genderCategory'>;
 
 export interface ClubDraft {
   name: string;
@@ -127,8 +133,13 @@ export const catalogApi = {
   listTeams: (clubId: string) =>
     request<Page<TeamRecord>>(`/api/v1/admin/clubs/${encodeURIComponent(clubId)}/teams?limit=100`),
   listSports: () => request<{ items: SportType[] }>('/api/v1/sport-types'),
-  listAgeGroups: (sportTypeId: string) =>
-    request<{ items: AgeGroup[] }>(`/api/v1/age-groups?sportTypeId=${encodeURIComponent(sportTypeId)}`),
+  listAgeGroups: (sportTypeId: string, federationId?: string) =>
+    request<{ items: AgeGroup[] }>(`/api/v1/age-groups?sportTypeId=${encodeURIComponent(sportTypeId)}` +
+      (federationId ? `&federationId=${encodeURIComponent(federationId)}` : '')),
+  createAgeGroup: (sportTypeId: string, federationId: string, draft: AgeGroupDraft) =>
+    request<AgeGroup>(`/api/v1/admin/age-groups?sportTypeId=${encodeURIComponent(sportTypeId)}`, 'POST', { ...draft, federationId }),
+  saveAgeGroup: (id: string, draft: AgeGroupDraft) =>
+    request<AgeGroup>(`/api/v1/admin/age-groups/${encodeURIComponent(id)}`, 'PUT', draft),
   createClub: (sportTypeId: string, input: ClubDraft) =>
     request<Club>('/api/v1/admin/clubs', 'POST', { sportTypeId, ...normalizeClubDraft(input) }),
   saveClub: (id: string, input: ClubDraft) =>

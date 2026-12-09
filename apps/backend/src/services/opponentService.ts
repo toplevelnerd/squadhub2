@@ -1,7 +1,7 @@
 import type { Pool } from 'pg';
 
 type Opponent = { id: string; name: string; active: boolean };
-type OpponentTeam = Opponent & { opponentClubId: string; ageGroupId: string | null; ageGroupLabel: string | null };
+type OpponentTeam = Opponent & { opponentClubId: string; ageGroupId: string | null; ageGroupLabel: string | null; federationId: string | null; federationName: string | null };
 
 export function createOpponentService(pool: Pick<Pool, 'query'>) {
   return {
@@ -10,9 +10,9 @@ export function createOpponentService(pool: Pick<Pool, 'query'>) {
         'SELECT id,name,is_active AS active FROM opponent_clubs WHERE owner_club_id=$1 ORDER BY lower(name),id', [owner]);
       const teams = await pool.query<OpponentTeam>(
         'SELECT t.id,t.name,t.is_active AS active,t.opponent_club_id AS "opponentClubId", ' +
-        't.age_group_id AS "ageGroupId", a.label AS "ageGroupLabel" ' +
+        't.age_group_id AS "ageGroupId", a.label AS "ageGroupLabel", a.federation_id AS "federationId", f.name AS "federationName" ' +
         'FROM opponent_teams t LEFT JOIN age_groups a ON a.id=t.age_group_id ' +
-        'WHERE t.owner_club_id=$1 ORDER BY lower(t.name),t.id', [owner]);
+        'LEFT JOIN federations f ON f.id=a.federation_id WHERE t.owner_club_id=$1 ORDER BY lower(t.name),t.id', [owner]);
       const byClub = new Map<string, OpponentTeam[]>();
       for (const team of teams.rows) {
         const members = byClub.get(team.opponentClubId) ?? [];
@@ -22,6 +22,10 @@ export function createOpponentService(pool: Pick<Pool, 'query'>) {
       return clubs.rows.map((club) => ({ ...club, teams: byClub.get(club.id) ?? [] }));
     },
     async create(owner: string, opponent: string | null, name: string, ageGroupId?: string | null) {
+      if (opponent) {
+        const group = await pool.query('SELECT id FROM age_groups WHERE id=$1 AND federation_id IS NOT NULL', [ageGroupId]);
+        if (!group.rowCount) throw Object.assign(new Error('Official federation age group required'), { code: '23514' });
+      }
       const result = opponent
         ? await pool.query<Opponent>(
           'INSERT INTO opponent_teams(owner_club_id,opponent_club_id,name,age_group_id) ' +
@@ -33,6 +37,12 @@ export function createOpponentService(pool: Pick<Pool, 'query'>) {
       return result.rows[0];
     },
     async update(owner: string, opponent: string | null, id: string, input: { name: string; active: boolean; ageGroupId?: string | null }) {
+      if (opponent && input.ageGroupId) {
+        const group = await pool.query('SELECT id FROM age_groups WHERE id=$1 AND (federation_id IS NOT NULL OR id IN ' +
+          '(SELECT age_group_id FROM opponent_teams WHERE id=$2 AND owner_club_id=$3 AND opponent_club_id=$4))',
+        [input.ageGroupId, id, owner, opponent]);
+        if (!group.rowCount) throw Object.assign(new Error('Official federation age group required'), { code: '23514' });
+      }
       const result = opponent
         ? await pool.query<Opponent>(
           'UPDATE opponent_teams SET name=$4,is_active=$5, ' +

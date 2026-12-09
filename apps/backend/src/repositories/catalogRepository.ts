@@ -23,6 +23,8 @@ export interface PublicTeam {
   clubId: string;
   ageGroupId: string;
   ageGroupLabel: string;
+  federationId?: string | null;
+  federationName?: string | null;
   teamName: string;
   variantCode: string;
   name: string;
@@ -58,6 +60,8 @@ interface TeamRow extends QueryResultRow {
   club_id: string;
   age_group_id: string;
   age_group_label: string;
+  federation_id: string | null;
+  federation_name: string | null;
   variant_code: string;
   title_prefix: string | null;
   title_suffix: string | null;
@@ -85,7 +89,7 @@ const CLUB_QUERY = `
 `;
 
 const TEAM_QUERY = `
-  SELECT t.id, t.club_id, t.age_group_id, a.label AS age_group_label,
+  SELECT t.id, t.club_id, t.age_group_id, a.label AS age_group_label, a.federation_id, f.name AS federation_name,
     t.variant_code, t.title_prefix, t.title_suffix, t.title_override,
     t.short_name_override, c.name AS club_name, c.short_name AS club_short_name,
     cb.logo_url AS club_logo, cb.primary_color AS club_primary_color,
@@ -96,6 +100,7 @@ const TEAM_QUERY = `
   FROM teams t
   JOIN clubs c ON c.id = t.club_id
   JOIN age_groups a ON a.id = t.age_group_id
+  LEFT JOIN federations f ON f.id=a.federation_id
   LEFT JOIN club_branding cb ON cb.club_id = c.id
   LEFT JOIN team_branding_overrides tb ON tb.team_id = t.id
 `;
@@ -150,6 +155,7 @@ function mapTeam(row: TeamRow): PublicTeam {
     clubId: row.club_id,
     ageGroupId: row.age_group_id,
     ageGroupLabel: row.age_group_label,
+    federationId: row.federation_id, federationName: row.federation_name,
     teamName: row.variant_code,
     variantCode: row.variant_code,
     ...view,

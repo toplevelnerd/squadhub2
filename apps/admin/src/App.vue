@@ -4,7 +4,7 @@ import {
   IonSelect, IonSelectOption, IonApp, IonPage, IonHeader, IonToolbar, IonTitle, IonButtons, IonMenuButton,
   IonMenu, IonMenuToggle, IonSplitPane, IonContent, IonList, IonItem, IonLabel, IonIcon, IonButton,
   IonCard, IonCardHeader, IonCardTitle, IonCardContent, IonSpinner,
-  IonChip, IonSearchbar, IonToast, IonPopover,
+  IonChip, IonSearchbar, IonToast, IonPopover, IonSegment, IonSegmentButton,
 } from '@ionic/vue';
 import {
   peopleOutline, shieldOutline, calendarOutline, trophyOutline, settingsOutline,
@@ -37,6 +37,11 @@ type Section = 'dashboard' | 'teams' | 'players' | 'playerHistory' | 'coaches' |
 const section = ref<Section>('dashboard');
 const settingsView = ref<'menu' | 'club' | 'seasons' | 'requests' | 'federations' | 'statFields'>('menu');
 const rosterTeamId = ref<string | null>(null);
+const teamDetailTab = ref<'dashboard' | 'players'>('dashboard');
+watch(rosterTeamId, () => { teamDetailTab.value = 'dashboard'; });
+function selectTeamDetailTab(value: unknown) {
+  if (value === 'dashboard' || value === 'players') teamDetailTab.value = value;
+}
 const clubs = ref<ClubRecord[]>([]);
 const teams = ref<TeamRecord[]>([]);
 const sports = ref<SportType[]>([]);
@@ -358,7 +363,29 @@ onUnmounted(() => {
 
         <IonContent class="workspace-content">
           <main class="workspace">
-            <header class="page-heading">
+            <header v-if="section === 'teams' && rosterTeam && clubs[0]" class="team-detail-header">
+              <div class="team-detail-nav">
+                <IonButton fill="clear" size="small" @click="rosterTeamId = null">
+                  <IonIcon :icon="arrowBackOutline" slot="start" aria-hidden="true" /> {{ t('ui.teams') }}
+                </IonButton>
+              </div>
+              <div class="team-detail-title">
+                <span class="club-mark small" :style="{ backgroundColor: rosterTeam.primaryColor ?? '#283a52' }">
+                  <img v-if="rosterTeam.logoUrl" :src="rosterTeam.logoUrl" alt="" />
+                  <span v-else>{{ (rosterTeam.teamName || rosterTeam.name).slice(0, 2).toUpperCase() }}</span>
+                </span>
+                <h1>{{ rosterTeam.name }}</h1>
+                <IonButton v-if="rosterTeam.actions.includes('team.update')" fill="clear" size="small"
+                  :aria-label="t('ui.teamSettings')" :title="t('ui.teamSettings')" @click="showTeamEditor(rosterTeam)">
+                  <IonIcon :icon="pencilOutline" slot="icon-only" aria-hidden="true" />
+                </IonButton>
+              </div>
+              <IonSegment :value="teamDetailTab" @ionChange="selectTeamDetailTab($event.detail.value)">
+                <IonSegmentButton value="dashboard"><IonLabel>{{ t('ui.teamDashboardTab') }}</IonLabel></IonSegmentButton>
+                <IonSegmentButton value="players"><IonLabel>{{ t('ui.teamPlayersTab') }}</IonLabel></IonSegmentButton>
+              </IonSegment>
+            </header>
+            <header v-else class="page-heading">
               <span class="heading-icon" aria-hidden="true">
                 <IonIcon :icon="workspaceClubId ? menuEntries.find((entry) => entry.section === section)?.icon : basketballOutline" />
               </span>
@@ -459,16 +486,7 @@ onUnmounted(() => {
             </template>
 
             <template v-else-if="section === 'teams' && rosterTeam && clubs[0]">
-              <div class="settings-back">
-                <IonButton fill="clear" @click="rosterTeamId = null">
-                  <IonIcon :icon="arrowBackOutline" slot="start" aria-hidden="true" /> {{ t('ui.teams') }}
-                </IonButton>
-                <IonButton v-if="rosterTeam.actions.includes('team.update')" fill="clear"
-                  @click="showTeamEditor(rosterTeam)">
-                  <IonIcon :icon="pencilOutline" slot="start" aria-hidden="true" /> {{ t('ui.teamSettings') }}
-                </IonButton>
-              </div>
-              <TeamRoster :key="rosterTeam.id" :team-id="rosterTeam.id"
+              <TeamRoster :key="rosterTeam.id" :team-id="rosterTeam.id" :tab="teamDetailTab"
                 :club-id="clubs[0].id" :sport-code="clubs[0].sportCode" />
             </template>
 
@@ -601,3 +619,23 @@ onUnmounted(() => {
     </IonSplitPane>
   </IonApp>
 </template>
+
+<style scoped>
+.team-detail-header {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  padding: .3rem .5rem .5rem;
+  margin-bottom: .65rem;
+  background: var(--sh-canvas);
+  border-bottom: 1px solid var(--sh-line);
+}
+.team-detail-nav ion-button { margin: 0; --padding-start: .2rem; }
+.team-detail-title { display: flex; align-items: center; gap: .7rem; padding: .25rem 0 .55rem; }
+.team-detail-title h1 {
+  margin: 0; flex: 1; min-width: 0; font-size: clamp(1.15rem, 4.8vw, 1.7rem);
+  font-weight: 780; line-height: 1.16; overflow-wrap: anywhere;
+}
+.team-detail-title ion-button { flex: 0 0 auto; }
+.team-detail-header ion-segment { max-width: 32rem; }
+</style>

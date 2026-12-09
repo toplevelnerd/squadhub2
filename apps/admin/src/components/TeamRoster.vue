@@ -12,7 +12,7 @@ import { federationsApi, type FederationRule } from '../services/federationsApi.
 import { isCurrentSeason } from '../services/seasonInterval.js';
 import { playersApi, type Player, type RosterEntry } from '../services/playersApi.js';
 
-const props = defineProps<{ clubId: string; teamId: string; sportCode: string }>();
+const props = defineProps<{ clubId: string; teamId: string; sportCode: string; tab: 'dashboard' | 'players' }>();
 const { t } = useI18n({ useScope: 'global' });
 const seasons = ref<Season[]>([]);
 const players = ref<Player[]>([]);
@@ -20,7 +20,7 @@ const roster = ref<RosterEntry[]>([]);
 const selectedPlayerId = ref('');
 const selectedPlayer = computed(() => roster.value.find((entry) => entry.playerId === selectedPlayerId.value));
 function selectPlayer(entry: RosterEntry) {
-  selectedPlayerId.value = selectedPlayerId.value === entry.playerId ? '' : entry.playerId;
+  selectedPlayerId.value = entry.playerId;
 }
 const selectedSeason = ref('');
 const metadataBusy = ref(false);
@@ -107,6 +107,9 @@ async function loadRoster() {
     ]);
     if (request === rosterRequest && teamId === props.teamId && seasonId === selectedSeason.value) {
       roster.value = result.items;
+      if (!result.items.some((entry) => entry.playerId === selectedPlayerId.value)) {
+        selectedPlayerId.value = result.items[0]?.playerId ?? '';
+      }
       ruleLoadFailed.value = rules === null;
       ageRules.value = rules?.items ?? [];
       activeRule.value = ageRules.value.length === 1 ? ageRules.value[0].id : '';
@@ -179,12 +182,15 @@ async function setPrimary(playerId: string) {
             </IonSelectOption>
           </IonSelect>
         </IonItem>
-        <TeamStatistics v-if="selectedSeason" :key="teamId + ':' + selectedSeason" :team-id="teamId"
-          :season-id="selectedSeason" :player="selectedPlayer" @clear-player="selectedPlayerId = ''" />
-        <h3>{{ t('ui.seasonRoster') }}</h3>
         <p v-if="!selectedSeason" class="empty">{{ seasons.length ? t('ui.selectRosterSeason') : t('ui.noSeasons') }}</p>
-        <IonSpinner v-else-if="rosterBusy" name="crescent" />
+        <TeamStatistics v-else-if="tab === 'dashboard'" :key="teamId + ':' + selectedSeason + ':dashboard'"
+          mode="dashboard" :team-id="teamId" :season-id="selectedSeason" />
         <template v-else>
+          <TeamStatistics :key="teamId + ':' + selectedSeason + ':players'" mode="players"
+            :team-id="teamId" :season-id="selectedSeason" :player="selectedPlayer" :roster-busy="rosterBusy" />
+          <h3>{{ t('ui.seasonRoster') }}</h3>
+          <IonSpinner v-if="rosterBusy" name="crescent" />
+          <template v-else>
           <IonList v-if="roster.length" class="records-list">
             <IonItem v-for="entry in roster" :key="entry.playerId" @click="selectPlayer(entry)" class="roster-player"
               :class="{ 'selected-player': selectedPlayerId === entry.playerId }">
@@ -241,6 +247,7 @@ async function setPrimary(playerId: string) {
               </div>
             </div>
           </div>
+          </template>
         </template>
       </template>
     </IonCardContent>

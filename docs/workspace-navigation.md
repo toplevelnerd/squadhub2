@@ -31,7 +31,16 @@ Club actions do not appear in the team section. The Teams heading has one add
 icon. Team rows are clickable Ionic items with detail chevrons and open a full
 screen Ionic modal with its own header, back action and Save action. The modal
 edits the team name, optional age group and active status. New teams use the same
-dialog. Browser Back/Forward restores the team dialog within its club.
+dialog. The club name is visible above the team fields, including when adding
+a team. Browser Back/Forward restores the team dialog within its club.
+
+## Competition details
+
+Competition details use Ionic segment tabs: Games first (the default), then
+Team entries. One shared season selector scopes both panels to the same edition.
+Tab switches preserve the season, and browser Back/Forward restores both tab
+and season. Older history entries default to Games. The existing competition
+and season-edition data model remains unchanged.
 
 The workspace toolbar is the only explicit refresh action. It reloads the
 current workspace view; per-component refresh links are removed. Opponent team

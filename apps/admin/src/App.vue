@@ -12,7 +12,7 @@ import {
   cloudOfflineOutline, addOutline, basketballOutline, logOutOutline, swapHorizontalOutline, gridOutline, arrowBackOutline, personOutline, timeOutline, statsChartOutline,
 } from 'ionicons/icons';
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
-import { createWorkspaceHistory, workspaceView, type GameSection, type Section, type SettingsView, type WorkspaceView } from './services/workspaceHistory.js';
+import { createWorkspaceHistory, workspaceView, type CompetitionTab, type GameSection, type Section, type SettingsView, type WorkspaceView } from './services/workspaceHistory.js';
 import { setAppLocale } from './i18n/index.js';
 import ClubEditor from './components/ClubEditor.vue';
 import TeamEditor from './components/TeamEditor.vue';
@@ -259,8 +259,14 @@ function selectPlayerProfile(id: string | null) {
   if (id) move(target); else backTo(target);
 }
 function selectCompetition(id: string) {
-  const target = { ...view.value, competitionId: id };
+  const target = { ...view.value, competitionId: id, competitionTab: 'games' as const };
   if (id) move(target); else backTo(target);
+}
+function selectCompetitionTab(tab: CompetitionTab) {
+  move({ ...view.value, competitionTab: tab }, 'replace');
+}
+function selectCompetitionSeason(id: string) {
+  move({ ...view.value, competitionSeasonFilter: id }, 'replace');
 }
 
 function selectGame(id: string | null, gameSection: GameSection = 'details') {
@@ -630,8 +636,10 @@ onUnmounted(() => {
             <template v-else-if="section === 'competitions'">
               <CompetitionsManager v-if="workspaceClubId && clubs[0]" :club-id="workspaceClubId"
                 :teams="teams" :sport-code="clubs[0].sportCode" :competition-id="view.competitionId"
+                :opened-tab="view.competitionTab" :season-filter="view.competitionSeasonFilter"
                 :sport-type-id="sports.find((sport) => sport.code === clubs[0].sportCode)?.id ?? ''"
-                @select-competition="selectCompetition" />
+                @select-competition="selectCompetition" @select-tab="selectCompetitionTab"
+                @select-season="selectCompetitionSeason" />
             </template>
 
             <template v-else-if="section === 'opponents'">

@@ -3,7 +3,7 @@ import { useI18n } from 'vue-i18n';
 import {
   IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle,
   IonList, IonItem, IonInput, IonSelect, IonSelectOption, IonSpinner,
-  IonChip, IonLabel, IonIcon,
+  IonChip, IonLabel, IonIcon, IonSegment, IonSegmentButton,
 } from '@ionic/vue';
 import { addOutline, arrowBackOutline, trophyOutline } from 'ionicons/icons';
 import { computed, onMounted, reactive, ref, watch } from 'vue';
@@ -13,6 +13,7 @@ import { authProfile } from '../services/auth.js';
 import { gamesApi, type Competition, type CompetitionEntry, type CompetitionOpponentEntry, type Game, type Season } from '../services/gamesApi.js';
 
 import { pickCompetitionSeason } from '../services/competitionSeason.js';
+import type { CompetitionTab } from '../services/workspaceHistory.js';
 
 const { t, d } = useI18n({ useScope: 'global' });
 
@@ -22,8 +23,10 @@ const props = defineProps<{
   sportTypeId: string;
   teams: Team[];
   competitionId: string;
+  openedTab: CompetitionTab;
+  seasonFilter: string;
 }>();
-const emit = defineEmits<{ 'select-competition': [id: string] }>();
+const emit = defineEmits<{ 'select-competition': [id: string]; 'select-tab': [tab: CompetitionTab]; 'select-season': [id: string] }>();
 
 const seasons = ref<Season[]>([]);
 const editions = ref<Competition[]>([]);
@@ -34,7 +37,7 @@ const games = ref<Game[]>([]);
 const gamesNext = ref<number | null>(null);
 const gamesLoading = ref(false);
 const gamesError = ref('');
-const selection = ref('');
+const selection = ref(props.seasonFilter);
 const selectedCompetition = computed(() => props.competitionId);
 const competitionFormOpen = ref(false);
 const loadingEntries = ref(false);
@@ -69,8 +72,17 @@ let gamesRequest = 0;
 function chooseSeason(id: string) {
   if (selection.value === id) return;
   selection.value = id;
+  emit('select-season', id);
   void loadEntries();
 }
+function chooseTab(value: unknown) {
+  if (value === 'games' || value === 'entries') emit('select-tab', value);
+}
+watch(() => props.seasonFilter, (id) => {
+  if (selection.value === id) return;
+  selection.value = id;
+  void loadEntries();
+});
 
 function chooseCompetition(id: string) {
   if (selectedCompetition.value === id) return;
@@ -96,7 +108,10 @@ async function load() {
     opponents.value = opponentsReply.items;
     seasons.value = s.items;
     editions.value = c.items.filter((item) => item.sportCode === sportCode);
-    if (!activeSeason.value) selection.value = pickCompetitionSeason(s.items);
+    if (!activeSeason.value) {
+      selection.value = pickCompetitionSeason(s.items);
+      emit('select-season', selection.value);
+    }
     await loadEntries();
   } catch (cause) {
     if (request === catalogRequest) {
@@ -287,9 +302,18 @@ function setParticipant(kind: 'own' | 'opponent', teamId: string, selected: bool
 
     </section>
 
-    <IonCard v-if="activeEdition">
-      <IonCardHeader><IonCardTitle>{{ t('ui.teamEntries') }}</IonCardTitle></IonCardHeader>
-      <IonCardContent>
+    <IonSegment v-if="activeCompetition" :value="openedTab" :aria-label="activeCompetition.name"
+      @ionChange="chooseTab($event.detail.value)">
+      <IonSegmentButton id="competition-games-tab" value="games" aria-controls="competition-games-panel">
+        <IonLabel>{{ t('ui.games') }}</IonLabel>
+      </IonSegmentButton>
+      <IonSegmentButton id="competition-entries-tab" value="entries" aria-controls="competition-entries-panel">
+        <IonLabel>{{ t('ui.teamEntries') }}</IonLabel>
+      </IonSegmentButton>
+    </IonSegment>
+
+    <section v-if="activeEdition && openedTab === 'entries'" id="competition-entries-panel"
+      role="tabpanel" aria-labelledby="competition-entries-tab" :aria-busy="loadingEntries">
         <IonSpinner v-if="loadingEntries" name="crescent" />
         <IonList v-else-if="entries.length || opponentEntries.length" class="records-list">
           <IonItem v-for="entry in entries" :key="entry.teamId">
@@ -326,11 +350,9 @@ function setParticipant(kind: 'own' | 'opponent', teamId: string, selected: bool
           <IonButton v-if="opponentOptions.length" :disabled="saving || !opponentTeamId"
             @click="setParticipant('opponent', opponentTeamId, true)">{{ t('ui.registerTeam') }}</IonButton>
         </template>
-      </IonCardContent>
-    </IonCard>
-    <IonCard v-if="activeEdition">
-      <IonCardHeader><IonCardTitle>{{ t('ui.games') }}</IonCardTitle></IonCardHeader>
-      <IonCardContent :aria-busy="gamesLoading">
+    </section>
+    <section v-if="activeEdition && openedTab === 'games'" id="competition-games-panel"
+      role="tabpanel" aria-labelledby="competition-games-tab" :aria-busy="gamesLoading">
         <p v-if="gamesError" class="notice danger" role="alert">{{ gamesError }}</p>
         <IonList v-if="games.length" class="records-list">
           <IonItem v-for="game in games" :key="game.id">
@@ -347,7 +369,6 @@ function setParticipant(kind: 'own' | 'opponent', teamId: string, selected: bool
         <IonSpinner v-if="gamesLoading" name="crescent" />
         <IonButton v-else-if="gamesNext !== null || gamesError" fill="outline" size="small"
           @click="loadGames(gamesNext ?? 0)">{{ t(gamesError ? 'ui.competitionGamesRetry' : 'ui.competitionMoreGames') }}</IonButton>
-      </IonCardContent>
-    </IonCard>
+    </section>
   </div>
 </template>

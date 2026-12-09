@@ -288,7 +288,7 @@ describe('central age-group maintenance over HTTP and MCP', () => {
     let groupId: string | undefined;
     let mcpGroupId: string | undefined;
     const code = 'test-age-' + crypto.randomUUID();
-    const body = { code, label: 'MU14', minAge: null, maxAge: 13, genderCategory: 'male' };
+    const body = { code, label: 'MU14', minAge: null, maxAge: 13, genderCategory: 'male' as const };
     try {
       const session = await sessions.create(identity);
       const managerSession = await sessions.create(managerIdentity);

@@ -299,7 +299,6 @@ async function deleteGame() {
         </IonSelectOption>
       </IonSelect>
       <IonButton v-if="canCreate" @click="newGame">{{ t('ui.gameSchedule') }}</IonButton>
-      <IonButton fill="clear" @click="load">{{ t('ui.refresh') }}</IonButton>
     </div>
     <IonSpinner v-if="loading || editorLoading" name="crescent" />
     <p v-else-if="!activeGames.length">{{ t('ui.noGames') }}</p>

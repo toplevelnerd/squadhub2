@@ -236,9 +236,35 @@ describe('competition and game publication boundaries', () => {
           headers: { authorization: 'Away' }, payload: { name: 'Stolen team' } });
         expect(denyNested.statusCode).toBe(404);
         const teamUrl = homeCatalog + '/' + opponent.id + '/teams';
-        const createTeam = await app.inject({ method: 'POST', url: teamUrl, payload: { name: 'U16' } });
+        const createTeam = await app.inject({ method: 'POST', url: teamUrl, payload: { name: 'U16', ageGroupId: groupId } });
         expect(createTeam.statusCode).toBe(201);
+        expect(createTeam.json()).toMatchObject({ ageGroupId: groupId });
         const { id: localTeam } = createTeam.json<{ id: string }>();
+        expect((await app.inject({ url: homeCatalog })).json().items[0].teams)
+          .toEqual([expect.objectContaining({ id: localTeam, ageGroupId: groupId, ageGroupLabel: 'U16' })]);
+        const deniedAgeUpdate = await app.inject({ method: 'PUT', url: teamUrl + '/' + localTeam,
+          headers: { authorization: 'Away' }, payload: { name: 'U16', active: true, ageGroupId: null } });
+        expect(deniedAgeUpdate.statusCode).toBe(403);
+        const cleared = await app.inject({ method: 'PUT', url: teamUrl + '/' + localTeam,
+          payload: { name: 'U16', active: true, ageGroupId: null } });
+        expect(cleared.statusCode).toBe(200);
+        expect(cleared.json()).toMatchObject({ ageGroupId: null });
+        const assigned = await app.inject({ method: 'PUT', url: teamUrl + '/' + localTeam,
+          payload: { name: 'U16', active: true, ageGroupId: groupId } });
+        expect(assigned.statusCode).toBe(200);
+        const foreignSport = (await client.query<{ id: string }>(
+          'SELECT id FROM sport_types WHERE id<>$1 LIMIT 1', [sport])).rows[0].id;
+        const foreignAge = (await client.query<{ id: string }>(
+          'INSERT INTO age_groups(sport_type_id,code,label) VALUES ($1,$2,$3) RETURNING id',
+          [foreignSport, crypto.randomUUID(), 'Foreign sport age'])).rows[0].id;
+        await client.query('SAVEPOINT opponent_age_guard');
+        await expect(client.query('UPDATE opponent_teams SET age_group_id=$2 WHERE id=$1',
+          [localTeam, foreignAge])).rejects.toMatchObject({ code: '23503' });
+        await client.query('ROLLBACK TO SAVEPOINT opponent_age_guard');
+        // Legacy MCP clients omit ageGroupId: an ordinary rename must preserve it.
+        const unchangedAge = await app.inject({ method: 'PUT', url: teamUrl + '/' + localTeam,
+          payload: { name: 'U16', active: true } });
+        expect(unchangedAge.json()).toMatchObject({ ageGroupId: groupId });
         await client.query('SAVEPOINT unregistered_opponent');
         await expect(client.query(
           'INSERT INTO games (competition_season_id,home_opponent_team_id,away_team_id,organizer_club_id,starts_at) ' +
@@ -273,6 +299,7 @@ describe('competition and game publication boundaries', () => {
         const archive = await app.inject({ method: 'PUT', url: teamUrl + '/' + localTeam,
           payload: { name: 'Renamed', active: false } });
         expect(archive.statusCode).toBe(200);
+        expect(archive.json()).toMatchObject({ ageGroupId: groupId });
         expect((await reader.getGame(id))?.homeTeam.name).toBe('Visiting club U16');
         await client.query('DELETE FROM competition_opponent_entries WHERE competition_season_id=$1 AND owner_club_id=$2',
           [editionId, homeId]);

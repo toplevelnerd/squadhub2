@@ -358,6 +358,10 @@
     "opponentsLoadFailed": "Det gick inte att läsa in motståndarklubbar.",
     "clubsTeams": "Föreningar / Lag",
     "ownTeams": "Egna lag",
-    "noTeams": "Inga lag ännu."
+    "noTeams": "Inga lag ännu.",
+    "editClubName": "Redigera föreningsnamn",
+    "backToClub": "Tillbaka till föreningen",
+    "ageGroupUnassigned": "Inte tilldelad",
+    "opponentActive": "Aktiv"
   }
 }

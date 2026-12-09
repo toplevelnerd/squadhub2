@@ -116,7 +116,6 @@ async function removeRole(role: CoachTeamRole) {
     <p v-if="error" class="notice danger" role="alert">{{ error }}</p>
     <div class="toolbar">
       <IonButton v-if="canEdit" @click="openNew">{{ t('ui.coachAdd') }}</IonButton>
-      <IonButton fill="clear" @click="load">{{ t('ui.refresh') }}</IonButton>
     </div>
     <IonSpinner v-if="busy" />
     <IonCard v-for="coach in coaches" :key="coach.id">

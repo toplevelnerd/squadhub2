@@ -294,7 +294,7 @@ describe('central age-group maintenance over HTTP and MCP', () => {
       const managerSession = await sessions.create(managerIdentity);
       const adminCookies = { [sessionCookieName]: session! };
       const url = `/api/v1/admin/age-groups?sportTypeId=${sportId}`;
-      const create = (payload: unknown, sessionToken = session!) => app.inject({
+      const create = (payload: Record<string, unknown>, sessionToken = session!) => app.inject({
         method: 'POST', url, headers: { origin },
         cookies: { [sessionCookieName]: sessionToken }, payload,
       });

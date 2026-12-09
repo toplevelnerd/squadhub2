@@ -227,7 +227,7 @@ async function selectClub(id: string) {
   try {
     const [newTeams, newGroups] = await Promise.all([
       catalogApi.listTeams(id),
-      sport ? catalogApi.listAgeGroups(sport.id) : Promise.resolve({ items: [] }),
+      sport ? catalogApi.listAgeGroups(sport.id, undefined, true) : Promise.resolve({ items: [] }),
     ]);
     if (workspaceClubId.value !== id) return;
     teams.value = newTeams.items;
@@ -341,7 +341,7 @@ async function showTeamEditor(team: TeamRecord | null) {
   if (team && !team.actions.includes('team.update')) return;
   if (!team && !canCreateTeam.value) return;
   await selectClub(workspaceClubId.value!);
-  if (!team && !ageGroups.value.some((group) => group.federationId)) {
+  if (!team && !ageGroups.value.some((group) => group.federationId && group.isActive)) {
     toast.value = t('ui.ageGroupRequired');
     return;
   }

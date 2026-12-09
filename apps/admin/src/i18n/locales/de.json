@@ -374,6 +374,20 @@
     "genderMixed": "Gemischt",
     "genderFemale": "Weiblich",
     "genderMale": "Männlich",
-    "federationPending": "Noch keinem Verband zugeordnet. Wähle eine offizielle Verbandsaltersklasse."
+    "federationPending": "Noch keinem Verband zugeordnet. Wähle eine offizielle Verbandsaltersklasse.",
+    "ageGroupCodeExists": "Dieses Kürzel existiert bereits in diesem Verband. Öffne die vorhandene Altersklasse oder ändere das Kürzel.",
+    "ageGroupInUse": "Löschen nicht möglich: Verknüpfte Datensätze verwenden diese Altersklasse. Du kannst sie stattdessen deaktivieren.",
+    "ageGroupActionFailed": "Die Aktion ist fehlgeschlagen. Du kannst die Eingaben korrigieren, erneut versuchen oder zurückgehen.",
+    "ageGroupDeactivate": "Altersklasse deaktivieren",
+    "ageGroupReactivate": "Altersklasse reaktivieren",
+    "ageGroupDelete": "Endgültig löschen",
+    "ageGroupDeleteConfirm": "„{name}“ endgültig löschen? Die Klasse wird nicht verwendet. Diese Aktion kann nicht rückgängig gemacht werden.",
+    "ageGroupStatusConfirm": "Status von „{name}“ ändern? {count} Teams verwenden diese Klasse. Bestehende Zuordnungen und historische Daten bleiben erhalten.",
+    "ageGroupDangerHint": "Deaktivieren erhält alle historischen Daten. Endgültiges Löschen ist nur ohne verknüpfte Datensätze möglich.",
+    "ageGroupLinkedRecords": "{count} verknüpfte Datensätze verwenden diese Altersklasse.",
+    "activeAgeGroups": "Aktive Altersklassen",
+    "inactiveAgeGroups": "Inaktive Altersklassen",
+    "ageGroupInactive": "Inaktiv",
+    "openExistingAgeGroup": "Vorhandene Altersklasse öffnen"
   }
 }

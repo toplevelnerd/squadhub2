@@ -80,6 +80,16 @@ it('keeps federation classes distinct and enforces one federation across team en
     await rejected('INSERT INTO competition_opponent_entries(competition_season_id,owner_club_id,opponent_team_id) VALUES ($1,$2,$3)', [austrianEdition, club, opponentTeam]);
     await rejected('UPDATE opponent_teams SET age_group_id=$2 WHERE id=$1', [opponentTeam, u19]);
     await rejected('UPDATE competitions SET federation_id=$2 WHERE id=(SELECT competition_id FROM competition_seasons WHERE id=$1)', [swissEdition, austrian]);
+    await client.query('UPDATE age_groups SET is_active=false WHERE id=$1', [u18]);
+    expect((await client.query('SELECT age_group_id FROM teams WHERE id=$1', [swissTeam])).rows[0].age_group_id).toBe(u18);
+    expect((await client.query('SELECT team_id FROM team_entries WHERE team_id=$1', [swissTeam])).rowCount).toBe(2);
+    await rejected('INSERT INTO teams(club_id,age_group_id,variant_code) VALUES ($1,$2,$3)', [club, u18, 'New inactive team']);
+    await rejected('INSERT INTO opponent_teams(owner_club_id,opponent_club_id,name,age_group_id) VALUES ($1,$2,$3,$4)', [club, opponentClub, 'Inactive new team', u18]);
+    await rejected('DELETE FROM age_groups WHERE id=$1', [u18], '23503');
+    await client.query('UPDATE teams SET variant_code=$2 WHERE id=$1', [swissTeam, 'Renamed while inactive']);
+    await client.query('UPDATE age_groups SET is_active=true WHERE id=$1', [u18]);
+    const reactivatedTeam = await makeTeam(u18, 'After reactivation');
+    expect(reactivatedTeam).toBeTruthy();
   } finally {
     await client.query('ROLLBACK');
     client.release();

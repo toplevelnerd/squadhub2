@@ -54,8 +54,9 @@ const teamSchema = teamDraftSchema.transform(({ teamName, variantCode, ...input 
   teamName: teamName ?? variantCode ?? '',
 }));
 
-const ageGroupsQuery = z.object({ sportTypeId: uuid, federationId: uuid.optional() });
+const ageGroupsQuery = z.object({ sportTypeId: uuid, federationId: uuid.optional(), includeInactive: z.enum(['true', 'false']).optional() });
 const ageGroupDraft = z.strictObject({
+  isActive: z.boolean().optional(),
   federationId: uuid.optional(),
   code: z.string().trim().min(1).max(100),
   label: z.string().trim().min(1).max(200),
@@ -83,7 +84,7 @@ export function registerMaintenanceRoutes(
     'list_age_groups', 'List age groups for a sport, optionally filtered by federation. Unassigned legacy categories have no federation.', { query: ageGroupsQuery },
   ), async (request) => {
     const query = ageGroupsQuery.parse(request.query);
-    return { items: await catalog.listAgeGroups(query.sportTypeId, query.federationId) };
+    return { items: await catalog.listAgeGroups(query.sportTypeId, query.federationId, query.includeInactive === 'true') };
   });
 
   app.get('/api/v1/me', mcpTool(
@@ -108,12 +109,27 @@ export function registerMaintenanceRoutes(
   });
 
   app.put<{ Params: { id: string } }>('/api/v1/admin/age-groups/:id', mcpTool(
-    'update_age_group', 'Update a central age group without changing its sport (system administrator).',
+    'update_age_group', 'Update, deactivate or reactivate an age group without changing its federation (system administrator).',
     { body: ageGroupInput },
   ), async (request, reply) => {
     const actor = await authenticateRequest(auth, request);
     const group = await catalog.updateAgeGroup(actor, uuid.parse(request.params.id), ageGroupInput.parse(request.body));
     return group ?? reply.status(404).send({ error: { code: 'AGE_GROUP_NOT_FOUND' } });
+  });
+
+  app.get<{ Params: { id: string } }>('/api/v1/admin/age-groups/:id/usage', mcpTool(
+    'get_age_group_usage', 'Read age-group reference counts before deactivation or deletion (system administrator).',
+  ), async (request, reply) => {
+    const actor = await authenticateRequest(auth, request);
+    const usage = await catalog.getAgeGroupUsage(actor, uuid.parse(request.params.id));
+    return usage ?? reply.status(404).send({ error: { code: 'AGE_GROUP_NOT_FOUND' } });
+  });
+  app.delete<{ Params: { id: string } }>('/api/v1/admin/age-groups/:id', mcpTool(
+    'delete_age_group', 'Permanently delete an unused age group. Linked records block deletion; nothing is cascaded (system administrator).',
+  ), async (request, reply) => {
+    const actor = await authenticateRequest(auth, request);
+    const removed = await catalog.deleteAgeGroup(actor, uuid.parse(request.params.id));
+    return removed ? reply.status(204).send() : reply.status(404).send({ error: { code: 'AGE_GROUP_NOT_FOUND' } });
   });
 
   app.post('/api/v1/admin/clubs', mcpTool(

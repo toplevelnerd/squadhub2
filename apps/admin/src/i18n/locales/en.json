@@ -374,6 +374,20 @@
     "genderMixed": "Mixed",
     "genderFemale": "Female",
     "genderMale": "Male",
-    "federationPending": "Federation not assigned yet. Choose an official federation age group."
+    "federationPending": "Federation not assigned yet. Choose an official federation age group.",
+    "ageGroupCodeExists": "This code already exists in this federation. Open the existing age group or change the code.",
+    "ageGroupInUse": "Cannot delete: linked records use this age group. You can deactivate it instead.",
+    "ageGroupActionFailed": "The action failed. You can correct the input, retry, or go back.",
+    "ageGroupDeactivate": "Deactivate age group",
+    "ageGroupReactivate": "Reactivate age group",
+    "ageGroupDelete": "Permanently delete",
+    "ageGroupDeleteConfirm": "Permanently delete “{name}”? This group is unused. This action cannot be undone.",
+    "ageGroupStatusConfirm": "Change the status of “{name}”? {count} teams use this group. Existing assignments and historical data are preserved.",
+    "ageGroupDangerHint": "Deactivation preserves all historical data. Permanent deletion is only possible without linked records.",
+    "ageGroupLinkedRecords": "{count} linked records use this age group.",
+    "activeAgeGroups": "Active age groups",
+    "inactiveAgeGroups": "Inactive age groups",
+    "ageGroupInactive": "Inactive",
+    "openExistingAgeGroup": "Open existing age group"
   }
 }

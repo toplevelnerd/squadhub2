@@ -22,6 +22,27 @@
 - A player has a time-valid home (Stamm-) club, which exclusively manages the shared player master record; transfer history is retained. Primary team and home club are independent.
 - **Decided 2026-12-06:** home-club transfer requires both previous and new home club approval; an authorized system administrator may override with audit. A destination club requests cross-club roster membership; the current home club approves. Only the current home club may change a player's primary team, including across clubs. **Still unresolved:** privacy/consent details, OIDC provider and billing. These are [clarification #59](https://github.com/toplevelnerd/squadhub2/issues/59), not implicit assumptions.
 
+## Age-class lifecycle and editor recovery
+
+Age classes support inactive status without deleting team assignments, PTH,
+games or historical statistics. Active classes are listed first, followed by a
+separate labelled inactive section. New assignments reject inactive classes;
+existing teams retain them. Administrators can reactivate a class.
+
+The red Danger Zone offers status changes with team-reference counts and a
+confirmation. Permanent deletion also requires confirmation and is allowed only
+with zero references (own teams, private opponent teams or dated federation
+rules). Server-side authorization, a locked reference check, restrictive foreign
+keys and audit events protect deletion even if the UI is bypassed or references
+change concurrently. No cascading deletion is used. The HTTP actions and MCP
+contracts are shared, including reference inspection and permanent deletion.
+
+Editors release their busy/dismiss guard before closing; errors keep the form
+editable. Child-modal and confirmation dismissal events cannot close parent
+modals. A duplicate code identifies the conflict within the same federation and
+links to the existing class. GitHub-hosted Chromium tests exercise conflict,
+retry, nested navigation, deactivation, reactivation and confirmed deletion.
+
 ## First PR scope
 Catalog schema: `sport_types`, `clubs`, `club_branding`, `age_groups`, `teams`, `team_branding_overrides`, `federations`, `club_federation_memberships`, `federation_age_group_rules`. Explicit foreign keys, uniqueness and sport consistency triggers. Public read API on `/api/v1` and a read-only admin entry UI. No production deployment, user accounts, edits, teams-in-league, players, or season memberships yet.
 

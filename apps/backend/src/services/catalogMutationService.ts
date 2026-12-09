@@ -1,3 +1,4 @@
+import { AgeGroupRuleError, type AgeGroupUsage } from '../domain/ageGroupRules.js';
 import type { Pool, PoolClient } from 'pg';
 import {
   requireAction,
@@ -19,6 +20,7 @@ export interface ClubInput {
 }
 
 export interface AgeGroupInput {
+  isActive?: boolean;
   federationId?: string | null;
   code: string;
   label: string;
@@ -28,6 +30,7 @@ export interface AgeGroupInput {
 }
 
 export interface AgeGroup extends AgeGroupInput {
+  isActive: boolean;
   id: string;
   sportTypeId: string;
   federationId: string | null;
@@ -59,9 +62,11 @@ export interface TeamEditor extends TeamInput {
 
 export interface CatalogMutationService {
   listSportTypes(): Promise<{ id: string; code: string; label: string }[]>;
-  listAgeGroups(sportTypeId: string, federationId?: string): Promise<AgeGroup[]>;
+  listAgeGroups(sportTypeId: string, federationId?: string, includeInactive?: boolean): Promise<AgeGroup[]>;
   createAgeGroup(actor: Actor, sportTypeId: string, input: AgeGroupInput): Promise<AgeGroup>;
   updateAgeGroup(actor: Actor, id: string, input: AgeGroupInput): Promise<AgeGroup | null>;
+  getAgeGroupUsage(actor: Actor, id: string): Promise<AgeGroupUsage | null>;
+  deleteAgeGroup(actor: Actor, id: string): Promise<boolean>;
   listClubEditors(actor: Actor): Promise<string[]>;
   getTeamEditor(actor: Actor, teamId: string): Promise<TeamEditor | null>;
   createClub(actor: Actor, input: ClubInput & { sportTypeId: string }): Promise<PublicClub>;
@@ -101,6 +106,11 @@ export function createCatalogMutationService(pool: Pool): CatalogMutationService
       return value;
     } catch (error) {
       await client.query('ROLLBACK');
+      const pg = error as { code?: string; constraint?: string };
+      if (resource.type === 'age_group' && pg.code === '23505' && pg.constraint?.startsWith('age_groups_')) {
+        throw new AgeGroupRuleError('AGE_GROUP_CODE_EXISTS');
+      }
+      if (action === 'age_group.delete' && pg.code === '23503') throw new AgeGroupRuleError('AGE_GROUP_IN_USE');
       throw error;
     } finally {
       client.release();
@@ -128,8 +138,17 @@ export function createCatalogMutationService(pool: Pool): CatalogMutationService
   }
 
   async function requireOfficialGroup(client: PoolClient, ageGroupId: string) {
-    const group = await client.query('SELECT id FROM age_groups WHERE id=$1 AND federation_id IS NOT NULL FOR SHARE', [ageGroupId]);
+    const group = await client.query('SELECT id FROM age_groups WHERE id=$1 AND federation_id IS NOT NULL AND is_active FOR SHARE', [ageGroupId]);
     if (!group.rowCount) throw Object.assign(new Error('Choose an official federation age group'), { code: '23514' });
+  }
+
+  async function readAgeGroupUsage(client: PoolClient, id: string): Promise<AgeGroupUsage> {
+    const { rows: [usage] } = await client.query<{ teams: number; opponentTeams: number; federationRules: number }>(`
+      SELECT (SELECT count(*)::int FROM teams WHERE age_group_id=$1) AS teams,
+        (SELECT count(*)::int FROM opponent_teams WHERE age_group_id=$1) AS "opponentTeams",
+        (SELECT count(*)::int FROM federation_age_group_rules WHERE age_group_id=$1) AS "federationRules"
+    `, [id]);
+    return { ...usage, total: usage.teams + usage.opponentTeams + usage.federationRules };
   }
 
   async function setClubBranding(client: PoolClient, id: string, input: ClubInput) {
@@ -169,14 +188,14 @@ export function createCatalogMutationService(pool: Pool): CatalogMutationService
       );
       return result.rows;
     },
-    async listAgeGroups(sportTypeId, federationId) {
+    async listAgeGroups(sportTypeId, federationId, includeInactive = false) {
       const result = await pool.query<AgeGroup>(
-        `SELECT id, sport_type_id AS "sportTypeId", federation_id AS "federationId", code, label,
+        `SELECT id, sport_type_id AS "sportTypeId", federation_id AS "federationId", is_active AS "isActive", code, label,
                 min_age AS "minAge", max_age AS "maxAge", gender_category AS "genderCategory",
                 (SELECT name FROM federations WHERE id=age_groups.federation_id) AS "federationName"
-         FROM age_groups WHERE sport_type_id = $1 AND ($2::uuid IS NULL OR federation_id=$2)
-         ORDER BY federation_id NULLS FIRST, label, code`,
-        [sportTypeId, federationId ?? null],
+         FROM age_groups WHERE sport_type_id = $1 AND ($2::uuid IS NULL OR federation_id=$2) AND ($3::boolean OR is_active)
+         ORDER BY is_active DESC, federation_id NULLS FIRST, label, code`,
+        [sportTypeId, federationId ?? null, includeInactive],
       );
       return result.rows;
     },
@@ -184,11 +203,11 @@ export function createCatalogMutationService(pool: Pool): CatalogMutationService
       return transact(actor, 'age_group.create', { type: 'age_group', id: null }, async (client) => {
         if (!input.federationId) throw Object.assign(new Error('Federation required'), { code: '23514' });
         const result = await client.query<AgeGroup>(
-          `INSERT INTO age_groups (sport_type_id, code, label, min_age, max_age, gender_category, federation_id)
-           VALUES ($1, $2, $3, $4, $5, $6, $7)
-           RETURNING id, sport_type_id AS "sportTypeId", federation_id AS "federationId", code, label,
+          `INSERT INTO age_groups (sport_type_id, code, label, min_age, max_age, gender_category, federation_id, is_active)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+           RETURNING id, sport_type_id AS "sportTypeId", federation_id AS "federationId", is_active AS "isActive", code, label,
                      min_age AS "minAge", max_age AS "maxAge", gender_category AS "genderCategory"`,
-          [sportTypeId, input.code, input.label, input.minAge, input.maxAge, input.genderCategory, input.federationId],
+          [sportTypeId, input.code, input.label, input.minAge, input.maxAge, input.genderCategory, input.federationId, input.isActive ?? true],
         );
         const group = result.rows[0];
         await audit(client, actor, 'age_group.create', 'age_group', group.id, null, null, group);
@@ -198,7 +217,7 @@ export function createCatalogMutationService(pool: Pool): CatalogMutationService
     async updateAgeGroup(actor, id, input) {
       return transact(actor, 'age_group.update', { type: 'age_group', id }, async (client) => {
         const previous = await client.query<AgeGroup>(
-          `SELECT id, sport_type_id AS "sportTypeId", federation_id AS "federationId", code, label,
+          `SELECT id, sport_type_id AS "sportTypeId", federation_id AS "federationId", is_active AS "isActive", code, label,
                   min_age AS "minAge", max_age AS "maxAge", gender_category AS "genderCategory"
            FROM age_groups WHERE id = $1 FOR UPDATE`, [id],
         );
@@ -207,15 +226,32 @@ export function createCatalogMutationService(pool: Pool): CatalogMutationService
           throw Object.assign(new Error('Age group federation is immutable'), { code: '23514' });
         }
         const result = await client.query<AgeGroup>(
-          `UPDATE age_groups SET code = $2, label = $3, min_age = $4, max_age = $5, gender_category = $6
+          `UPDATE age_groups SET code = $2, label = $3, min_age = $4, max_age = $5, gender_category = $6, is_active = COALESCE($7, is_active)
            WHERE id = $1
-           RETURNING id, sport_type_id AS "sportTypeId", federation_id AS "federationId", code, label,
+           RETURNING id, sport_type_id AS "sportTypeId", federation_id AS "federationId", is_active AS "isActive", code, label,
                      min_age AS "minAge", max_age AS "maxAge", gender_category AS "genderCategory"`,
-          [id, input.code, input.label, input.minAge, input.maxAge, input.genderCategory],
+          [id, input.code, input.label, input.minAge, input.maxAge, input.genderCategory, input.isActive ?? null],
         );
         const group = result.rows[0];
         await audit(client, actor, 'age_group.update', 'age_group', id, null, previous.rows[0], group);
         return group;
+      });
+    },
+    async getAgeGroupUsage(actor, id) {
+      return transact(actor, 'age_group.read', { type: 'age_group', id }, async (client) => {
+        const found = await client.query('SELECT id FROM age_groups WHERE id=$1', [id]);
+        return found.rowCount ? readAgeGroupUsage(client, id) : null;
+      });
+    },
+    async deleteAgeGroup(actor, id) {
+      return transact(actor, 'age_group.delete', { type: 'age_group', id }, async (client) => {
+        const result = await client.query<AgeGroup>('SELECT id, code, label, federation_id AS "federationId", is_active AS "isActive" FROM age_groups WHERE id=$1 FOR UPDATE', [id]);
+        if (!result.rows[0]) return false;
+        const usage = await readAgeGroupUsage(client, id);
+        if (usage.total) throw new AgeGroupRuleError('AGE_GROUP_IN_USE', usage);
+        await client.query('DELETE FROM age_groups WHERE id=$1', [id]);
+        await audit(client, actor, 'age_group.delete', 'age_group', id, null, result.rows[0], null);
+        return true;
       });
     },
     async listClubEditors(actor) {

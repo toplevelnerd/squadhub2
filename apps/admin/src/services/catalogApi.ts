@@ -37,10 +37,13 @@ export type TeamRecord = Team & { actions: string[] };
 
 export interface SportType { id: string; code: string; label: string }
 export interface AgeGroup {
+  isActive: boolean;
   id: string; code: string; label: string; federationId: string | null; federationName: string | null;
   minAge: number | null; maxAge: number | null; genderCategory: 'open' | 'mixed' | 'female' | 'male';
 }
-export type AgeGroupDraft = Pick<AgeGroup, 'code' | 'label' | 'minAge' | 'maxAge' | 'genderCategory'>;
+export type AgeGroupDraft = Pick<AgeGroup, 'code' | 'label' | 'minAge' | 'maxAge' | 'genderCategory'> & { isActive?: boolean };
+
+export interface AgeGroupUsage { teams: number; opponentTeams: number; federationRules: number; total: number }
 
 export interface ClubDraft {
   name: string;
@@ -133,9 +136,13 @@ export const catalogApi = {
   listTeams: (clubId: string) =>
     request<Page<TeamRecord>>(`/api/v1/admin/clubs/${encodeURIComponent(clubId)}/teams?limit=100`),
   listSports: () => request<{ items: SportType[] }>('/api/v1/sport-types'),
-  listAgeGroups: (sportTypeId: string, federationId?: string) =>
+  listAgeGroups: (sportTypeId: string, federationId?: string, includeInactive = false) =>
     request<{ items: AgeGroup[] }>(`/api/v1/age-groups?sportTypeId=${encodeURIComponent(sportTypeId)}` +
-      (federationId ? `&federationId=${encodeURIComponent(federationId)}` : '')),
+      (federationId ? `&federationId=${encodeURIComponent(federationId)}` : '') + (includeInactive ? '&includeInactive=true' : '')),
+  getAgeGroupUsage: (id: string) =>
+    request<AgeGroupUsage>(`/api/v1/admin/age-groups/${encodeURIComponent(id)}/usage`),
+  deleteAgeGroup: (id: string) =>
+    request<void>(`/api/v1/admin/age-groups/${encodeURIComponent(id)}`, 'DELETE'),
   createAgeGroup: (sportTypeId: string, federationId: string, draft: AgeGroupDraft) =>
     request<AgeGroup>(`/api/v1/admin/age-groups?sportTypeId=${encodeURIComponent(sportTypeId)}`, 'POST', { ...draft, federationId }),
   saveAgeGroup: (id: string, draft: AgeGroupDraft) =>

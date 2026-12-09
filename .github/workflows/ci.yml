@@ -47,6 +47,17 @@ jobs:
           node --check infrastructure/deploy/squadhub2-prepare-db.mjs
       - name: Typecheck, lint, unit tests, builds
         run: npm run check
+      - name: Verify Ionic age-group editor recovery in Chromium
+        run: |
+          npx playwright install --with-deps chromium
+          npx playwright test
+      - name: Keep Ionic browser failure evidence
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ionic-editor-browser-results
+          path: test-results/
+          if-no-files-found: ignore
       - name: Apply PostgreSQL migrations
         run: npm run db:migrate
       - name: Test relational constraints against PostgreSQL

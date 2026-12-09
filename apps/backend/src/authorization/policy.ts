@@ -1,6 +1,6 @@
 export type ClubRole = 'manager' | 'editor';
 export type CrudAction = 'create' | 'read' | 'update' | 'delete';
-export type Action = `club.${CrudAction | 'publish'}` | `team.${CrudAction}` | `game.${CrudAction}` | `opponent.${CrudAction}` | `age_group.${'create' | 'update'}`;
+export type Action = `club.${CrudAction | 'publish'}` | `team.${CrudAction}` | `game.${CrudAction}` | `opponent.${CrudAction}` | `age_group.${CrudAction}`;
 
 export type Resource =
   | { type: 'age_group'; id: string | null }
@@ -21,7 +21,7 @@ export interface MembershipLookup {
 }
 
 const grants: Record<ClubRole | 'systemAdmin', readonly Action[]> = {
-  systemAdmin: ['club.create', 'club.read', 'club.update', 'club.publish', 'team.create', 'team.read', 'team.update', 'game.create', 'game.read', 'game.update', 'game.delete', 'opponent.read', 'opponent.create', 'opponent.update', 'age_group.create', 'age_group.update'],
+  systemAdmin: ['club.create', 'club.read', 'club.update', 'club.publish', 'team.create', 'team.read', 'team.update', 'game.create', 'game.read', 'game.update', 'game.delete', 'opponent.read', 'opponent.create', 'opponent.update', 'age_group.create', 'age_group.read', 'age_group.update', 'age_group.delete'],
   manager: ['club.read', 'club.update', 'club.publish', 'team.create', 'team.read', 'team.update', 'game.create', 'game.read', 'game.update', 'game.delete', 'opponent.read', 'opponent.create', 'opponent.update'],
   editor: ['club.read', 'team.read', 'team.update', 'game.read', 'game.update', 'opponent.read'],
 };

@@ -22,10 +22,10 @@ const emit = defineEmits<{
 }>();
 
 const federationId = ref('');
-const federationOptions = computed(() => [...new Map(props.ageGroups.filter((g) => g.federationId)
+const federationOptions = computed(() => [...new Map(props.ageGroups.filter((g) => g.federationId && (g.isActive || g.id === props.initial?.ageGroupId))
   .map((g) => [g.federationId!, { id: g.federationId!, name: g.federationName ?? g.federationId! }])).values()]);
 const selectableGroups = computed(() => props.ageGroups.filter((g) =>
-  (g.federationId && g.federationId === federationId.value) || (!federationId.value && g.id === props.initial?.ageGroupId)));
+  (g.federationId && g.federationId === federationId.value && (g.isActive || g.id === props.initial?.ageGroupId)) || (!federationId.value && g.id === props.initial?.ageGroupId)));
 function chooseFederation(id: string) {
   federationId.value = id;
   draft.ageGroupId = '';

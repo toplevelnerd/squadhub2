@@ -23,7 +23,7 @@ export function createOpponentService(pool: Pick<Pool, 'query'>) {
     },
     async create(owner: string, opponent: string | null, name: string, ageGroupId?: string | null) {
       if (opponent) {
-        const group = await pool.query('SELECT id FROM age_groups WHERE id=$1 AND federation_id IS NOT NULL', [ageGroupId]);
+        const group = await pool.query('SELECT id FROM age_groups WHERE id=$1 AND federation_id IS NOT NULL AND is_active', [ageGroupId]);
         if (!group.rowCount) throw Object.assign(new Error('Official federation age group required'), { code: '23514' });
       }
       const result = opponent
@@ -38,7 +38,7 @@ export function createOpponentService(pool: Pick<Pool, 'query'>) {
     },
     async update(owner: string, opponent: string | null, id: string, input: { name: string; active: boolean; ageGroupId?: string | null }) {
       if (opponent && input.ageGroupId) {
-        const group = await pool.query('SELECT id FROM age_groups WHERE id=$1 AND (federation_id IS NOT NULL OR id IN ' +
+        const group = await pool.query('SELECT id FROM age_groups WHERE id=$1 AND ((federation_id IS NOT NULL AND is_active) OR id IN ' +
           '(SELECT age_group_id FROM opponent_teams WHERE id=$2 AND owner_club_id=$3 AND opponent_club_id=$4))',
         [input.ageGroupId, id, owner, opponent]);
         if (!group.rowCount) throw Object.assign(new Error('Official federation age group required'), { code: '23514' });

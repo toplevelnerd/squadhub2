@@ -293,7 +293,7 @@ describe('central age-group maintenance over HTTP and MCP', () => {
     let groupId: string | undefined;
     let mcpGroupId: string | undefined;
     const code = 'test-age-' + crypto.randomUUID();
-    const body = { federationId, code, label: 'MU14', minAge: null, maxAge: 13, genderCategory: 'male' as const };
+    const body = { isActive: true, federationId, code, label: 'MU14', minAge: null, maxAge: 13, genderCategory: 'male' as const };
     try {
       const session = await sessions.create(identity);
       const managerSession = await sessions.create(managerIdentity);
@@ -347,6 +347,26 @@ describe('central age-group maintenance over HTTP and MCP', () => {
       const listed = await app.inject(`/api/v1/age-groups?sportTypeId=${sportId}`);
       expect(listed.json().items).toContainEqual({ id: groupId, sportTypeId: sportId, ...changed, federationName: 'Test Federation' });
       await expect(catalog.updateAgeGroup(editor, groupId!, body)).rejects.toMatchObject({ status: 403 });
+
+      const usageUrl = `/api/v1/admin/age-groups/${ageGroupId}/usage`;
+      expect((await app.inject({ url: usageUrl, cookies: { [sessionCookieName]: managerSession! } })).statusCode).toBe(403);
+      const usage = await app.inject({ url: usageUrl, cookies: adminCookies });
+      expect(usage.json()).toMatchObject({ teams: 1, total: 1 });
+      const protectedDelete = await app.inject({ method: 'DELETE', url: `/api/v1/admin/age-groups/${ageGroupId}`, headers: { origin }, cookies: adminCookies });
+      expect(protectedDelete.statusCode).toBe(409);
+      expect(protectedDelete.json()).toMatchObject({ error: { code: 'AGE_GROUP_IN_USE', usage: { teams: 1 } } });
+      expect((await app.inject({ method: 'DELETE', url: `/api/v1/admin/age-groups/${mcpGroupId}`, headers: { origin }, cookies: { [sessionCookieName]: managerSession! } })).statusCode).toBe(403);
+      const mcpDraft = { ...body, code: code + '-mcp', label: 'MU12', maxAge: 11, isActive: false };
+      expect((await call('update_age_group', { id: mcpGroupId, body: mcpDraft })).json().result)
+        .toMatchObject({ structuredContent: { isActive: false } });
+      expect((await app.inject(`/api/v1/age-groups?sportTypeId=${sportId}`)).json().items.some((item: { id: string }) => item.id === mcpGroupId)).toBe(false);
+      const withInactive = (await app.inject(`/api/v1/age-groups?sportTypeId=${sportId}&includeInactive=true`)).json().items;
+      expect(withInactive.at(-1)).toMatchObject({ id: mcpGroupId, isActive: false });
+      expect((await call('get_age_group_usage', { id: mcpGroupId })).json().result).toMatchObject({ structuredContent: { total: 0 } });
+      expect((await call('delete_age_group', { id: mcpGroupId })).json().result.isError).not.toBe(true);
+      expect((await pool.query('SELECT id FROM age_groups WHERE id=$1', [mcpGroupId])).rowCount).toBe(0);
+      expect((await pool.query("SELECT action FROM domain_audit_events WHERE resource_id=$1 AND action='age_group.delete'", [mcpGroupId])).rowCount).toBe(1);
+      expect((await app.inject({ method: 'DELETE', url: `/api/v1/admin/age-groups/${crypto.randomUUID()}`, headers: { origin }, cookies: adminCookies })).statusCode).toBe(404);
 
       await pool.query('DELETE FROM system_administrators WHERE user_id=$1', [admin.id]);
       const revoked = await call('update_age_group', { id: groupId, body });
@@ -441,7 +461,7 @@ describe('authenticated MCP in PostgreSQL', () => {
       const list = await app.inject({
         method: 'POST', url: mcpPath, payload: { jsonrpc: '2.0', id: 1, method: 'tools/list' },
       });
-      expect(list.json().result.tools).toHaveLength(84);
+      expect(list.json().result.tools).toHaveLength(86);
       for (const name of ['create_opponent_team', 'update_opponent_team']) {
         expect(list.json().result.tools.find((tool: { name: string }) => tool.name === name))
           .toHaveProperty('inputSchema.properties.body.properties.ageGroupId');

@@ -26,10 +26,10 @@ const clubInput = ref<{ $el: { setFocus(): Promise<void> } } | null>(null);
 const name = ref('');
 const ageGroupId = ref('');
 const federationId = ref('');
-const federationOptions = computed(() => [...new Map(props.ageGroups.filter((g) => g.federationId)
+const federationOptions = computed(() => [...new Map(props.ageGroups.filter((g) => g.federationId && (g.isActive || g.id === team.value?.ageGroupId))
   .map((g) => [g.federationId!, { id: g.federationId!, name: g.federationName ?? g.federationId! }])).values()]);
 const selectableGroups = computed(() => props.ageGroups.filter((g) =>
-  (g.federationId && g.federationId === federationId.value) || (!federationId.value && g.id === team.value?.ageGroupId)));
+  (g.federationId && g.federationId === federationId.value && (g.isActive || g.id === team.value?.ageGroupId)) || (!federationId.value && g.id === team.value?.ageGroupId)));
 const validClassification = computed(() => newClub.value || Boolean(ageGroupId.value) || (!newTeam.value && !team.value?.ageGroupId));
 function chooseFederation(id: string) { federationId.value = id; ageGroupId.value = ''; }
 const active = ref(true);

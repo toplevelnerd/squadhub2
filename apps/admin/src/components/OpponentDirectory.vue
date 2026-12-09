@@ -25,7 +25,7 @@ watch(() => props.sportCode, async (code) => {
     const sports = await catalogApi.listSports();
     const sport = sports.items.find((item) => item.code === code);
     if (!sport) return;
-    const result = await catalogApi.listAgeGroups(sport.id);
+    const result = await catalogApi.listAgeGroups(sport.id, undefined, true);
     if (current === ageRequest) ageGroups.value = result.items;
   } catch (cause) {
     if (current === ageRequest) ageGroupsError.value = cause instanceof Error ? cause.message : t('ui.ageGroupRequired');

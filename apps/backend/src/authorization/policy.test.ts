@@ -24,6 +24,14 @@ describe('resource-specific role policy', () => {
     }
   });
 
+  it('reserves age-group reference inspection and deletion for administrators', async () => {
+    const resource = { type: 'age_group', id: 'age-group' } as const;
+    for (const action of ['age_group.read', 'age_group.delete'] as const) {
+      await expect(requireAction(actor, action, resource, manager)).rejects.toMatchObject({ status: 403 });
+      await expect(requireAction(actor, action, resource, editor)).rejects.toMatchObject({ status: 403 });
+      await expect(requireAction({ ...actor, systemAdmin: true }, action, resource, manager)).resolves.toBeUndefined();
+    }
+  });
   it('reserves new club creation for the platform administrator', async () => {
     const draft = { type: 'club', id: null } as const;
     await expect(requireAction(actor, 'club.create', draft, manager)).rejects.toMatchObject({ status: 403 });

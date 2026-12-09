@@ -2,7 +2,7 @@
 import { IonModal, IonHeader, IonToolbar, IonTitle, IonButtons, IonContent, IonIcon, IonButton, IonInput, IonItem, IonLabel, IonList, IonSelect, IonSelectOption, IonSpinner } from '@ionic/vue';
 import { arrowBackOutline } from 'ionicons/icons';
 import FederationAgeGroups from './FederationAgeGroups.vue';
-import { onMounted, reactive, ref } from 'vue';
+import { nextTick, onMounted, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { federationsApi, type CutoffBasis, type Federation, type FederationDraft } from '../services/federationsApi.js';
 
@@ -32,6 +32,7 @@ function edit(federation?: Federation) {
   error.value = '';
   editing.value = true;
 }
+const canDismiss = async () => !saving.value;
 async function save() {
   if (saving.value || !draft.name.trim() || !draft.code.trim()) return;
   saving.value = true;
@@ -39,8 +40,10 @@ async function save() {
   try {
     if (editingId.value) await federationsApi.update(editingId.value, { ...draft });
     else await federationsApi.create(props.sportTypeId, { ...draft });
+    saving.value = false;
+    await nextTick();
     editing.value = false;
-    await load();
+    void load();
   } catch (cause) { error.value = message(cause); }
   finally { saving.value = false; }
 }
@@ -61,7 +64,7 @@ onMounted(() => void load());
         </IonLabel>
       </IonItem>
     </IonList>
-    <IonModal class="federation-editor" :is-open="editing" :can-dismiss="!saving" @didDismiss="editing = false">
+    <IonModal class="federation-editor" :is-open="editing" :can-dismiss="canDismiss" @didDismiss.stop="editing = false">
       <IonHeader><IonToolbar>
         <IonButtons slot="start"><IonButton :disabled="saving" :aria-label="t('ui.federations')" @click="editing = false"><IonIcon :icon="arrowBackOutline" slot="icon-only" /></IonButton></IonButtons>
         <IonTitle>{{ editingId ? draft.name : t('ui.addFederation') }}</IonTitle>

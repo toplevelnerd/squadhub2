@@ -374,6 +374,20 @@
     "genderMixed": "Blandad",
     "genderFemale": "Kvinnlig",
     "genderMale": "Manlig",
-    "federationPending": "Inget förbund tilldelat ännu. Välj en officiell åldersklass för förbundet."
+    "federationPending": "Inget förbund tilldelat ännu. Välj en officiell åldersklass för förbundet.",
+    "ageGroupCodeExists": "Koden finns redan i detta förbund. Öppna den befintliga åldersklassen eller ändra koden.",
+    "ageGroupInUse": "Kan inte ta bort: länkade poster använder åldersklassen. Du kan inaktivera den i stället.",
+    "ageGroupActionFailed": "Åtgärden misslyckades. Korrigera uppgifterna, försök igen eller gå tillbaka.",
+    "ageGroupDeactivate": "Inaktivera åldersklass",
+    "ageGroupReactivate": "Återaktivera åldersklass",
+    "ageGroupDelete": "Ta bort permanent",
+    "ageGroupDeleteConfirm": "Ta bort ”{name}” permanent? Klassen används inte. Åtgärden kan inte ångras.",
+    "ageGroupStatusConfirm": "Ändra status för ”{name}”? {count} lag använder klassen. Befintliga kopplingar och historik bevaras.",
+    "ageGroupDangerHint": "Inaktivering bevarar historiken. Permanent borttagning tillåts endast utan länkade poster.",
+    "ageGroupLinkedRecords": "{count} länkade poster använder åldersklassen.",
+    "activeAgeGroups": "Aktiva åldersklasser",
+    "inactiveAgeGroups": "Inaktiva åldersklasser",
+    "ageGroupInactive": "Inaktiv",
+    "openExistingAgeGroup": "Öppna befintlig åldersklass"
   }
 }

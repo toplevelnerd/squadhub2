@@ -1,4 +1,5 @@
 import Fastify, { type FastifyRequest } from 'fastify';
+import { AgeGroupRuleError } from './domain/ageGroupRules.js';
 import { GameScoreError } from './domain/scoreRules.js';
 import { RosterError } from './services/playersService.js';
 import { z, ZodError } from 'zod';
@@ -68,6 +69,9 @@ export function createApp(catalog: CatalogReader, maintenance?: MaintenanceDepen
       return reply.status(400).send({
         error: { code: 'INVALID_INPUT', message: 'Invalid request parameters' },
       });
+    }
+    if (error instanceof AgeGroupRuleError) {
+      return reply.status(409).send({ error: { code: error.code, ...(error.usage ? { usage: error.usage } : {}) } });
     }
     if (error instanceof RosterError) {
       const status = error.code.endsWith('_NOT_FOUND') ? 404 :

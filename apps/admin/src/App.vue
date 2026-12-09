@@ -11,7 +11,8 @@ import {
   businessOutline, chevronForwardOutline, refreshOutline, pencilOutline,
   cloudOfflineOutline, addOutline, basketballOutline, logOutOutline, swapHorizontalOutline, gridOutline, arrowBackOutline, personOutline, timeOutline, statsChartOutline,
 } from 'ionicons/icons';
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
+import { createWorkspaceHistory, workspaceView, type GameSection, type Section, type SettingsView, type WorkspaceView } from './services/workspaceHistory.js';
 import { setAppLocale } from './i18n/index.js';
 import ClubEditor from './components/ClubEditor.vue';
 import TeamEditor from './components/TeamEditor.vue';
@@ -33,21 +34,23 @@ import {
 
 const { t, locale } = useI18n({ useScope: 'global' });
 
-type Section = 'dashboard' | 'teams' | 'players' | 'playerHistory' | 'coaches' | 'competitions' | 'games' | 'settings';
-const section = ref<Section>('dashboard');
-const settingsView = ref<'menu' | 'club' | 'seasons' | 'requests' | 'federations' | 'statFields'>('menu');
-const rosterTeamId = ref<string | null>(null);
-const teamDetailTab = ref<'dashboard' | 'playerStats' | 'players'>('dashboard');
-watch(rosterTeamId, () => { teamDetailTab.value = 'dashboard'; });
+const view = shallowRef(workspaceView(null));
+const browserHistory = createWorkspaceHistory(window.history);
+const section = computed(() => view.value.section);
+const settingsView = computed(() => view.value.settings);
+const rosterTeamId = computed(() => view.value.teamId);
+const teamDetailTab = computed(() => view.value.teamTab);
 function selectTeamDetailTab(value: unknown) {
-  if (value === 'dashboard' || value === 'playerStats' || value === 'players') teamDetailTab.value = value;
+  if (value === 'dashboard' || value === 'playerStats' || value === 'players') {
+    move({ ...view.value, teamTab: value, playerId: null }, 'replace');
+  }
 }
 const clubs = ref<ClubRecord[]>([]);
 const teams = ref<TeamRecord[]>([]);
 const sports = ref<SportType[]>([]);
 const ageGroups = ref<AgeGroup[]>([]);
 const activeClubId = ref<string | null>(null);
-const workspaceClubId = ref<string | null>(null);
+const workspaceClubId = computed(() => view.value.clubId);
 const busy = ref(false);
 const saving = ref(false);
 const error = ref('');
@@ -114,27 +117,85 @@ async function loadClubs() {
   }
 }
 
-function selectWorkspace(clubId: string | null) {
-  workspaceClubId.value = clubId;
-  activeClubId.value = null;
-  clubs.value = [];
-  teams.value = [];
-  ageGroups.value = [];
-  section.value = 'dashboard';
-  settingsView.value = 'menu';
-  rosterTeamId.value = null;
-  search.value = '';
-  error.value = '';
-  toast.value = '';
-  clubModalOpen.value = false;
-  teamModalOpen.value = false;
-  busy.value = false;
-  void loadClubs();
+const teamSections: Section[] = ['teams', 'coaches', 'competitions', 'games', 'settings'];
+
+function applyView(next: WorkspaceView) {
+  const previous = view.value;
+  const changedClub = next.clubId !== previous.clubId;
+  const changedSection = next.section !== previous.section;
+  view.value = next;
+  if (changedClub || changedSection) {
+    search.value = '';
+    error.value = '';
+    clubModalOpen.value = false;
+    teamModalOpen.value = false;
+  }
+  if (changedClub) {
+    activeClubId.value = null;
+    clubs.value = [];
+    teams.value = [];
+    ageGroups.value = [];
+    toast.value = '';
+    busy.value = false;
+    const id = next.clubId;
+    if (id) void loadClubs().then(() => {
+      if (workspaceClubId.value === id && teamSections.includes(section.value) && clubs.value.length) {
+        void selectClub(id);
+      }
+    });
+  } else if (changedSection && next.clubId && teamSections.includes(next.section) && clubs.value.length) {
+    void selectClub(next.clubId);
+  }
 }
 
-watch(authProfile, (profile) => {
-  selectWorkspace(profile?.clubRoles.length === 1 ? profile.clubRoles[0].clubId : null);
-  if (profile) void loadSports();
+function canRestore(next: WorkspaceView) {
+  const profile = authProfile.value;
+  return !!profile && (!next.clubId || profile.systemAdmin ||
+    profile.clubRoles.some((role) => role.clubId === next.clubId));
+}
+
+function move(next: WorkspaceView, mode: 'push' | 'replace' = 'push') {
+  const profile = authProfile.value;
+  if (!profile || !canRestore(next)) return;
+  browserHistory.move(profile.userId, next, mode);
+  applyView(next);
+}
+
+function backTo(next: WorkspaceView) {
+  const profile = authProfile.value;
+  if (!profile || !canRestore(next)) return;
+  if (!browserHistory.backTo(profile.userId, next)) applyView(next);
+}
+
+function restoreHistory(event: PopStateEvent) {
+  const profile = authProfile.value;
+  if (!profile) return;
+  const record = browserHistory.read(profile.userId, event.state);
+  if (record && canRestore(record.view)) applyView(record.view);
+  else {
+    const root = workspaceView(profile.clubRoles.length === 1 ? profile.clubRoles[0].clubId : null);
+    browserHistory.reset(profile.userId, root);
+    applyView(root);
+  }
+}
+
+function selectWorkspace(clubId: string | null) {
+  move(workspaceView(clubId));
+}
+
+watch(authProfile, (profile, previous) => {
+  if (!profile) { applyView(workspaceView(null)); return; }
+  if (profile.userId === previous?.userId && canRestore(view.value)) return;
+  const record = browserHistory.read(profile.userId);
+  const retained = record && canRestore(record.view);
+  const next = retained ? record.view : workspaceView(profile.clubRoles.length === 1 ? profile.clubRoles[0].clubId : null);
+  if (!retained) browserHistory.reset(profile.userId, next);
+  applyView(next);
+  void loadSports().then(() => {
+    if (workspaceClubId.value && teamSections.includes(section.value) && clubs.value.length && !ageGroups.value.length) {
+      void selectClub(workspaceClubId.value);
+    }
+  });
 });
 
 async function loadSports() {
@@ -169,13 +230,38 @@ async function selectClub(id: string) {
 }
 
 function navigate(next: Section) {
-  section.value = next;
-  settingsView.value = 'menu';
-  rosterTeamId.value = null;
-  search.value = '';
-  if (['teams', 'coaches', 'competitions', 'games', 'settings'].includes(next) && workspaceClubId.value) {
-    void selectClub(workspaceClubId.value);
-  }
+  move(workspaceView(workspaceClubId.value, next));
+}
+function openTeam(id: string) {
+  move({ ...view.value, teamId: id, teamTab: 'dashboard', playerId: null });
+}
+function closeTeam() {
+  backTo(workspaceView(workspaceClubId.value, 'teams'));
+}
+function changeSettings(next: SettingsView) {
+  const target = { ...view.value, settings: next };
+  if (next === 'menu') backTo(target); else move(target);
+}
+function selectPlayerProfile(id: string | null) {
+  const target = { ...view.value, playerId: id };
+  if (id) move(target); else backTo(target);
+}
+function selectCompetition(id: string) {
+  const target = { ...view.value, competitionId: id };
+  if (id) move(target); else backTo(target);
+}
+function showOpponents(open: boolean) {
+  const target = { ...view.value, opponents: open, opponentId: '' };
+  if (open) move(target); else backTo(target);
+}
+function selectGame(id: string | null, gameSection: GameSection = 'details') {
+  const target = { ...view.value, gameId: id, gameSection };
+  if (!id) backTo(target);
+  else move(target, view.value.gameId === id ? 'replace' : 'push');
+}
+function selectOpponent(id: string) {
+  const target = { ...view.value, opponentId: id };
+  if (id) move(target); else backTo(target);
 }
 
 function showClubEditor(club: ClubRecord | null) {
@@ -270,11 +356,13 @@ async function saveTeam(draft: TeamDraft) {
 function setOnlineStatus() { offline.value = !navigator.onLine; }
 
 onMounted(() => {
+  window.addEventListener('popstate', restoreHistory);
   window.addEventListener('online', setOnlineStatus);
   window.addEventListener('offline', setOnlineStatus);
   void initializeAuth();
 });
 onUnmounted(() => {
+  window.removeEventListener('popstate', restoreHistory);
   window.removeEventListener('online', setOnlineStatus);
   window.removeEventListener('offline', setOnlineStatus);
 });
@@ -365,7 +453,7 @@ onUnmounted(() => {
           <main class="workspace">
             <header v-if="section === 'teams' && rosterTeam && clubs[0]" class="team-detail-header">
               <div class="team-detail-nav">
-                <IonButton fill="clear" size="small" @click="rosterTeamId = null">
+                <IonButton fill="clear" size="small" @click="closeTeam">
                   <IonIcon :icon="arrowBackOutline" slot="start" aria-hidden="true" /> {{ t('ui.teams') }}
                 </IonButton>
               </div>
@@ -446,7 +534,7 @@ onUnmounted(() => {
 
             <template v-else-if="section === 'settings' && settingsView === 'club'">
               <div class="settings-back">
-                <IonButton fill="clear" @click="settingsView = 'menu'">
+                <IonButton fill="clear" @click="changeSettings('menu')">
                   <IonIcon :icon="arrowBackOutline" slot="start" aria-hidden="true" /> {{ t('ui.settings') }}
                 </IonButton>
               </div>
@@ -488,7 +576,8 @@ onUnmounted(() => {
 
             <template v-else-if="section === 'teams' && rosterTeam && clubs[0]">
               <TeamRoster :key="rosterTeam.id" :team-id="rosterTeam.id" :tab="teamDetailTab"
-                :club-id="clubs[0].id" :sport-code="clubs[0].sportCode" :teams="teams" />
+                :club-id="clubs[0].id" :sport-code="clubs[0].sportCode" :teams="teams"
+                :profile-player-id="view.playerId" @select-profile="selectPlayerProfile" />
             </template>
 
             <template v-else-if="section === 'teams'">
@@ -506,7 +595,7 @@ onUnmounted(() => {
                     <span v-else>{{ (team.teamName || team.name).slice(0, 2).toUpperCase() }}</span>
                   </div>
                   <button type="button" class="team-open"
-                    :aria-label="t('ui.openTeam') + ': ' + team.name" @click="rosterTeamId = team.id">
+                    :aria-label="t('ui.openTeam') + ': ' + team.name" @click="openTeam(team.id)">
                     <span><strong>{{ team.name }}</strong>
                       <small>{{ team.shortName }} · {{ t('ui.ageGroup') }} {{ team.ageGroupLabel }}</small></span>
                     <IonIcon :icon="chevronForwardOutline" aria-hidden="true" />
@@ -521,7 +610,8 @@ onUnmounted(() => {
 
             <template v-else-if="section === 'players'">
               <PlayersManager v-if="workspaceClubId && clubs[0]" :club-id="workspaceClubId"
-                :sport-code="clubs[0].sportCode" :teams="teams" />
+                :sport-code="clubs[0].sportCode" :teams="teams" :open-player-id="view.playerId"
+                @select-profile="selectPlayerProfile" @close-profile="selectPlayerProfile(null)" />
             </template>
 
             <template v-else-if="section === 'playerHistory'">
@@ -536,18 +626,21 @@ onUnmounted(() => {
 
             <template v-else-if="section === 'competitions'">
               <CompetitionsManager v-if="workspaceClubId && clubs[0]" :club-id="workspaceClubId"
-                :teams="teams" :sport-code="clubs[0].sportCode"
-                :sport-type-id="sports.find((sport) => sport.code === clubs[0].sportCode)?.id ?? ''" />
+                :teams="teams" :sport-code="clubs[0].sportCode" :competition-id="view.competitionId"
+                :sport-type-id="sports.find((sport) => sport.code === clubs[0].sportCode)?.id ?? ''"
+                @select-competition="selectCompetition" />
             </template>
 
             <template v-else-if="section === 'games'">
               <GamesManager v-if="workspaceClubId && clubs[0]" :club-id="workspaceClubId"
-                :sport-code="clubs[0].sportCode" />
+                :sport-code="clubs[0].sportCode" :show-opponents="view.opponents" :opponent-id="view.opponentId"
+                :game-id="view.gameId" :opened-game-section="view.gameSection"
+                @show-opponents="showOpponents" @select-opponent="selectOpponent" @select-game="selectGame" />
             </template>
 
             <template v-else-if="section === 'settings' && settingsView === 'seasons' && clubs[0]">
               <div class="settings-back">
-                <IonButton fill="clear" @click="settingsView = 'menu'">
+                <IonButton fill="clear" @click="changeSettings('menu')">
                   <IonIcon :icon="arrowBackOutline" slot="start" aria-hidden="true" /> {{ t('ui.settings') }}
                 </IonButton>
               </div>
@@ -557,7 +650,7 @@ onUnmounted(() => {
 
             <template v-else-if="section === 'settings' && settingsView === 'statFields' && workspaceClubId && canConfigureStats">
               <div class="settings-back">
-                <IonButton fill="clear" @click="settingsView = 'menu'">
+                <IonButton fill="clear" @click="changeSettings('menu')">
                   <IonIcon :icon="arrowBackOutline" slot="start" aria-hidden="true" /> {{ t('ui.settings') }}
                 </IonButton>
               </div>
@@ -566,7 +659,7 @@ onUnmounted(() => {
 
             <template v-else-if="section === 'settings' && settingsView === 'federations' && clubs[0] && authProfile?.systemAdmin">
               <div class="settings-back">
-                <IonButton fill="clear" @click="settingsView = 'menu'">
+                <IonButton fill="clear" @click="changeSettings('menu')">
                   <IonIcon :icon="arrowBackOutline" slot="start" aria-hidden="true" /> {{ t('ui.settings') }}
                 </IonButton>
               </div>
@@ -577,7 +670,7 @@ onUnmounted(() => {
 
             <template v-else-if="section === 'settings' && settingsView === 'requests' && clubs[0]">
               <div class="settings-back">
-                <IonButton fill="clear" @click="settingsView = 'menu'">
+                <IonButton fill="clear" @click="changeSettings('menu')">
                   <IonIcon :icon="arrowBackOutline" slot="start" aria-hidden="true" /> {{ t('ui.settings') }}
                 </IonButton>
               </div>
@@ -586,23 +679,23 @@ onUnmounted(() => {
 
             <template v-else-if="section === 'settings'">
               <IonList class="records-list settings-list">
-                <IonItem button :detail="true" @click="settingsView = 'club'">
+                <IonItem button :detail="true" @click="changeSettings('club')">
                   <IonIcon :icon="businessOutline" slot="start" aria-hidden="true" />
                   <IonLabel><h2>{{ t('ui.club') }}</h2><p>{{ t('ui.clubSettingsHint') }}</p></IonLabel>
                 </IonItem>
-                <IonItem button :detail="true" @click="settingsView = 'seasons'">
+                <IonItem button :detail="true" @click="changeSettings('seasons')">
                   <IonIcon :icon="calendarOutline" slot="start" aria-hidden="true" />
                   <IonLabel><h2>{{ t('ui.seasons') }}</h2><p>{{ t('ui.seasonsSettingsHint') }}</p></IonLabel>
                 </IonItem>
-                <IonItem v-if="canConfigureStats" button :detail="true" @click="settingsView = 'statFields'">
+                <IonItem v-if="canConfigureStats" button :detail="true" @click="changeSettings('statFields')">
                   <IonIcon :icon="statsChartOutline" slot="start" aria-hidden="true" />
                   <IonLabel><h2>{{ t('ui.statSettings') }}</h2><p>{{ t('ui.statSettingsHint') }}</p></IonLabel>
                 </IonItem>
-                <IonItem v-if="authProfile?.systemAdmin" button :detail="true" @click="settingsView = 'federations'">
+                <IonItem v-if="authProfile?.systemAdmin" button :detail="true" @click="changeSettings('federations')">
                   <IonIcon :icon="shieldOutline" slot="start" aria-hidden="true" />
                   <IonLabel><h2>{{ t('ui.federations') }}</h2><p>{{ t('ui.federationCutoffHint') }}</p></IonLabel>
                 </IonItem>
-                <IonItem button :detail="true" @click="settingsView = 'requests'">
+                <IonItem button :detail="true" @click="changeSettings('requests')">
                   <IonIcon :icon="shieldOutline" slot="start" aria-hidden="true" />
                   <IonLabel><h2>{{ t('ui.playerRequests') }}</h2><p>{{ t('ui.playerRequestsHint') }}</p></IonLabel>
                 </IonItem>

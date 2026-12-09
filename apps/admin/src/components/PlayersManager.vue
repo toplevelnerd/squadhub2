@@ -19,7 +19,7 @@ const { t } = useI18n({ useScope: 'global' });
 const props = defineProps<{
   clubId: string; sportCode: string; teams: TeamRecord[]; embedded?: boolean; openPlayerId?: string | null;
 }>();
-const emit = defineEmits<{ 'close-profile': []; 'profile-saved': [] }>();
+const emit = defineEmits<{ 'close-profile': []; 'profile-saved': []; 'select-profile': [id: string] }>();
 const players = ref<Player[]>([]);
 const busy = ref(false);
 const saving = ref(false);
@@ -65,9 +65,10 @@ function resetDetail() {
   assignmentsLoaded.value = false;
   assignmentsError.value = '';
 }
-function closeDetail() {
-  if (props.embedded && props.openPlayerId) emit('close-profile');
+function closeDetail(updateHistory = true) {
+  const notify = updateHistory && editorOpen.value && props.openPlayerId;
   editorOpen.value = false;
+  if (notify) emit('close-profile');
   resetDetail();
 }
 async function loadAssignments() {
@@ -194,7 +195,10 @@ watch(() => props.clubId, () => {
 });
 onMounted(() => { if (!props.embedded) void load(); });
 watch(() => props.openPlayerId, async (id) => {
-  if (!props.embedded || !id) return;
+  if (!id) {
+    if (editorOpen.value && edited.value) closeDetail(false);
+    return;
+  }
   resetDetail();
   clearDraft();
   edited.value = id;
@@ -234,7 +238,7 @@ async function save() {
     </div>
     <IonSpinner v-if="busy" />
     <IonList v-else-if="players.length" class="records-list">
-      <IonItem v-for="player in players" :key="player.id" button @click="openPlayer(player)">
+      <IonItem v-for="player in players" :key="player.id" button @click="emit('select-profile', player.id)">
         <IonLabel>
           <h2>{{ label(player) }}</h2>
           <p>{{ player.published ? t('ui.publicVisible') : t('ui.private') }}</p>
@@ -243,11 +247,11 @@ async function save() {
     </IonList>
     <p v-else class="empty">{{ t('ui.noPlayers') }}</p>
     </template>
-    <IonModal :class="{ 'fullscreen-player-profile': embedded }" :is-open="editorOpen" @didDismiss="closeDetail">
+    <IonModal :class="{ 'fullscreen-player-profile': embedded }" :is-open="editorOpen" @didDismiss="closeDetail()">
       <IonHeader><IonToolbar>
         <IonTitle>{{ profileLoading || (edited && !homeClubId) ? t('ui.playerProfileTab') :
           edited ? draft.firstName + ' ' + draft.lastName : t('ui.playerCreate') }}</IonTitle>
-        <IonButtons slot="end"><IonButton @click="closeDetail">{{ t('ui.close') }}</IonButton></IonButtons>
+        <IonButtons slot="end"><IonButton @click="closeDetail()">{{ t('ui.close') }}</IonButton></IonButtons>
       </IonToolbar></IonHeader>
       <IonContent class="ion-padding">
         <p v-if="profileError" class="notice danger" role="alert">{{ profileError }}</p>

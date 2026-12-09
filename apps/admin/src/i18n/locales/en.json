@@ -358,6 +358,10 @@
     "opponentsLoadFailed": "Could not load opponent clubs.",
     "clubsTeams": "Clubs / Teams",
     "ownTeams": "Own Teams",
-    "noTeams": "No teams yet."
+    "noTeams": "No teams yet.",
+    "editClubName": "Edit club name",
+    "backToClub": "Back to club",
+    "ageGroupUnassigned": "Unassigned",
+    "opponentActive": "Active"
   }
 }

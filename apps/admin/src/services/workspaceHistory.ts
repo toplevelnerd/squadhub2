@@ -13,6 +13,7 @@ export interface WorkspaceView {
   competitionId: string;
   opponents: boolean;
   opponentId: string;
+  opponentTeamId: string | null;
   gameId: string | null;
   gameSection: GameSection;
 }
@@ -20,7 +21,7 @@ export interface WorkspaceView {
 export function workspaceView(clubId: string | null, section: Section = 'dashboard'): WorkspaceView {
   return {
     clubId, section, settings: 'menu', teamId: null, teamTab: 'dashboard', playerId: null,
-    competitionId: '', opponents: false, opponentId: '', gameId: null, gameSection: 'details',
+    competitionId: '', opponents: false, opponentId: '', opponentTeamId: null, gameId: null, gameSection: 'details',
   };
 }
 
@@ -41,6 +42,7 @@ function isView(value: unknown): value is WorkspaceView {
   const nullableString = (id: unknown) => id === null || typeof id === 'string';
   return sections.has(view.section) && settingsViews.has(view.settings) && teamTabs.has(view.teamTab) &&
     nullableString(view.clubId) && nullableString(view.teamId) && nullableString(view.playerId) &&
+    (view.opponentTeamId === undefined || nullableString(view.opponentTeamId)) &&
     typeof view.competitionId === 'string' && typeof view.opponents === 'boolean' && typeof view.opponentId === 'string' && nullableString(view.gameId) &&
     (view.gameSection === 'details' || view.gameSection === 'result' || view.gameSection === 'statistics');
 }
@@ -48,7 +50,8 @@ function same(first: WorkspaceView, second: WorkspaceView) {
   return (Object.keys(first) as (keyof WorkspaceView)[]).every((k) => first[k] === second[k]);
 }
 
-function normalize(view: WorkspaceView): WorkspaceView {
+function normalize(value: WorkspaceView): WorkspaceView {
+  const view = { ...value, opponentTeamId: value.opponentTeamId ?? null };
   return view.section === 'games' && view.opponents
     ? { ...view, section: 'opponents', opponents: false }
     : view;

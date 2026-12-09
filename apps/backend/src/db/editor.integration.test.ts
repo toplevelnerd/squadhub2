@@ -434,6 +434,10 @@ describe('authenticated MCP in PostgreSQL', () => {
         method: 'POST', url: mcpPath, payload: { jsonrpc: '2.0', id: 1, method: 'tools/list' },
       });
       expect(list.json().result.tools).toHaveLength(84);
+      for (const name of ['create_opponent_team', 'update_opponent_team']) {
+        expect(list.json().result.tools.find((tool: { name: string }) => tool.name === name))
+          .toHaveProperty('inputSchema.properties.body.properties.ageGroupId');
+      }
       expect(list.json().result.tools).toEqual(expect.arrayContaining([
         expect.objectContaining({ name: 'set_competition_participant' }),
         expect.objectContaining({ name: 'create_age_group' }),

@@ -90,3 +90,23 @@ test('legacy opponent history opens the direct club directory and seasons restor
   browser.back();
   assert.deepEqual(history.read('user').view, expected);
 });
+
+test('opponent team details and new-team dialogs return to the same club through Back and Forward', () => {
+  const browser = memoryHistory();
+  const history = createWorkspaceHistory(browser);
+  const club = { ...workspaceView('club', 'opponents'), opponentId: 'opponent' };
+  history.reset('user', club);
+  const team = { ...club, opponentTeamId: 'team' };
+  history.move('user', team);
+  browser.back();
+  assert.deepEqual(history.read('user').view, club);
+  browser.forward();
+  assert.deepEqual(history.read('user').view, team);
+  assert.equal(history.backTo('user', club), true);
+  history.move('user', { ...club, opponentTeamId: 'new' });
+  assert.equal(history.backTo('user', club), true);
+  const legacy = { ...club };
+  delete legacy.opponentTeamId;
+  history.reset('user', legacy);
+  assert.deepEqual(history.read('user').view, club);
+});

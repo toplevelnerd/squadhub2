@@ -358,6 +358,10 @@
     "opponentsLoadFailed": "Gegnervereine konnten nicht geladen werden.",
     "clubsTeams": "Vereine / Teams",
     "ownTeams": "Eigene Teams",
-    "noTeams": "Noch keine Teams vorhanden."
+    "noTeams": "Noch keine Teams vorhanden.",
+    "editClubName": "Vereinsname bearbeiten",
+    "backToClub": "Zurück zum Verein",
+    "ageGroupUnassigned": "Nicht zugeordnet",
+    "opponentActive": "Aktiv"
   }
 }

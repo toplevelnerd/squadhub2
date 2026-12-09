@@ -63,6 +63,15 @@ const teamModalOpen = ref(false);
 const editedTeam = ref<string | null>(null);
 const teamInitial = ref<TeamDraft | null>(null);
 const toast = ref('');
+const refreshVersion = ref(0);
+async function refreshWorkspace() {
+  const context = workspaceClubId.value;
+  await loadClubs();
+  if (context && workspaceClubId.value === context) {
+    if (teamSections.includes(section.value)) await selectClub(context);
+    refreshVersion.value++;
+  }
+}
 
 const menuEntries = computed<{ section: Section; label: string; icon: string }[]>(() => [
   { section: 'dashboard', label: t('ui.dashboard'), icon: gridOutline },
@@ -260,7 +269,12 @@ function selectGame(id: string | null, gameSection: GameSection = 'details') {
   else move(target, view.value.gameId === id ? 'replace' : 'push');
 }
 function selectOpponent(id: string) {
-  const target = { ...view.value, opponentId: id };
+  const target = { ...view.value, opponentId: id, opponentTeamId: null };
+  if (id) move(target); else backTo(target);
+}
+
+function selectOpponentTeam(id: string | null) {
+  const target = { ...view.value, opponentTeamId: id };
   if (id) move(target); else backTo(target);
 }
 
@@ -411,7 +425,7 @@ onUnmounted(() => {
                 <IonSelectOption value="en">{{ t('ui.english') }}</IonSelectOption>
                 <IonSelectOption value="sv">{{ t('ui.swedish') }}</IonSelectOption>
               </IonSelect>
-              <IonButton v-if="workspaceClubId" :aria-label="t('ui.reloadData')" @click="loadClubs">
+              <IonButton v-if="workspaceClubId" :aria-label="t('ui.reloadData')" :disabled="busy || saving" @click="refreshWorkspace">
                 <IonIcon slot="icon-only" :icon="refreshOutline" />
               </IonButton>
               <IonButton v-if="authProfile" id="account-menu-trigger" class="account-trigger"
@@ -450,7 +464,7 @@ onUnmounted(() => {
         </IonPopover>
 
         <IonContent class="workspace-content">
-          <main class="workspace">
+          <main :key="String(workspaceClubId) + ':' + refreshVersion" class="workspace">
             <header v-if="section === 'teams' && rosterTeam && clubs[0]" class="team-detail-header">
               <div class="team-detail-nav">
                 <IonButton fill="clear" size="small" @click="closeTeam">
@@ -622,7 +636,8 @@ onUnmounted(() => {
 
             <template v-else-if="section === 'opponents'">
               <OpponentDirectory v-if="workspaceClubId" :key="workspaceClubId" :club-id="workspaceClubId"
-                :can-manage="canConfigureStats" :opponent-id="view.opponentId" @select-opponent="selectOpponent" />
+                :can-manage="canConfigureStats" :opponent-id="view.opponentId" :team-id="view.opponentTeamId"
+                :sport-code="clubs[0]?.sportCode ?? ''" @select-opponent="selectOpponent" @select-team="selectOpponentTeam" />
             </template>
 
             <template v-else-if="section === 'games'">

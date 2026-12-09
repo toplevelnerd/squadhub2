@@ -13,6 +13,17 @@ const club = { type: 'club', id: 'club-1' } as const;
 const team = { type: 'team', id: 'team-1', clubId: club.id } as const;
 
 describe('resource-specific role policy', () => {
+  it('reserves central age-group definitions for system administrators', async () => {
+    for (const id of [null, 'age-group-id']) {
+      const resource = { type: 'age_group', id } as const;
+      const action = id === null ? 'age_group.create' : 'age_group.update';
+      await expect(requireAction(actor, action, resource, manager)).rejects.toMatchObject({ status: 403 });
+      await expect(requireAction(actor, action, resource, editor)).rejects.toMatchObject({ status: 403 });
+      await expect(requireAction({ ...actor, systemAdmin: true }, action, resource, manager))
+        .resolves.toBeUndefined();
+    }
+  });
+
   it('reserves new club creation for the platform administrator', async () => {
     const draft = { type: 'club', id: null } as const;
     await expect(requireAction(actor, 'club.create', draft, manager)).rejects.toMatchObject({ status: 403 });

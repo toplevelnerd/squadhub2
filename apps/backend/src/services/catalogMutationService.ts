@@ -18,6 +18,19 @@ export interface ClubInput {
   secondaryColor: string | null;
 }
 
+export interface AgeGroupInput {
+  code: string;
+  label: string;
+  minAge: number | null;
+  maxAge: number | null;
+  genderCategory: 'open' | 'mixed' | 'female' | 'male';
+}
+
+export interface AgeGroup extends AgeGroupInput {
+  id: string;
+  sportTypeId: string;
+}
+
 export interface TeamInput {
   ageGroupId: string;
   teamName: string;
@@ -43,7 +56,9 @@ export interface TeamEditor extends TeamInput {
 
 export interface CatalogMutationService {
   listSportTypes(): Promise<{ id: string; code: string; label: string }[]>;
-  listAgeGroups(sportTypeId: string): Promise<{ id: string; label: string; code: string }[]>;
+  listAgeGroups(sportTypeId: string): Promise<AgeGroup[]>;
+  createAgeGroup(actor: Actor, sportTypeId: string, input: AgeGroupInput): Promise<AgeGroup>;
+  updateAgeGroup(actor: Actor, id: string, input: AgeGroupInput): Promise<AgeGroup | null>;
   listClubEditors(actor: Actor): Promise<string[]>;
   getTeamEditor(actor: Actor, teamId: string): Promise<TeamEditor | null>;
   createClub(actor: Actor, input: ClubInput & { sportTypeId: string }): Promise<PublicClub>;
@@ -93,9 +108,9 @@ export function createCatalogMutationService(pool: Pool): CatalogMutationService
     client: PoolClient,
     actor: Actor,
     action: string,
-    resourceType: 'club' | 'team',
+    resourceType: 'club' | 'team' | 'age_group',
     resourceId: string,
-    clubId: string,
+    clubId: string | null,
     before: unknown,
     after: unknown,
   ) {
@@ -147,11 +162,47 @@ export function createCatalogMutationService(pool: Pool): CatalogMutationService
       return result.rows;
     },
     async listAgeGroups(sportTypeId) {
-      const result = await pool.query<{ id: string; code: string; label: string }>(
-        'SELECT id, code, label FROM age_groups WHERE sport_type_id = $1 ORDER BY label, code',
+      const result = await pool.query<AgeGroup>(
+        `SELECT id, sport_type_id AS "sportTypeId", code, label,
+                min_age AS "minAge", max_age AS "maxAge", gender_category AS "genderCategory"
+         FROM age_groups WHERE sport_type_id = $1 ORDER BY label, code`,
         [sportTypeId],
       );
       return result.rows;
+    },
+    async createAgeGroup(actor, sportTypeId, input) {
+      return transact(actor, 'age_group.create', { type: 'age_group', id: null }, async (client) => {
+        const result = await client.query<AgeGroup>(
+          `INSERT INTO age_groups (sport_type_id, code, label, min_age, max_age, gender_category)
+           VALUES ($1, $2, $3, $4, $5, $6)
+           RETURNING id, sport_type_id AS "sportTypeId", code, label,
+                     min_age AS "minAge", max_age AS "maxAge", gender_category AS "genderCategory"`,
+          [sportTypeId, input.code, input.label, input.minAge, input.maxAge, input.genderCategory],
+        );
+        const group = result.rows[0];
+        await audit(client, actor, 'age_group.create', 'age_group', group.id, null, null, group);
+        return group;
+      });
+    },
+    async updateAgeGroup(actor, id, input) {
+      return transact(actor, 'age_group.update', { type: 'age_group', id }, async (client) => {
+        const previous = await client.query<AgeGroup>(
+          `SELECT id, sport_type_id AS "sportTypeId", code, label,
+                  min_age AS "minAge", max_age AS "maxAge", gender_category AS "genderCategory"
+           FROM age_groups WHERE id = $1 FOR UPDATE`, [id],
+        );
+        if (!previous.rows[0]) return null;
+        const result = await client.query<AgeGroup>(
+          `UPDATE age_groups SET code = $2, label = $3, min_age = $4, max_age = $5, gender_category = $6
+           WHERE id = $1
+           RETURNING id, sport_type_id AS "sportTypeId", code, label,
+                     min_age AS "minAge", max_age AS "maxAge", gender_category AS "genderCategory"`,
+          [id, input.code, input.label, input.minAge, input.maxAge, input.genderCategory],
+        );
+        const group = result.rows[0];
+        await audit(client, actor, 'age_group.update', 'age_group', id, null, previous.rows[0], group);
+        return group;
+      });
     },
     async listClubEditors(actor) {
       if (actor.systemAdmin) {

@@ -2,7 +2,7 @@ import type { FastifyInstance, RouteOptions } from 'fastify';
 import { z } from 'zod';
 import type { Actor } from '../authorization/policy.js';
 import { withMcpActor } from './actorContext.js';
-import { mcpScope } from './config.js';
+import { mcpPath, mcpScope } from './config.js';
 
 interface ToolConfig {
   name: string;
@@ -101,8 +101,14 @@ function toolResult(content: Record<string, unknown>, isError: boolean) {
 export function collectMcpTools(app: FastifyInstance) {
   const registry = new Map<string, ReturnType<typeof registerTool>>();
   app.addHook('onRoute', (route) => {
+    if (route.method === 'HEAD') return;
     const config = route.config?.squadHubTool;
-    if (!config || route.method === 'HEAD') return;
+    const productRoute = route.url.startsWith('/api/v1/') &&
+      !route.url.startsWith('/api/v1/auth/') && route.url !== mcpPath;
+    if (productRoute && !config) {
+      throw new Error(`Product route missing SquadHub MCP tool: ${String(route.method)} ${route.url}`);
+    }
+    if (!config) return;
     if (registry.has(config.name)) throw new Error('Duplicate SquadHub MCP tool: ' + config.name);
     registry.set(config.name, registerTool(app, route, config));
   });

@@ -8,7 +8,7 @@ import {
 } from './config.js';
 import type { McpConnections } from './connections.js';
 import { registerMcpAuthorization } from './oauth.js';
-import { mcpTool } from './tools.js';
+import { collectMcpTools, mcpTool } from './tools.js';
 import { registerMcpTransport } from './transport.js';
 
 const origin = 'https://squadhub.example';
@@ -16,6 +16,21 @@ const actor = { id: 'account', systemAdmin: false };
 const token = 'a'.repeat(43);
 
 describe('SquadHub MCP HTTP contract', () => {
+  it('requires MCP coverage for product routes while keeping login and health separate', async () => {
+    const app = Fastify();
+    collectMcpTools(app);
+    try {
+      app.get('/health/ready', async () => ({ status: 'ready' }));
+      app.post('/api/v1/auth/logout', async () => ({ success: true }));
+      expect(() => app.post('/api/v1/admin/unexposed-action', async () => ({})))
+        .toThrow('Product route missing SquadHub MCP tool');
+      expect(() => app.get('/api/v1/unexposed-catalog', async () => ({})))
+        .toThrow('Product route missing SquadHub MCP tool');
+    } finally {
+      await app.close();
+    }
+  });
+
   it('discovers tools and dispatches them only in the authenticated actor context', async () => {
     const app = Fastify();
     registerMcpTransport(app, {

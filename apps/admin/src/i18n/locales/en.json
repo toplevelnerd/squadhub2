@@ -357,6 +357,7 @@
     "opponentsSaveFailed": "Could not save opponent data.",
     "opponentsLoadFailed": "Could not load opponent clubs.",
     "clubsTeams": "Clubs / Teams",
-    "ownTeams": "Own Teams"
+    "ownTeams": "Own Teams",
+    "noTeams": "No teams yet."
   }
 }

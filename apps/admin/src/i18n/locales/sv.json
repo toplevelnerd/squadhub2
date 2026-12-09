@@ -357,6 +357,7 @@
     "opponentsSaveFailed": "Det gick inte att spara motståndaren.",
     "opponentsLoadFailed": "Det gick inte att läsa in motståndarklubbar.",
     "clubsTeams": "Föreningar / Lag",
-    "ownTeams": "Egna lag"
+    "ownTeams": "Egna lag",
+    "noTeams": "Inga lag ännu."
   }
 }

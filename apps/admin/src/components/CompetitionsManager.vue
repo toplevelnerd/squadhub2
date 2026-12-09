@@ -34,9 +34,7 @@ const games = ref<Game[]>([]);
 const gamesNext = ref<number | null>(null);
 const gamesLoading = ref(false);
 const gamesError = ref('');
-const seasonSetupOpen = ref(false);
 const selection = ref('');
-const selectedEdition = ref('');
 const selectedCompetition = computed(() => props.competitionId);
 const competitionFormOpen = ref(false);
 const loadingEntries = ref(false);
@@ -44,7 +42,6 @@ const saving = ref(false);
 const error = ref('');
 const loading = ref(false);
 const newCompetition = reactive({ name: '', kind: 'league' as Competition['kind'] });
-const editionDraft = reactive({ name: '' });
 const entryTeamId = ref('');
 const opponentTeamId = ref('');
 const ownOptions = computed(() => props.teams.filter((team) =>
@@ -61,27 +58,17 @@ const competitionOptions = computed(() =>
 const activeSeason = computed(() => seasons.value.find((season) => season.id === selection.value));
 const activeCompetition = computed(() =>
   competitionOptions.value.find((competition) => competition.id === selectedCompetition.value));
-const seasonalEditions = computed(() => editions.value.filter((edition) =>
+const activeEdition = computed(() => editions.value.find((edition) =>
   edition.competitionSeasonId && edition.seasonId === selection.value &&
   edition.id === selectedCompetition.value));
-const activeEdition = computed(() =>
-  seasonalEditions.value.find((edition) => edition.competitionSeasonId === selectedEdition.value));
 
 let catalogRequest = 0;
 let entriesRequest = 0;
 let gamesRequest = 0;
 
-function reconcileEdition() {
-  if (!activeEdition.value) selectedEdition.value = seasonalEditions.value[0]?.competitionSeasonId ?? '';
-}
-
 function chooseSeason(id: string) {
   if (selection.value === id) return;
   selection.value = id;
-  selectedEdition.value = '';
-  editionDraft.name = '';
-  seasonSetupOpen.value = false;
-  reconcileEdition();
   void loadEntries();
 }
 
@@ -91,18 +78,8 @@ function chooseCompetition(id: string) {
   emit('select-competition', id);
 }
 watch(selectedCompetition, () => {
-  selectedEdition.value = '';
-  editionDraft.name = '';
-  seasonSetupOpen.value = false;
-  reconcileEdition();
   void loadEntries();
 });
-
-function chooseEdition(id: string) {
-  if (selectedEdition.value === id) return;
-  selectedEdition.value = id;
-  void loadEntries();
-}
 
 async function load() {
   const request = ++catalogRequest;
@@ -120,7 +97,6 @@ async function load() {
     seasons.value = s.items;
     editions.value = c.items.filter((item) => item.sportCode === sportCode);
     if (!activeSeason.value) selection.value = pickCompetitionSeason(s.items);
-    reconcileEdition();
     await loadEntries();
   } catch (cause) {
     if (request === catalogRequest) {
@@ -161,18 +137,17 @@ async function loadGames(offset = 0) {
   const request = ++gamesRequest;
   const clubId = props.clubId;
   const seasonId = activeSeason.value?.id;
-  const competitionSeasonId = activeEdition.value?.competitionSeasonId;
   const competitionId = activeCompetition.value?.id;
   gamesError.value = '';
   if (offset === 0) {
     games.value = [];
     gamesNext.value = null;
   }
-  gamesLoading.value = Boolean(seasonId && competitionSeasonId && competitionId);
-  if (!seasonId || !competitionSeasonId || !competitionId) return;
+  gamesLoading.value = Boolean(seasonId && activeEdition.value && competitionId);
+  if (!seasonId || !activeEdition.value || !competitionId) return;
   try {
     const response = await gamesApi.listClubGames(clubId, seasonId, {
-      competitionId, competitionSeasonId, offset,
+      competitionId, offset,
     });
     if (request === gamesRequest) {
       games.value = offset ? [...games.value, ...response.items] : response.items;
@@ -195,9 +170,7 @@ watch(() => [props.clubId, props.sportCode, props.sportTypeId], () => {
   opponentEntries.value = [];
   entryTeamId.value = '';
   opponentTeamId.value = '';
-  selectedEdition.value = '';
   selection.value = '';
-  seasonSetupOpen.value = false;
   void load();
 });
 onMounted(() => void load());
@@ -220,19 +193,14 @@ function createCompetition() {
     const saved = await gamesApi.createCompetition(
       props.sportTypeId, newCompetition.name, newCompetition.kind);
     emit('select-competition', saved.id);
-    selectedEdition.value = '';
     competitionFormOpen.value = false;
     newCompetition.name = '';
   });
 }
 function createEdition() {
-  if (!canManageGlobal.value || !activeCompetition.value || !activeSeason.value) return;
+  if (!canManageGlobal.value || !activeCompetition.value || !activeSeason.value || activeEdition.value || saving.value) return;
   void execute(async () => {
-    const saved = await gamesApi.addEdition(
-      selectedCompetition.value, selection.value, editionDraft.name.trim() || null);
-    selectedEdition.value = saved.id;
-    editionDraft.name = '';
-    seasonSetupOpen.value = false;
+    await gamesApi.addEdition(selectedCompetition.value, selection.value, null);
   });
 }
 function setParticipant(kind: 'own' | 'opponent', teamId: string, selected: boolean) {
@@ -265,31 +233,14 @@ function setParticipant(kind: 'own' | 'opponent', teamId: string, selected: bool
             </IonSelectOption>
           </IonSelect>
         </IonItem>
-        <IonItem v-if="seasonalEditions.length > 1">
-          <IonSelect :label="t('ui.competitionVariant')" :value="selectedEdition" :disabled="saving"
-            @ionChange="chooseEdition(String($event.detail.value ?? ''))">
-            <IonSelectOption v-for="edition in seasonalEditions" :key="edition.competitionSeasonId ?? edition.id"
-              :value="edition.competitionSeasonId">
-              {{ edition.editionName || activeCompetition.name }}
-            </IonSelectOption>
-          </IonSelect>
-        </IonItem>
         <p v-if="!seasons.length && !loading" class="empty">{{ t('ui.noSeasons') }}</p>
         <p v-else-if="activeSeason && !activeEdition && !loading" class="empty">
           {{ t('ui.competitionSeasonNotSetup', { season: activeSeason.label }) }}
         </p>
-        <template v-if="canManageGlobal && activeSeason && !loading">
-          <IonButton size="small" fill="outline" :disabled="saving" :aria-expanded="seasonSetupOpen"
-            @click="seasonSetupOpen = !seasonSetupOpen">
-            {{ t(activeEdition ? 'ui.competitionVariantCreate' : 'ui.competitionSeasonSetup') }}
-          </IonButton>
-          <div v-if="seasonSetupOpen" class="section-form">
-            <IonItem><IonInput :label="t('ui.competitionVariantOptional')" label-placement="stacked"
-              :value="editionDraft.name" @ionInput="editionDraft.name = String($event.detail.value ?? '')" /></IonItem>
-            <IonButton :disabled="saving || (Boolean(activeEdition) && !editionDraft.name.trim())"
-              @click="createEdition">{{ t('ui.save') }}</IonButton>
-          </div>
-        </template>
+        <IonButton v-if="canManageGlobal && activeSeason && !activeEdition && !loading"
+          size="small" fill="outline" :disabled="saving" @click="createEdition">
+          {{ t('ui.competitionSeasonSetup') }}
+        </IonButton>
       </IonCardContent>
     </IonCard>
 

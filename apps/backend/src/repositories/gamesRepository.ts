@@ -10,7 +10,6 @@ export interface GamesFilter {
   teamId?: string;
   seasonId?: string;
   competitionId?: string;
-  competitionSeasonId?: string;
   ageGroupId?: string;
   homeAway?: 'home' | 'away';
   status?: 'scheduled' | 'in_progress' | 'completed' | 'cancelled';
@@ -229,7 +228,6 @@ export function createGamesRepository(pool: Pick<Pool, 'query'>) {
         '(g.home_team_id = $' + i + ' OR g.away_team_id = $' + i + ')');
       if (filter.seasonId) add(filter.seasonId, (i) => 'cs.season_id = $' + i);
       if (filter.competitionId) add(filter.competitionId, (i) => 'c.id = $' + i);
-      if (filter.competitionSeasonId) add(filter.competitionSeasonId, (i) => 'cs.id = $' + i);
       if (filter.ageGroupId) add(filter.ageGroupId, (i) =>
         '(ht.age_group_id = $' + i + ' OR at.age_group_id = $' + i + ')');
       if (filter.status) add(filter.status, (i) => 'g.status = $' + i);

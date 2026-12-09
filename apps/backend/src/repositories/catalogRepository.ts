@@ -142,7 +142,6 @@ function mapTeam(row: TeamRow): PublicTeam {
     },
     {
       ageGroupLabel: row.age_group_label,
-    federationId: row.federation_id, federationName: row.federation_name,
       teamName: row.variant_code,
       titlePrefix: row.title_prefix,
       titleSuffix: row.title_suffix,

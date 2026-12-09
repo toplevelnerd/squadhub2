@@ -169,7 +169,7 @@ async function saveEditor() {
           <IonList>
             <IonItem v-if="!newClub">
               <IonSelect :label="t('ui.federation')" label-placement="stacked" :value="federationId"
-                :disabled="!canManage || busy" @ionChange="chooseFederation(String($event.detail.value ?? ''))">
+                :disabled="!canManage || busy || Boolean(team?.federationId)" @ionChange="chooseFederation(String($event.detail.value ?? ''))">
                 <IonSelectOption v-for="f in federationOptions" :key="f.id" :value="f.id">{{ f.name }}</IonSelectOption>
               </IonSelect>
             </IonItem>

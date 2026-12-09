@@ -88,6 +88,7 @@ function save() {
       <IonList>
         <IonItem>
           <IonSelect :label="t('ui.federation')" label-placement="stacked" :value="federationId"
+            :disabled="saving || Boolean(initial && ageGroups.find((g) => g.id === initial?.ageGroupId)?.federationId)"
             @ionChange="chooseFederation(String($event.detail.value ?? ''))">
             <IonSelectOption v-for="f in federationOptions" :key="f.id" :value="f.id">{{ f.name }}</IonSelectOption>
           </IonSelect>

@@ -280,6 +280,7 @@ async function save() {
     if (props.embedded) emit('profile-saved');
     else await load();
   } catch (cause) {
+    if (assignmentPending.value) emit('profile-saved');
     profileError.value = assignmentPending.value
       ? t('ui.playerSavedAssignmentFailed') + ' ' + formatError(cause) : formatError(cause);
   }

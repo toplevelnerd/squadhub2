@@ -6,7 +6,7 @@ const playerEditor = (page) => page.locator('ion-modal.fullscreen-player-profile
 const field = (editor, name) => editor.locator(`ion-input[label="${name}"] input`);
 const save = (page) => playerEditor(page).getByRole('button', { name: 'Spieler speichern', exact: true });
 
-async function setup(page, { failAssignment = false, role = 'manager', empty = false } = {}) {
+async function setup(page, { failAssignment = false, role = 'manager', empty = false, failAgeRules = false } = {}) {
   const players = [profile('existing'), profile('candidate', 'Ben')];
   const roster = empty ? [] : [{ playerId: 'existing', firstName: 'Anna', lastName: 'Muster',
     jerseyNumber: 7, position: 'Guard', portraitUrl: null, primary: false }];
@@ -22,7 +22,8 @@ async function setup(page, { failAssignment = false, role = 'manager', empty = f
       { id: 'season', label: 'Laufende Saison', startsOn: '2020-01-01', endsOn: '2100-01-01', timezone: 'Europe/Zurich' },
       { id: 'past', label: 'Vergangene Saison', startsOn: '2019-01-01', endsOn: '2020-01-01', timezone: 'Europe/Zurich' },
     ] });
-    if (url.pathname.endsWith('/roster-age-rules')) return respond({ items: [] });
+    if (url.pathname.endsWith('/roster-age-rules')) return failAgeRules
+      ? respond({ error: { code: 'TEMPORARY_FAILURE' } }, 503) : respond({ items: [] });
     if (url.pathname.endsWith('/roster')) return respond({ items: roster });
     if (url.pathname.endsWith('/team-history')) return respond({ items: [
       { teamId: 'team', teamName: 'Testverein U16 Pride', seasonId: 'season', seasonLabel: 'Laufende Saison', primary: false, past: false },
@@ -172,4 +173,27 @@ test('primary-team maintenance is available inside player details only', async (
   await playerEditor(page).getByRole('button', { name: 'Hauptteam', exact: true }).click();
   await expect.poll(() => calls.filter((c) => c.path.endsWith('/primary-team')).length).toBe(1);
   expect(calls.find((c) => c.path.endsWith('/primary-team')).body).toEqual({ teamId: 'team', seasonId: 'season' });
+});
+
+
+test('cross-club assignment still requests approval and never directly assigns a foreign player', async ({ page }) => {
+  const calls = await setup(page);
+  await page.getByRole('button', { name: 'Spieler anlegen', exact: true }).click();
+  await playerEditor(page).getByRole('button', { name: 'Vorhandenen Spieler zuordnen', exact: true }).click();
+  const assignment = page.locator('ion-modal.roster-assignment-editor');
+  await field(assignment, 'Fremde Spieler-ID').fill('foreign-player');
+  await assignment.getByRole('button', { name: 'Freigabe anfordern', exact: true }).click();
+  await expect(assignment).not.toBeVisible();
+  expect(calls.filter((c) => c.path.endsWith('/memberships'))).toHaveLength(0);
+  expect(calls.find((c) => c.path.endsWith('/roster/requests')).body.playerId).toBe('foreign-player');
+});
+
+test('existing-player assignment remains blocked when eligibility rules could not load', async ({ page }) => {
+  const calls = await setup(page, { failAgeRules: true });
+  await page.getByRole('button', { name: 'Spieler anlegen', exact: true }).click();
+  await playerEditor(page).getByRole('button', { name: 'Vorhandenen Spieler zuordnen', exact: true }).click();
+  const assignment = page.locator('ion-modal.roster-assignment-editor');
+  await expect(assignment.getByRole('alert')).toBeVisible();
+  await expect(assignment.getByRole('button', { name: 'Eigenen Spieler zuordnen', exact: true })).toBeDisabled();
+  expect(calls.filter((c) => c.path.endsWith('/memberships'))).toHaveLength(0);
 });

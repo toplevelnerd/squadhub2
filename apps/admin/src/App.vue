@@ -17,6 +17,7 @@ import { setAppLocale } from './i18n/index.js';
 import ClubEditor from './components/ClubEditor.vue';
 import TeamEditor from './components/TeamEditor.vue';
 import GamesManager from './components/GamesManager.vue';
+import OpponentDirectory from './components/OpponentDirectory.vue';
 import StatSettings from './components/StatSettings.vue';
 import CompetitionsManager from './components/CompetitionsManager.vue';
 import FederationsManager from './components/FederationsManager.vue';
@@ -65,10 +66,12 @@ const toast = ref('');
 
 const menuEntries = computed<{ section: Section; label: string; icon: string }[]>(() => [
   { section: 'dashboard', label: t('ui.dashboard'), icon: gridOutline },
-  { section: 'teams', label: t('ui.teams'), icon: peopleOutline },
+  { section: 'opponents', label: t('ui.clubsTeams'), icon: businessOutline },
+  { section: 'teams', label: t('ui.ownTeams'), icon: peopleOutline },
   { section: 'players', label: t('ui.playerDirectory'), icon: shieldOutline },
   { section: 'playerHistory', label: t('ui.playerTeamHistory'), icon: timeOutline },
   { section: 'coaches', label: t('ui.coaches'), icon: peopleOutline },
+  { section: 'seasons', label: t('ui.seasons'), icon: calendarOutline },
   { section: 'competitions', label: t('ui.competitions'), icon: trophyOutline },
   { section: 'games', label: t('ui.games'), icon: calendarOutline },
   { section: 'settings', label: t('ui.settings'), icon: settingsOutline },
@@ -117,7 +120,7 @@ async function loadClubs() {
   }
 }
 
-const teamSections: Section[] = ['teams', 'coaches', 'competitions', 'games', 'settings'];
+const teamSections: Section[] = ['teams', 'coaches', 'competitions', 'games', 'seasons', 'settings'];
 
 function applyView(next: WorkspaceView) {
   const previous = view.value;
@@ -250,10 +253,7 @@ function selectCompetition(id: string) {
   const target = { ...view.value, competitionId: id };
   if (id) move(target); else backTo(target);
 }
-function showOpponents(open: boolean) {
-  const target = { ...view.value, opponents: open, opponentId: '' };
-  if (open) move(target); else backTo(target);
-}
+
 function selectGame(id: string | null, gameSection: GameSection = 'details') {
   const target = { ...view.value, gameId: id, gameSection };
   if (!id) backTo(target);
@@ -402,7 +402,7 @@ onUnmounted(() => {
         <IonHeader class="workspace-header ion-no-border">
           <IonToolbar>
             <IonButtons v-if="workspaceClubId" slot="start"><IonMenuButton /></IonButtons>
-            <IonTitle>{{ sectionTitle }}</IonTitle>
+            <IonTitle role="heading" aria-level="1">{{ sectionTitle }}</IonTitle>
             <IonButtons slot="end">
               <IonSelect class="locale-switch" interface="popover"
                 :aria-label="t('ui.language')" :value="locale"
@@ -462,7 +462,6 @@ onUnmounted(() => {
                   <img v-if="rosterTeam.logoUrl" :src="rosterTeam.logoUrl" alt="" />
                   <span v-else>{{ (rosterTeam.teamName || rosterTeam.name).slice(0, 2).toUpperCase() }}</span>
                 </span>
-                <h1>{{ rosterTeam.name }}</h1>
                 <IonButton v-if="rosterTeam.actions.includes('team.update')" fill="clear" size="small"
                   :aria-label="t('ui.teamSettings')" :title="t('ui.teamSettings')" @click="showTeamEditor(rosterTeam)">
                   <IonIcon :icon="pencilOutline" slot="icon-only" aria-hidden="true" />
@@ -473,16 +472,6 @@ onUnmounted(() => {
                 <IonSegmentButton value="playerStats"><IonLabel>{{ t('ui.teamPlayerStatsTab') }}</IonLabel></IonSegmentButton>
                 <IonSegmentButton value="players"><IonLabel>{{ t('ui.teamPlayersTab') }}</IonLabel></IonSegmentButton>
               </IonSegment>
-            </header>
-            <header v-else class="page-heading">
-              <span class="heading-icon" aria-hidden="true">
-                <IonIcon :icon="workspaceClubId ? menuEntries.find((entry) => entry.section === section)?.icon : basketballOutline" />
-              </span>
-              <div>
-                <div class="eyebrow">{{ t('ui.adminCaption') }}</div>
-                <h1>{{ sectionTitle }}</h1>
-                <p v-if="workspaceClubId && clubs[0]">{{ clubs[0].name }}</p>
-              </div>
             </header>
 
             <div v-if="offline" class="notice" role="status">
@@ -631,15 +620,20 @@ onUnmounted(() => {
                 @select-competition="selectCompetition" />
             </template>
 
-            <template v-else-if="section === 'games'">
-              <GamesManager v-if="workspaceClubId && clubs[0]" :club-id="workspaceClubId"
-                :sport-code="clubs[0].sportCode" :show-opponents="view.opponents" :opponent-id="view.opponentId"
-                :game-id="view.gameId" :opened-game-section="view.gameSection"
-                @show-opponents="showOpponents" @select-opponent="selectOpponent" @select-game="selectGame" />
+            <template v-else-if="section === 'opponents'">
+              <OpponentDirectory v-if="workspaceClubId" :key="workspaceClubId" :club-id="workspaceClubId"
+                :can-manage="canConfigureStats" :opponent-id="view.opponentId" @select-opponent="selectOpponent" />
             </template>
 
-            <template v-else-if="section === 'settings' && settingsView === 'seasons' && clubs[0]">
-              <div class="settings-back">
+            <template v-else-if="section === 'games'">
+              <GamesManager v-if="workspaceClubId && clubs[0]" :club-id="workspaceClubId"
+                :sport-code="clubs[0].sportCode"
+                :game-id="view.gameId" :opened-game-section="view.gameSection"
+                @select-game="selectGame" />
+            </template>
+
+            <template v-else-if="(section === 'seasons' || (section === 'settings' && settingsView === 'seasons')) && clubs[0]">
+              <div v-if="section === 'settings'" class="settings-back">
                 <IonButton fill="clear" @click="changeSettings('menu')">
                   <IonIcon :icon="arrowBackOutline" slot="start" aria-hidden="true" /> {{ t('ui.settings') }}
                 </IonButton>
@@ -683,10 +677,7 @@ onUnmounted(() => {
                   <IonIcon :icon="businessOutline" slot="start" aria-hidden="true" />
                   <IonLabel><h2>{{ t('ui.club') }}</h2><p>{{ t('ui.clubSettingsHint') }}</p></IonLabel>
                 </IonItem>
-                <IonItem button :detail="true" @click="changeSettings('seasons')">
-                  <IonIcon :icon="calendarOutline" slot="start" aria-hidden="true" />
-                  <IonLabel><h2>{{ t('ui.seasons') }}</h2><p>{{ t('ui.seasonsSettingsHint') }}</p></IonLabel>
-                </IonItem>
+
                 <IonItem v-if="canConfigureStats" button :detail="true" @click="changeSettings('statFields')">
                   <IonIcon :icon="statsChartOutline" slot="start" aria-hidden="true" />
                   <IonLabel><h2>{{ t('ui.statSettings') }}</h2><p>{{ t('ui.statSettingsHint') }}</p></IonLabel>

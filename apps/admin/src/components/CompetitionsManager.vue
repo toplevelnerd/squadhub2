@@ -244,25 +244,15 @@ function setParticipant(kind: 'own' | 'opponent', teamId: string, selected: bool
       </IonCardContent>
     </IonCard>
 
-    <IonCard v-if="!activeCompetition">
-      <IonCardHeader class="section-card-title">
-        <IonCardTitle>{{ t('ui.competitions') }}</IonCardTitle>
-        <IonButton v-if="canManageGlobal" size="small" fill="outline"
+    <section v-if="!activeCompetition">
+      <div class="records-toolbar">
+        <IonButton v-if="canManageGlobal && !competitionFormOpen" size="small" fill="outline"
           :disabled="saving || !sportTypeId" :aria-expanded="competitionFormOpen"
           @click="competitionFormOpen = !competitionFormOpen">
           <IonIcon :icon="addOutline" slot="start" aria-hidden="true" /> {{ t('ui.competitionCreate') }}
         </IonButton>
-      </IonCardHeader>
-      <IonCardContent>
-        <IonList v-if="competitionOptions.length" class="records-list selection-list">
-          <IonItem v-for="competition in competitionOptions" :key="competition.id" button
-             :disabled="saving" :detail="true"
-            @click="chooseCompetition(competition.id)">
-            <IonIcon :icon="trophyOutline" slot="start" aria-hidden="true" />
-            <IonLabel><h3>{{ competition.name }}</h3><p>{{ t('ui.' + competition.kind) }}</p></IonLabel>
-          </IonItem>
-        </IonList>
-        <p v-else-if="!loading" class="empty">{{ t('ui.noCompetitions') }}</p>
+      </div>
+
         <div v-if="canManageGlobal && competitionFormOpen" class="section-form">
           <IonList>
             <IonItem><IonInput :label="t('ui.competitionName')" label-placement="stacked"
@@ -281,10 +271,21 @@ function setParticipant(kind: 'own' | 'opponent', teamId: string, selected: bool
           <IonButton :disabled="saving || !newCompetition.name" @click="createCompetition">
             {{ t('ui.competitionCreate') }}
           </IonButton>
+          <IonButton fill="clear" :disabled="saving" @click="competitionFormOpen = false">{{ t('ui.close') }}</IonButton>
         </div>
+        <IonList v-if="competitionOptions.length" class="records-list selection-list">
+          <IonItem v-for="competition in competitionOptions" :key="competition.id" button
+             :disabled="saving" :detail="true"
+            @click="chooseCompetition(competition.id)">
+            <IonIcon :icon="trophyOutline" slot="start" aria-hidden="true" />
+            <IonLabel><h3>{{ competition.name }}</h3><p>{{ t('ui.' + competition.kind) }}</p></IonLabel>
+          </IonItem>
+        </IonList>
+        <p v-else-if="!loading" class="empty">{{ t('ui.noCompetitions') }}</p>
 
-      </IonCardContent>
-    </IonCard>
+
+
+    </section>
 
     <IonCard v-if="activeEdition">
       <IonCardHeader><IonCardTitle>{{ t('ui.teamEntries') }}</IonCardTitle></IonCardHeader>

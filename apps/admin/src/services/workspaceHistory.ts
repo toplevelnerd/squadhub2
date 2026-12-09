@@ -1,4 +1,4 @@
-export type Section = 'dashboard' | 'teams' | 'players' | 'playerHistory' | 'coaches' | 'competitions' | 'games' | 'settings';
+export type Section = 'dashboard' | 'teams' | 'players' | 'playerHistory' | 'coaches' | 'competitions' | 'games' | 'opponents' | 'seasons' | 'settings';
 export type SettingsView = 'menu' | 'club' | 'seasons' | 'requests' | 'federations' | 'statFields';
 export type GameSection = 'details' | 'result' | 'statistics';
 export type TeamTab = 'dashboard' | 'playerStats' | 'players';
@@ -32,7 +32,7 @@ interface BrowserHistory {
   replaceState(data: unknown, unused: string): void;
   back(): void;
 }
-const sections = new Set<Section>(['dashboard', 'teams', 'players', 'playerHistory', 'coaches', 'competitions', 'games', 'settings']);
+const sections = new Set<Section>(['dashboard', 'teams', 'players', 'playerHistory', 'coaches', 'competitions', 'games', 'opponents', 'seasons', 'settings']);
 const settingsViews = new Set<SettingsView>(['menu', 'club', 'seasons', 'requests', 'federations', 'statFields']);
 const teamTabs = new Set<TeamTab>(['dashboard', 'playerStats', 'players']);
 function isView(value: unknown): value is WorkspaceView {
@@ -48,12 +48,18 @@ function same(first: WorkspaceView, second: WorkspaceView) {
   return (Object.keys(first) as (keyof WorkspaceView)[]).every((k) => first[k] === second[k]);
 }
 
+function normalize(view: WorkspaceView): WorkspaceView {
+  return view.section === 'games' && view.opponents
+    ? { ...view, section: 'opponents', opponents: false }
+    : view;
+}
+
 export function createWorkspaceHistory(browser: BrowserHistory) {
   function read(owner: string, state: unknown = browser.state): Entry | null {
     if (!state || typeof state !== 'object') return null;
     const entry = (state as Record<string, unknown>)[key] as Entry | undefined;
     if (!entry || entry.owner !== owner || !isView(entry.view)) return null;
-    return { ...entry, previous: isView(entry.previous) ? entry.previous : null };
+    return { ...entry, view: normalize(entry.view), previous: isView(entry.previous) ? normalize(entry.previous) : null };
   }
   function write(method: 'pushState' | 'replaceState', entry: Entry) {
     const native = browser.state && typeof browser.state === 'object' ? browser.state : {};

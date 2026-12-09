@@ -46,7 +46,7 @@ test('a player profile and league and opponent details return to their existing 
   const history = createWorkspaceHistory(browser);
   const team = { ...workspaceView('club', 'teams'), teamId: 'team', teamTab: 'players' };
   const competition = workspaceView('club', 'competitions');
-  const opponents = { ...workspaceView('club', 'games'), opponents: true };
+  const opponents = workspaceView('club', 'opponents');
   history.reset('user', team);
   history.move('user', { ...team, playerId: 'player' });
   browser.back();
@@ -76,4 +76,17 @@ test('closing a game returns to its list; previous user history is not restored'
   assert.equal(history.read('user', null), null);
   assert.equal(history.backTo('user', workspaceView('club')), false);
   assert.equal(browser.pointer, 0);
+});
+
+test('legacy opponent history opens the direct club directory and seasons restore independently', () => {
+  const browser = memoryHistory();
+  const history = createWorkspaceHistory(browser);
+  history.reset('user', { ...workspaceView('club', 'games'), opponents: true, opponentId: 'opponent' });
+  const expected = { ...workspaceView('club', 'opponents'), opponentId: 'opponent' };
+  assert.deepEqual(history.read('user').view, expected);
+  const seasons = workspaceView('club', 'seasons');
+  history.move('user', seasons);
+  assert.deepEqual(history.read('user').view, seasons);
+  browser.back();
+  assert.deepEqual(history.read('user').view, expected);
 });

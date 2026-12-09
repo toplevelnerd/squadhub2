@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
 import {
-  IonButton, IonCard, IonCardContent, IonItem, IonSearchbar, IonSelect,
+  IonButton, IonItem, IonSearchbar, IonSelect,
   IonSelectOption, IonSpinner,
 } from '@ionic/vue';
 import { computed, onMounted, ref } from 'vue';
@@ -68,8 +68,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <IonCard :aria-busy="loading">
-    <IonCardContent>
+  <section :aria-busy="loading">
       <div class="history-filters">
         <IonSearchbar :placeholder="t('ui.historySearch')"
           :aria-label="t('ui.historySearch')" :debounce="250"
@@ -112,6 +111,5 @@ onMounted(() => {
           {{ t('ui.nextPage') }}
         </IonButton>
       </div>
-    </IonCardContent>
-  </IonCard>
+  </section>
 </template>

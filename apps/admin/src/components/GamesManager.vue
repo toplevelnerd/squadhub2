@@ -11,16 +11,14 @@ import {
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { gamesApi, type Game, type Competition, type CompetitionEntry, type CompetitionOpponentEntry,
   type GameDraft, type GameStatus, type Season } from '../services/gamesApi.js';
-import OpponentsManager from './OpponentsManager.vue';
 import { opponentsApi, type OpponentClub } from '../services/opponentsApi.js';
 import { authProfile } from '../services/auth.js';
 
 const { t, d } = useI18n({ useScope: 'global' });
 
-const props = defineProps<{ clubId: string; sportCode: string; showOpponents: boolean; opponentId: string;
+const props = defineProps<{ clubId: string; sportCode: string;
   gameId: string | null; openedGameSection: GameSection }>();
-const emit = defineEmits<{ 'show-opponents': [open: boolean]; 'select-opponent': [id: string];
-  'select-game': [id: string | null, section?: GameSection] }>();
+const emit = defineEmits<{ 'select-game': [id: string | null, section?: GameSection] }>();
 const seasons = ref<Season[]>([]);
 const editions = ref<Competition[]>([]);
 const entries = ref<CompetitionEntry[]>([]);
@@ -291,14 +289,6 @@ async function deleteGame() {
 <template>
   <div>
     <p v-if="error" class="notice danger" role="alert">{{ error }}</p>
-    <template v-if="showOpponents">
-      <IonButton fill="clear" @click="emit('show-opponents', false)">{{ t('ui.games') }}</IonButton>
-      <OpponentsManager :key="clubId" :club-id="clubId" :items="opponents"
-        :can-manage="Boolean(canCreate)" :opponent-id="opponentId"
-        @select-opponent="emit('select-opponent', $event)" @changed="loadOpponents" />
-    </template>
-    <template v-else>
-    <IonButton fill="outline" @click="emit('show-opponents', true)">{{ t('ui.opponentMasterData') }}</IonButton>
     <div class="games-toolbar">
       <IonSelect :aria-label="t('ui.season')" :label="t('ui.season')" label-placement="stacked"
         :value="selectedSeason"
@@ -465,7 +455,6 @@ async function deleteGame() {
         </template>
       </IonContent>
     </IonModal>
-    </template>
   </div>
 </template>
 

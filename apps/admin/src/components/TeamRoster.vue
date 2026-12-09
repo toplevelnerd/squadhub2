@@ -5,7 +5,7 @@ import PlayersManager from './PlayersManager.vue';
 import type { TeamRecord } from '../services/catalogApi.js';
 import { useI18n } from 'vue-i18n';
 import {
-  IonButton, IonCard, IonCardContent, IonChip, IonInput,
+  IonButton, IonChip, IonInput,
   IonItem, IonLabel, IonList, IonNote, IonSelect, IonSelectOption, IonSpinner,
 } from '@ionic/vue';
 import { computed, ref, watch } from 'vue';
@@ -170,8 +170,7 @@ async function setPrimary(playerId: string) {
 </script>
 
 <template>
-  <IonCard :aria-busy="metadataBusy || rosterBusy">
-    <IonCardContent>
+  <section :aria-busy="metadataBusy || rosterBusy">
       <p v-if="error" class="notice danger" role="alert">{{ error }}</p>
       <p v-if="feedback" class="notice" role="status">{{ feedback }}</p>
       <IonSpinner v-if="metadataBusy" name="crescent" />
@@ -256,8 +255,7 @@ async function setPrimary(playerId: string) {
           </template>
         </template>
       </template>
-    </IonCardContent>
-  </IonCard>
+  </section>
 </template>
 
 <style scoped>

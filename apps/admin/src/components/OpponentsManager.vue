@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonIcon, IonInput, IonItem, IonLabel, IonList, IonNote } from '@ionic/vue';
+import { IonButton, IonIcon, IonInput, IonItem, IonLabel, IonList, IonNote } from '@ionic/vue';
 import { arrowBackOutline } from 'ionicons/icons';
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -51,11 +51,21 @@ async function apply(active?: boolean) {
 </script>
 
 <template>
-  <IonCard>
-    <IonCardHeader><IonCardTitle>{{ club?.name ?? t('ui.opponents') }}</IonCardTitle></IonCardHeader>
-    <IonCardContent>
+  <section>
+    <h2 v-if="club">{{ club.name }}</h2>
+      <form v-if="form" @submit.prevent="apply()">
+        <IonItem>
+          <IonInput :label="t('ui.name')" label-placement="stacked" :value="name" :maxlength="200" :readonly="busy"
+            @ionInput="name = String($event.detail.value ?? '')" />
+        </IonItem>
+        <IonButton type="submit" :disabled="busy || !name.trim()">{{ t('ui.opponentSave') }}</IonButton>
+        <IonButton v-if="form.entry" type="button" fill="outline" :disabled="busy"
+          @click="apply(!form.entry.active)">{{ t(form.entry.active ? 'ui.opponentArchive' : 'ui.opponentRestore') }}</IonButton>
+        <IonButton type="button" fill="clear" :disabled="busy" @click="form = null">{{ t('ui.opponentCancel') }}</IonButton>
+      </form>
       <template v-if="!club">
         <p>{{ t('ui.opponentsHint') }}</p>
+        <IonButton v-if="canManage && !form" size="small" :disabled="busy" @click="open(null)">{{ t('ui.opponentAdd') }}</IonButton>
         <p v-if="!items.length">{{ t('ui.noOpponents') }}</p>
         <IonList v-else>
           <IonItem v-for="item in items" :key="item.id" button :detail="true" :disabled="busy"
@@ -64,7 +74,6 @@ async function apply(active?: boolean) {
             <IonNote v-if="!item.active" slot="end">{{ t('ui.opponentInactive') }}</IonNote>
           </IonItem>
         </IonList>
-        <IonButton v-if="canManage" size="small" :disabled="busy" @click="open(null)">{{ t('ui.opponentAdd') }}</IonButton>
       </template>
       <section v-else>
         <IonButton fill="clear" size="small" :disabled="busy" @click="selectClub('')">
@@ -82,17 +91,7 @@ async function apply(active?: boolean) {
         </IonList>
         <p v-else class="empty">{{ t('ui.noTeams') }}</p>
       </section>
-      <form v-if="form" @submit.prevent="apply()">
-        <IonItem>
-          <IonInput :label="t('ui.name')" label-placement="stacked" :value="name" :maxlength="200" :readonly="busy"
-            @ionInput="name = String($event.detail.value ?? '')" />
-        </IonItem>
-        <IonButton type="submit" :disabled="busy || !name.trim()">{{ t('ui.opponentSave') }}</IonButton>
-        <IonButton v-if="form.entry" type="button" fill="outline" :disabled="busy"
-          @click="apply(!form.entry.active)">{{ t(form.entry.active ? 'ui.opponentArchive' : 'ui.opponentRestore') }}</IonButton>
-        <IonButton type="button" fill="clear" :disabled="busy" @click="form = null">{{ t('ui.opponentCancel') }}</IonButton>
-      </form>
+
       <p v-if="error" class="notice danger" role="alert">{{ error }}</p>
-    </IonCardContent>
-  </IonCard>
+  </section>
 </template>

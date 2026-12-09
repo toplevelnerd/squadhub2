@@ -46,7 +46,6 @@ onMounted(() => void load());
 
 <template>
   <section class="section-form" :aria-busy="loading || saving">
-    <h3>{{ t('ui.statSettings') }}</h3>
     <p>{{ t('ui.statSettingsHint') }}</p>
     <p v-if="error" class="notice danger" role="alert">{{ error }}</p>
     <IonSpinner v-if="loading" />

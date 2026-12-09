@@ -11,7 +11,7 @@ const uuid = z.uuid();
 const name = z.string().trim().min(1).max(200);
 const createBody = z.strictObject({ name });
 const updateBody = z.strictObject({ name, active: z.boolean() });
-const createTeamBody = createBody.extend({ ageGroupId: uuid.nullable().optional() });
+const createTeamBody = createBody.extend({ ageGroupId: uuid });
 const updateTeamBody = updateBody.extend({ ageGroupId: uuid.nullable().optional() });
 const base = '/api/v1/admin/clubs/:clubId/opponents';
 const missing = { error: { code: 'OPPONENT_NOT_FOUND' } };
@@ -41,7 +41,7 @@ export function registerOpponentRoutes(app: FastifyInstance, pool: Pick<Pool, 'q
       return { owner, opponent: team ? uuid.parse(opponentId) : null, id };
     };
     app.post<{ Params: Params }>(collection,
-      team ? mcpTool('create_opponent_team', 'Create a team for an external opponent, optionally assigning an age group.', { body: createTeamBody })
+      team ? mcpTool('create_opponent_team', 'Create an external opponent team with one official federation age group.', { body: createTeamBody })
         : mcpTool('create_opponent', 'Create an external opponent for a club.', { body: createBody }),
       async (request, reply) => {
         const { owner, opponent } = await scope(request, 'opponent.create');

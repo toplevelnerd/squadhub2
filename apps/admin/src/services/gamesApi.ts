@@ -125,9 +125,9 @@ export const gamesApi = {
   listCompetitions: (seasonId?: string) =>
     request<{ items: Competition[] }>('/api/v1/competitions' +
       (seasonId ? '?seasonId=' + enc(seasonId) : '')),
-  createCompetition: (sportTypeId: string, name: string, kind: Competition['kind']) =>
+  createCompetition: (sportTypeId: string, name: string, kind: Competition['kind'], federationId: string | null = null) =>
     request<{ id: string }>('/api/v1/admin/competitions', 'POST',
-      { sportTypeId, name, kind, federationId: null }),
+      { sportTypeId, name, kind, federationId }),
   addEdition: (competitionId: string, seasonId: string, name: string | null) =>
     request<{ id: string }>('/api/v1/admin/competitions/' + enc(competitionId) + '/seasons',
       'POST', { seasonId, name }),

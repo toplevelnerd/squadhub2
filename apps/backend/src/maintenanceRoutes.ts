@@ -54,15 +54,19 @@ const teamSchema = teamDraftSchema.transform(({ teamName, variantCode, ...input 
   teamName: teamName ?? variantCode ?? '',
 }));
 
-const ageGroupsQuery = z.object({ sportTypeId: uuid });
-const ageGroupInput = z.strictObject({
+const ageGroupsQuery = z.object({ sportTypeId: uuid, federationId: uuid.optional() });
+const ageGroupDraft = z.strictObject({
+  federationId: uuid.optional(),
   code: z.string().trim().min(1).max(100),
   label: z.string().trim().min(1).max(200),
   minAge: z.number().int().min(0).max(32767).nullable(),
   maxAge: z.number().int().min(0).max(32767).nullable(),
   genderCategory: z.enum(['open', 'mixed', 'female', 'male']),
-}).refine((value) => value.minAge === null || value.maxAge === null || value.minAge <= value.maxAge,
-  { path: ['maxAge'], message: 'Maximum age must be at least minimum age' });
+});
+const validAgeRange = (value: { minAge: number | null; maxAge: number | null }) => value.minAge === null || value.maxAge === null || value.minAge <= value.maxAge;
+const rangeError = { path: ['maxAge'], message: 'Maximum age must be at least minimum age' };
+const ageGroupInput = ageGroupDraft.refine(validAgeRange, rangeError);
+const newAgeGroupInput = ageGroupDraft.extend({ federationId: uuid }).refine(validAgeRange, rangeError);
 const publicationInput = z.strictObject({ published: z.boolean() });
 
 export function registerMaintenanceRoutes(
@@ -76,10 +80,10 @@ export function registerMaintenanceRoutes(
     return { items: await catalog.listSportTypes() };
   });
   app.get('/api/v1/age-groups', mcpTool(
-    'list_age_groups', 'List age groups for a sport.', { query: ageGroupsQuery },
+    'list_age_groups', 'List age groups for a sport, optionally filtered by federation. Unassigned legacy categories have no federation.', { query: ageGroupsQuery },
   ), async (request) => {
     const query = ageGroupsQuery.parse(request.query);
-    return { items: await catalog.listAgeGroups(query.sportTypeId) };
+    return { items: await catalog.listAgeGroups(query.sportTypeId, query.federationId) };
   });
 
   app.get('/api/v1/me', mcpTool(
@@ -94,12 +98,12 @@ export function registerMaintenanceRoutes(
   });
 
   app.post('/api/v1/admin/age-groups', mcpTool(
-    'create_age_group', 'Create a central age group for a sport (system administrator).',
-    { query: ageGroupsQuery, body: ageGroupInput },
+    'create_age_group', 'Create an official age group owned by a federation (system administrator).',
+    { query: ageGroupsQuery, body: newAgeGroupInput },
   ), async (request, reply) => {
     const actor = await authenticateRequest(auth, request);
     const { sportTypeId } = ageGroupsQuery.parse(request.query);
-    const group = await catalog.createAgeGroup(actor, sportTypeId, ageGroupInput.parse(request.body));
+    const group = await catalog.createAgeGroup(actor, sportTypeId, newAgeGroupInput.parse(request.body));
     return reply.status(201).send(group);
   });
 

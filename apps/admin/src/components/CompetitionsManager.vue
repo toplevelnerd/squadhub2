@@ -7,7 +7,7 @@ import {
 } from '@ionic/vue';
 import { addOutline, arrowBackOutline, trophyOutline } from 'ionicons/icons';
 import { computed, onMounted, reactive, ref, watch } from 'vue';
-import type { Team } from '../services/catalogApi.js';
+import { catalogApi, type AgeGroup, type Team } from '../services/catalogApi.js';
 import { opponentsApi, type OpponentClub } from '../services/opponentsApi.js';
 import { authProfile } from '../services/auth.js';
 import { gamesApi, type Competition, type CompetitionEntry, type CompetitionOpponentEntry, type Game, type Season } from '../services/gamesApi.js';
@@ -28,6 +28,8 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ 'select-competition': [id: string]; 'select-tab': [tab: CompetitionTab]; 'select-season': [id: string] }>();
 
+const groups = ref<AgeGroup[]>([]);
+const federationOptions = computed(() => [...new Map(groups.value.filter((g) => g.federationId).map((g) => [g.federationId!, { id: g.federationId!, name: g.federationName ?? g.federationId! }])).values()]);
 const seasons = ref<Season[]>([]);
 const editions = ref<Competition[]>([]);
 const entries = ref<CompetitionEntry[]>([]);
@@ -44,13 +46,13 @@ const loadingEntries = ref(false);
 const saving = ref(false);
 const error = ref('');
 const loading = ref(false);
-const newCompetition = reactive({ name: '', kind: 'league' as Competition['kind'] });
+const newCompetition = reactive({ name: '', kind: 'league' as Competition['kind'], federationId: '' });
 const entryTeamId = ref('');
 const opponentTeamId = ref('');
 const ownOptions = computed(() => props.teams.filter((team) =>
-  !entries.value.some((entry) => entry.teamId === team.id)));
+  (!activeCompetition.value?.federationId || team.federationId === activeCompetition.value.federationId) && !entries.value.some((entry) => entry.teamId === team.id)));
 const opponentOptions = computed(() => opponents.value.filter((club) => club.active).flatMap((club) =>
-  club.teams.filter((team) => team.active && !opponentEntries.value.some((entry) => entry.teamId === team.id))
+  club.teams.filter((team) => team.active && (!activeCompetition.value?.federationId || team.federationId === activeCompetition.value.federationId) && !opponentEntries.value.some((entry) => entry.teamId === team.id))
     .map((team) => ({ id: team.id, label: club.name + ' · ' + team.name }))));
 const canManageGlobal = computed(() => Boolean(authProfile.value?.systemAdmin));
 const canRegister = computed(() =>
@@ -99,13 +101,15 @@ async function load() {
   loading.value = true;
   error.value = '';
   try {
-    const [s, c, opponentsReply] = await Promise.all([
+    const [s, c, opponentsReply, ageGroups] = await Promise.all([
       gamesApi.listSeasons(sportCode),
       gamesApi.listCompetitions(),
       opponentsApi.list(props.clubId),
+      catalogApi.listAgeGroups(props.sportTypeId),
     ]);
     if (request !== catalogRequest) return;
     opponents.value = opponentsReply.items;
+    groups.value = ageGroups.items;
     seasons.value = s.items;
     editions.value = c.items.filter((item) => item.sportCode === sportCode);
     if (!activeSeason.value) {
@@ -206,7 +210,7 @@ function createCompetition() {
   if (!canManageGlobal.value || !newCompetition.name) return;
   void execute(async () => {
     const saved = await gamesApi.createCompetition(
-      props.sportTypeId, newCompetition.name, newCompetition.kind);
+      props.sportTypeId, newCompetition.name, newCompetition.kind, newCompetition.federationId || null);
     emit('select-competition', saved.id);
     competitionFormOpen.value = false;
     newCompetition.name = '';
@@ -270,6 +274,10 @@ function setParticipant(kind: 'own' | 'opponent', teamId: string, selected: bool
 
         <div v-if="canManageGlobal && competitionFormOpen" class="section-form">
           <IonList>
+            <IonItem><IonSelect :label="t('ui.federation')" label-placement="stacked" :value="newCompetition.federationId" @ionChange="newCompetition.federationId = String($event.detail.value ?? '')">
+              <IonSelectOption value="">{{ t('ui.ageGroupUnassigned') }}</IonSelectOption>
+              <IonSelectOption v-for="f in federationOptions" :key="f.id" :value="f.id">{{ f.name }}</IonSelectOption>
+            </IonSelect></IonItem>
             <IonItem><IonInput :label="t('ui.competitionName')" label-placement="stacked"
               :value="newCompetition.name"
               @ionInput="newCompetition.name = String($event.detail.value ?? '')" /></IonItem>

@@ -1,7 +1,7 @@
 import { request } from './catalogApi.js';
 
 export interface OpponentRecord { id: string; name: string; active: boolean }
-export interface OpponentTeam extends OpponentRecord { ageGroupId: string | null; ageGroupLabel?: string | null }
+export interface OpponentTeam extends OpponentRecord { ageGroupId: string | null; ageGroupLabel?: string | null; federationId?: string | null; federationName?: string | null }
 export interface OpponentClub extends OpponentRecord { teams: OpponentTeam[] }
 const base = (id: string) => '/api/v1/admin/clubs/' + encodeURIComponent(id) + '/opponents';
 const suffix = (id: string) => '/' + encodeURIComponent(id);

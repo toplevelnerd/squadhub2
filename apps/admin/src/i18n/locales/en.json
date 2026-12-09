@@ -170,7 +170,7 @@
     "sportsLoadFailed": "Could not load sports.",
     "teamsLoadFailed": "Could not load team data.",
     "publishFailed": "Could not change publication status.",
-    "ageGroupRequired": "Create age groups for this sport first.",
+    "ageGroupRequired": "Create an age group under Settings → Federations first.",
     "teamSaved": "Team saved.",
     "teamSaveFailed": "Could not save the team.",
     "adminCaption": "Club management",
@@ -362,6 +362,18 @@
     "editClubName": "Edit club name",
     "backToClub": "Back to club",
     "ageGroupUnassigned": "Unassigned",
-    "opponentActive": "Active"
+    "opponentActive": "Active",
+    "federation": "Federation",
+    "ageGroups": "Age groups",
+    "ageGroupAdd": "Add age group",
+    "ageGroupCode": "Code",
+    "minAge": "Minimum age",
+    "maxAge": "Maximum age",
+    "genderCategory": "Gender category",
+    "genderOpen": "Open",
+    "genderMixed": "Mixed",
+    "genderFemale": "Female",
+    "genderMale": "Male",
+    "federationPending": "Federation not assigned yet. Choose an official federation age group."
   }
 }

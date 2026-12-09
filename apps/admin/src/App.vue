@@ -340,7 +340,8 @@ async function showTeamEditor(team: TeamRecord | null) {
   if (!clubId) return;
   if (team && !team.actions.includes('team.update')) return;
   if (!team && !canCreateTeam.value) return;
-  if (!ageGroups.value.length) {
+  await selectClub(workspaceClubId.value!);
+  if (!team && !ageGroups.value.some((group) => group.federationId)) {
     toast.value = t('ui.ageGroupRequired');
     return;
   }
@@ -606,7 +607,7 @@ onUnmounted(() => {
                   <button type="button" class="team-open"
                     :aria-label="t('ui.openTeam') + ': ' + team.name" @click="openTeam(team.id)">
                     <span><strong>{{ team.name }}</strong>
-                      <small>{{ team.shortName }} · {{ t('ui.ageGroup') }} {{ team.ageGroupLabel }}</small></span>
+                      <small>{{ team.shortName }} · {{ t('ui.ageGroup') }} {{ team.ageGroupLabel }} · {{ team.federationName || t('ui.ageGroupUnassigned') }}</small></span>
                     <IonIcon :icon="chevronForwardOutline" aria-hidden="true" />
                   </button>
                   <IonButton v-if="team.actions.includes('team.update')" fill="clear" size="small"

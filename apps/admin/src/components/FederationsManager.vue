@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { IonButton, IonInput, IonItem, IonLabel, IonList, IonSelect, IonSelectOption, IonSpinner } from '@ionic/vue';
+import { IonModal, IonHeader, IonToolbar, IonTitle, IonButtons, IonContent, IonIcon, IonButton, IonInput, IonItem, IonLabel, IonList, IonSelect, IonSelectOption, IonSpinner } from '@ionic/vue';
+import { arrowBackOutline } from 'ionicons/icons';
+import FederationAgeGroups from './FederationAgeGroups.vue';
 import { onMounted, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { federationsApi, type CutoffBasis, type Federation, type FederationDraft } from '../services/federationsApi.js';
@@ -51,7 +53,7 @@ onMounted(() => void load());
     <IonButton v-if="!editing" :disabled="busy" @click="edit()">{{ t('ui.addFederation') }}</IonButton>
     <IonSpinner v-if="busy" />
     <IonList v-else class="records-list">
-      <IonItem v-for="federation in federations" :key="federation.id" button @click="edit(federation)">
+      <IonItem v-for="federation in federations" :key="federation.id" button :detail="true" @click="edit(federation)">
         <IonLabel>
           <h2>{{ federation.name }}</h2>
           <p>{{ federation.code }} ·
@@ -59,7 +61,14 @@ onMounted(() => void load());
         </IonLabel>
       </IonItem>
     </IonList>
-    <div v-if="editing" class="section-form">
+    <IonModal class="federation-editor" :is-open="editing" :can-dismiss="!saving" @didDismiss="editing = false">
+      <IonHeader><IonToolbar>
+        <IonButtons slot="start"><IonButton :disabled="saving" :aria-label="t('ui.federations')" @click="editing = false"><IonIcon :icon="arrowBackOutline" slot="icon-only" /></IonButton></IonButtons>
+        <IonTitle>{{ editingId ? draft.name : t('ui.addFederation') }}</IonTitle>
+        <IonButtons slot="end"><IonButton :disabled="saving || !draft.code.trim() || !draft.name.trim()" @click="save">{{ t('ui.save') }}</IonButton></IonButtons>
+      </IonToolbar></IonHeader>
+      <IonContent class="ion-padding">
+      <p v-if="error" class="notice danger" role="alert">{{ error }}</p>
       <IonList>
         <IonItem><IonInput :label="t('ui.federationCode')" label-placement="stacked" :value="draft.code"
           :readonly="Boolean(editingId)" @ionInput="draft.code = String($event.detail.value ?? '')" /></IonItem>
@@ -77,8 +86,11 @@ onMounted(() => void load());
           </IonSelect>
         </IonItem>
       </IonList>
-      <IonButton :disabled="saving || !draft.code.trim() || !draft.name.trim()" @click="save">{{ t('ui.save') }}</IonButton>
-      <IonButton fill="clear" :disabled="saving" @click="editing = false">{{ t('ui.close') }}</IonButton>
-    </div>
+      <FederationAgeGroups v-if="editingId" :sport-type-id="sportTypeId" :federation-id="editingId" :federation-name="draft.name" />
+      </IonContent>
+    </IonModal>
   </div>
 </template>
+<style>
+ion-modal.federation-editor { --width: 100%; --height: 100%; --max-width: 100%; --max-height: 100%; --border-radius: 0; }
+</style>

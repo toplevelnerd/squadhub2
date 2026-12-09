@@ -170,7 +170,7 @@
     "sportsLoadFailed": "Sportarten konnten nicht geladen werden.",
     "teamsLoadFailed": "Teamdaten konnten nicht geladen werden.",
     "publishFailed": "Veröffentlichung konnte nicht geändert werden.",
-    "ageGroupRequired": "Zuerst müssen Altersklassen für die Sportart hinterlegt werden.",
+    "ageGroupRequired": "Lege zuerst eine Altersklasse unter Einstellungen → Verbände an.",
     "teamSaved": "Team gespeichert.",
     "teamSaveFailed": "Team konnte nicht gespeichert werden.",
     "adminCaption": "Vereinsverwaltung",
@@ -362,6 +362,18 @@
     "editClubName": "Vereinsname bearbeiten",
     "backToClub": "Zurück zum Verein",
     "ageGroupUnassigned": "Nicht zugeordnet",
-    "opponentActive": "Aktiv"
+    "opponentActive": "Aktiv",
+    "federation": "Verband",
+    "ageGroups": "Altersklassen",
+    "ageGroupAdd": "Altersklasse anlegen",
+    "ageGroupCode": "Kürzel",
+    "minAge": "Mindestalter",
+    "maxAge": "Höchstalter",
+    "genderCategory": "Geschlechtskategorie",
+    "genderOpen": "Offen",
+    "genderMixed": "Gemischt",
+    "genderFemale": "Weiblich",
+    "genderMale": "Männlich",
+    "federationPending": "Noch keinem Verband zugeordnet. Wähle eine offizielle Verbandsaltersklasse."
   }
 }

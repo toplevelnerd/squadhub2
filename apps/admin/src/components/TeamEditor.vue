@@ -4,7 +4,7 @@ import {
   IonModal, IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonContent,
   IonItem, IonList, IonInput, IonSelect, IonSelectOption, IonNote,
 } from '@ionic/vue';
-import { reactive, watch } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import type { AgeGroup, TeamDraft, InheritanceMode } from '../services/catalogApi.js';
 
 const { t } = useI18n({ useScope: 'global' });
@@ -21,6 +21,15 @@ const emit = defineEmits<{
   save: [draft: TeamDraft];
 }>();
 
+const federationId = ref('');
+const federationOptions = computed(() => [...new Map(props.ageGroups.filter((g) => g.federationId)
+  .map((g) => [g.federationId!, { id: g.federationId!, name: g.federationName ?? g.federationId! }])).values()]);
+const selectableGroups = computed(() => props.ageGroups.filter((g) =>
+  (g.federationId && g.federationId === federationId.value) || (!federationId.value && g.id === props.initial?.ageGroupId)));
+function chooseFederation(id: string) {
+  federationId.value = id;
+  draft.ageGroupId = '';
+}
 const draft = reactive<TeamDraft>({
   ageGroupId: '',
   teamName: '',
@@ -38,6 +47,7 @@ const draft = reactive<TeamDraft>({
 watch(() => [props.isOpen, props.initial] as const, () => {
   if (!props.isOpen) return;
   const source = props.initial;
+  federationId.value = props.ageGroups.find((g) => g.id === source?.ageGroupId)?.federationId ?? '';
   Object.assign(draft, {
     ageGroupId: source?.ageGroupId ?? '',
     teamName: source?.teamName ?? '',
@@ -74,11 +84,18 @@ function save() {
     </IonHeader>
     <IonContent class="ion-padding">
       <p class="helper">{{ t('ui.teamNameHint') }}</p>
+      <IonNote v-if="initial && !ageGroups.find((g) => g.id === initial?.ageGroupId)?.federationId">{{ t('ui.federationPending') }}</IonNote>
       <IonList>
+        <IonItem>
+          <IonSelect :label="t('ui.federation')" label-placement="stacked" :value="federationId"
+            @ionChange="chooseFederation(String($event.detail.value ?? ''))">
+            <IonSelectOption v-for="f in federationOptions" :key="f.id" :value="f.id">{{ f.name }}</IonSelectOption>
+          </IonSelect>
+        </IonItem>
         <IonItem>
           <IonSelect :label="t('ui.ageGroup')" label-placement="stacked" :value="draft.ageGroupId"
             @ionChange="draft.ageGroupId = String($event.detail.value ?? '')">
-            <IonSelectOption v-for="age in ageGroups" :key="age.id" :value="age.id">{{ age.label }} ({{ age.code }})</IonSelectOption>
+            <IonSelectOption v-for="age in selectableGroups" :key="age.id" :value="age.id">{{ age.label }} ({{ age.code }})</IonSelectOption>
           </IonSelect>
         </IonItem>
         <IonItem>

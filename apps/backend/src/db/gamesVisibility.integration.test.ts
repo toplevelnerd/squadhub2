@@ -36,9 +36,12 @@ describe('competition and game publication boundaries', () => {
       const awayId = (await client.query<{ id: string }>(
         'INSERT INTO clubs (sport_type_id,name,is_published) VALUES ($1,$2,false) RETURNING id',
         [sport, 'Unpublished'])).rows[0].id;
+      const federationId = (await client.query<{ id: string }>(
+        "INSERT INTO federations(sport_type_id,code,name) VALUES ($1,$2,'Test Federation') RETURNING id",
+        [sport, crypto.randomUUID()])).rows[0].id;
       const groupId = (await client.query<{ id: string }>(
-        'INSERT INTO age_groups (sport_type_id,code,label) VALUES ($1,$2,$3) RETURNING id',
-        [sport, crypto.randomUUID(), 'U16'])).rows[0].id;
+        'INSERT INTO age_groups (sport_type_id,code,label,federation_id) VALUES ($1,$2,$3,$4) RETURNING id',
+        [sport, crypto.randomUUID(), 'U16', federationId])).rows[0].id;
       const createTeam = async (clubId: string, name: string) =>
         (await client.query<{ id: string }>(
           'INSERT INTO teams (club_id,age_group_id,variant_code) ' +
@@ -211,6 +214,7 @@ describe('competition and game publication boundaries', () => {
       const app = Fastify();
       app.setErrorHandler((error, _request, reply) => {
         if (error instanceof AuthorizationError) return reply.status(error.status).send({ code: error.code });
+        if (['23503', '23514'].includes((error as { code?: string }).code ?? '')) return reply.status(400).send({ code: 'INVALID_RELATION' });
         return reply.send(error);
       });
       registerOpponentRoutes(app, client, {
@@ -245,10 +249,12 @@ describe('competition and game publication boundaries', () => {
         const deniedAgeUpdate = await app.inject({ method: 'PUT', url: teamUrl + '/' + localTeam,
           headers: { authorization: 'Away' }, payload: { name: 'U16', active: true, ageGroupId: null } });
         expect(deniedAgeUpdate.statusCode).toBe(403);
+        await client.query('SAVEPOINT cannot_clear_official_class');
         const cleared = await app.inject({ method: 'PUT', url: teamUrl + '/' + localTeam,
           payload: { name: 'U16', active: true, ageGroupId: null } });
-        expect(cleared.statusCode).toBe(200);
-        expect(cleared.json()).toMatchObject({ ageGroupId: null });
+        expect(cleared.statusCode).toBe(400);
+        await client.query('ROLLBACK TO SAVEPOINT cannot_clear_official_class');
+        // Official registration cannot be cleared; legacy rename clients still preserve it.
         const assigned = await app.inject({ method: 'PUT', url: teamUrl + '/' + localTeam,
           payload: { name: 'U16', active: true, ageGroupId: groupId } });
         expect(assigned.statusCode).toBe(200);
@@ -259,7 +265,7 @@ describe('competition and game publication boundaries', () => {
           [foreignSport, crypto.randomUUID(), 'Foreign sport age'])).rows[0].id;
         await client.query('SAVEPOINT opponent_age_guard');
         await expect(client.query('UPDATE opponent_teams SET age_group_id=$2 WHERE id=$1',
-          [localTeam, foreignAge])).rejects.toMatchObject({ code: '23503' });
+          [localTeam, foreignAge])).rejects.toMatchObject({ code: '23514' });
         await client.query('ROLLBACK TO SAVEPOINT opponent_age_guard');
         // Legacy MCP clients omit ageGroupId: an ordinary rename must preserve it.
         const unchangedAge = await app.inject({ method: 'PUT', url: teamUrl + '/' + localTeam,

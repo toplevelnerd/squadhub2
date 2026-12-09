@@ -1,0 +1,79 @@
+import { strict as assert } from 'node:assert';
+import { test } from 'node:test';
+import { createWorkspaceHistory, workspaceView } from './workspaceHistory.ts';
+
+function memoryHistory() {
+  let pointer = 0;
+  const states = [{ preserved: true }];
+  return {
+    get state() { return states[pointer]; },
+    get pointer() { return pointer; },
+    get length() { return states.length; },
+    pushState(state) { states.splice(++pointer, states.length, state); },
+    replaceState(state) { states[pointer] = state; },
+    back() { if (pointer) pointer--; },
+    forward() { if (pointer + 1 < states.length) pointer++; },
+  };
+}
+
+test('Back and Forward restore the list, team and its selected tab without leaving the app', () => {
+  const browser = memoryHistory();
+  const history = createWorkspaceHistory(browser);
+  const root = workspaceView('club');
+  const list = workspaceView('club', 'teams');
+  const team = { ...list, teamId: 'team' };
+  const players = { ...team, teamTab: 'players' };
+  history.reset('user', root);
+  history.move('user', list);
+  history.move('user', team);
+  history.move('user', players, 'replace');
+  assert.equal(browser.length, 3);
+  history.move('user', players);
+  assert.equal(browser.length, 3);
+  browser.back();
+  assert.deepEqual(history.read('user').view, list);
+  browser.forward();
+  assert.deepEqual(history.read('user').view, players);
+  assert.equal(history.backTo('user', list), true);
+  assert.equal(browser.pointer, 1);
+  browser.back();
+  assert.deepEqual(history.read('user').view, root);
+  assert.equal(browser.state.preserved, true);
+});
+
+test('a player profile and league and opponent details return to their existing parent entries', () => {
+  const browser = memoryHistory();
+  const history = createWorkspaceHistory(browser);
+  const team = { ...workspaceView('club', 'teams'), teamId: 'team', teamTab: 'players' };
+  const competition = workspaceView('club', 'competitions');
+  const opponents = { ...workspaceView('club', 'games'), opponents: true };
+  history.reset('user', team);
+  history.move('user', { ...team, playerId: 'player' });
+  browser.back();
+  assert.deepEqual(history.read('user').view, team);
+  browser.forward();
+  assert.equal(history.read('user').view.playerId, 'player');
+  history.backTo('user', team);
+  history.move('user', competition);
+  history.move('user', { ...competition, competitionId: 'league' });
+  assert.equal(history.backTo('user', competition), true);
+  history.move('user', opponents);
+  history.move('user', { ...opponents, opponentId: 'opponent' });
+  browser.back();
+  assert.deepEqual(history.read('user').view, opponents);
+});
+
+test('closing a game returns to its list; previous user history is not restored', () => {
+  const browser = memoryHistory();
+  const history = createWorkspaceHistory(browser);
+  const games = workspaceView('club', 'games');
+  history.reset('user', games);
+  history.move('user', { ...games, gameId: 'game', gameSection: 'result' });
+  history.move('user', { ...games, gameId: 'game', gameSection: 'statistics' }, 'replace');
+  assert.equal(history.backTo('user', games), true);
+  assert.deepEqual(history.read('user').view, games);
+  assert.equal(history.read('different-user'), null);
+  assert.equal(history.read('user', null), null);
+  assert.equal(history.backTo('user', workspaceView('club')), false);
+  assert.equal(browser.pointer, 0);
+});

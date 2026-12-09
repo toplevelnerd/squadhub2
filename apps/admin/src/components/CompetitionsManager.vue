@@ -19,7 +19,9 @@ const props = defineProps<{
   sportCode: string;
   sportTypeId: string;
   teams: Team[];
+  competitionId: string;
 }>();
+const emit = defineEmits<{ 'select-competition': [id: string] }>();
 
 const seasons = ref<Season[]>([]);
 const editions = ref<Competition[]>([]);
@@ -28,7 +30,7 @@ const opponentEntries = ref<CompetitionOpponentEntry[]>([]);
 const opponents = ref<OpponentClub[]>([]);
 const selection = ref('');
 const selectedEdition = ref('');
-const selectedCompetition = ref('');
+const selectedCompetition = computed(() => props.competitionId);
 const competitionFormOpen = ref(false);
 const loadingEntries = ref(false);
 const saving = ref(false);
@@ -77,12 +79,14 @@ function chooseSeason(id: string) {
 function chooseCompetition(id: string) {
   if (selectedCompetition.value === id) return;
   error.value = '';
-  selectedCompetition.value = id;
+  emit('select-competition', id);
+}
+watch(selectedCompetition, () => {
   selectedEdition.value = '';
   editionDraft.name = '';
   reconcileEdition();
   void loadEntries();
-}
+});
 
 function chooseEdition(id: string) {
   if (selectedEdition.value === id) return;
@@ -106,7 +110,6 @@ async function load() {
     seasons.value = s.items;
     editions.value = c.items.filter((item) => item.sportCode === sportCode);
     if (!activeSeason.value) selection.value = s.items[0]?.id ?? '';
-    if (!activeCompetition.value) selectedCompetition.value = '';
     reconcileEdition();
     await loadEntries();
   } catch (cause) {
@@ -151,7 +154,6 @@ watch(() => [props.clubId, props.sportCode, props.sportTypeId], () => {
   entryTeamId.value = '';
   opponentTeamId.value = '';
   selectedEdition.value = '';
-  selectedCompetition.value = '';
   selection.value = '';
   void load();
 });
@@ -174,7 +176,7 @@ function createCompetition() {
   void execute(async () => {
     const saved = await gamesApi.createCompetition(
       props.sportTypeId, newCompetition.name, newCompetition.kind);
-    selectedCompetition.value = saved.id;
+    emit('select-competition', saved.id);
     selectedEdition.value = '';
     competitionFormOpen.value = false;
     newCompetition.name = '';

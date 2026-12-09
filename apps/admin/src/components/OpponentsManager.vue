@@ -5,20 +5,17 @@ import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { opponentsApi, type OpponentClub, type OpponentTeam } from '../services/opponentsApi.js';
 const { t } = useI18n({ useScope: 'global' });
-const props = defineProps<{ clubId: string; items: OpponentClub[]; canManage: boolean }>();
-const emit = defineEmits<{ changed: [] }>();
-const selected = ref('');
-const club = computed(() => props.items.find((item) => item.id === selected.value));
+const props = defineProps<{ clubId: string; items: OpponentClub[]; canManage: boolean; opponentId: string }>();
+const emit = defineEmits<{ changed: []; 'select-opponent': [id: string] }>();
+const club = computed(() => props.items.find((item) => item.id === props.opponentId));
 const form = ref<{ owner: string | null; entry: OpponentTeam | null } | null>(null);
 const name = ref('');
 const busy = ref(false);
 const error = ref('');
-watch(() => props.clubId, () => { selected.value = ''; form.value = null; error.value = ''; });
+watch(() => [props.clubId, props.opponentId], () => { form.value = null; error.value = ''; });
 function selectClub(id: string) {
   if (busy.value) return;
-  selected.value = id;
-  form.value = null;
-  error.value = '';
+  emit('select-opponent', id);
 }
 function open(owner: string | null, entry: OpponentTeam | null = null) {
   if (!props.canManage || busy.value || (owner && owner !== club.value?.id)) return;

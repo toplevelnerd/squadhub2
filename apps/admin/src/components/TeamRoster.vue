@@ -16,15 +16,14 @@ import { isCurrentSeason } from '../services/seasonInterval.js';
 import { playersApi, type Player, type RosterEntry } from '../services/playersApi.js';
 
 const props = defineProps<{ clubId: string; teamId: string; sportCode: string; teams: TeamRecord[];
-  tab: 'dashboard' | 'playerStats' | 'players' }>();
+  tab: 'dashboard' | 'playerStats' | 'players'; profilePlayerId: string | null }>();
+const emit = defineEmits<{ 'select-profile': [id: string | null] }>();
 const { t } = useI18n({ useScope: 'global' });
 const seasons = ref<Season[]>([]);
 const players = ref<Player[]>([]);
 const roster = ref<RosterEntry[]>([]);
 const selectedPlayerId = ref('');
 const selectedPlayer = computed(() => roster.value.find((entry) => entry.playerId === selectedPlayerId.value));
-const profilePlayerId = ref<string | null>(null);
-watch(() => props.tab, () => { profilePlayerId.value = null; });
 const selectedSeason = ref('');
 const metadataBusy = ref(false);
 const rosterBusy = ref(false);
@@ -126,7 +125,6 @@ async function loadRoster() {
 function chooseSeason(seasonId: string) {
   if (saving.value || selectedSeason.value === seasonId) return;
   selectedSeason.value = seasonId;
-  profilePlayerId.value = null;
   selectedPlayerId.value = '';
   error.value = '';
   resetAssignment();
@@ -197,15 +195,15 @@ async function setPrimary(playerId: string) {
         </template>
         <template v-else>
           <PlayersManager embedded :open-player-id="profilePlayerId" :club-id="clubId" :sport-code="sportCode"
-            :teams="teams" @close-profile="profilePlayerId = null" @profile-saved="loadRoster" />
+            :teams="teams" @close-profile="emit('select-profile', null)" @profile-saved="loadRoster" />
           <h3>{{ t('ui.seasonRoster') }}</h3>
           <IonSpinner v-if="rosterBusy" name="crescent" />
           <template v-else>
           <IonList v-if="roster.length" class="records-list">
-            <IonItem v-for="entry in roster" :key="entry.playerId" @click="profilePlayerId = entry.playerId" class="roster-player">
+            <IonItem v-for="entry in roster" :key="entry.playerId" @click="emit('select-profile', entry.playerId)" class="roster-player">
               <IonLabel>
                 <h2><button type="button" class="roster-profile-link"
-                  @click.stop="profilePlayerId = entry.playerId">{{ entry.firstName }} {{ entry.lastName }}</button></h2>
+                  @click.stop="emit('select-profile', entry.playerId)">{{ entry.firstName }} {{ entry.lastName }}</button></h2>
                 <p><span v-if="entry.jerseyNumber !== null">#{{ entry.jerseyNumber }} · </span>{{ entry.position ?? t('ui.noPosition') }}</p>
               </IonLabel>
               <IonChip v-if="entry.primary" slot="end">{{ t('ui.primary') }}</IonChip>

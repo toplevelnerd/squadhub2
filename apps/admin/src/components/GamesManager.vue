@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import GameStatsPanel from './GameStatsPanel.vue';
+import type { GameSection } from '../services/workspaceHistory.js';
 import { useI18n } from 'vue-i18n';
 import {
   IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle,
@@ -16,7 +17,10 @@ import { authProfile } from '../services/auth.js';
 
 const { t, d } = useI18n({ useScope: 'global' });
 
-const props = defineProps<{ clubId: string; sportCode: string }>();
+const props = defineProps<{ clubId: string; sportCode: string; showOpponents: boolean; opponentId: string;
+  gameId: string | null; openedGameSection: GameSection }>();
+const emit = defineEmits<{ 'show-opponents': [open: boolean]; 'select-opponent': [id: string];
+  'select-game': [id: string | null, section?: GameSection] }>();
 const seasons = ref<Season[]>([]);
 const editions = ref<Competition[]>([]);
 const entries = ref<CompetitionEntry[]>([]);
@@ -25,14 +29,21 @@ const entriesReady = ref(false);
 let entryRequest = 0;
 const games = ref<Game[]>([]);
 const opponents = ref<OpponentClub[]>([]);
-const showOpponents = ref(false);
 const selectedSeason = ref('');
 const editing = ref<string | null>(null);
 const editorOpen = ref(false);
 const statsGame = ref<Game | null>(null);
-type GameSection = 'details' | 'result' | 'statistics';
 const gameSection = ref<GameSection>('details');
 const visitedStats = ref(false);
+let editorRequest = 0;
+const editorLoading = ref(false);
+function closeGame(clearHistory = true) {
+  ++editorRequest;
+  editorLoading.value = false;
+  const notify = clearHistory && editorOpen.value && props.gameId;
+  editorOpen.value = false;
+  if (notify) emit('select-game', null);
+}
 const editableStatTeams = computed(() => statsGame.value ? statTeams(statsGame.value) : []);
 function selectGameSection(value: unknown) {
   if (value === 'details' || value === 'result' || (value === 'statistics' && editableStatTeams.value.length)) {
@@ -156,7 +167,7 @@ function chooseEdition(value: unknown) {
   draft.competitionSeasonId = id;
 }
 watch(() => [draft.competitionSeasonId, props.clubId], () => void loadEntries(), { flush: 'sync' });
-watch(() => [props.clubId, props.sportCode], () => { opponents.value = []; showOpponents.value = false; statsGame.value = null; editorOpen.value = false; editing.value = null; void load(); void loadOpponents(); });
+watch(() => [props.clubId, props.sportCode], () => { opponents.value = []; statsGame.value = null; editorOpen.value = false; editing.value = null; void load(); void loadOpponents(); });
 onMounted(() => { void load(); void loadOpponents(); });
 
 function resetDraft() {
@@ -168,6 +179,12 @@ function resetDraft() {
   } satisfies GameDraft);
   localDate.value = '';
 }
+function chooseGameSection(value: unknown) {
+  selectGameSection(value);
+  if (props.gameId && props.openedGameSection !== gameSection.value) {
+    emit('select-game', props.gameId, gameSection.value);
+  }
+}
 function newGame() {
   if (!canCreate.value) return;
   editing.value = null;
@@ -177,11 +194,13 @@ function newGame() {
   resetDraft();
   editorOpen.value = true;
 }
-async function editGame(game: Game, section: GameSection = 'details') {
-  if (!canEdit.value || saving.value) return;
-  saving.value = true;
+async function editGame(id: string, section: GameSection) {
+  if (!canEdit.value) return;
+  const request = ++editorRequest;
+  editorLoading.value = true;
   try {
-    const details = await gamesApi.getGame(game.id);
+    const details = await gamesApi.getGame(id);
+    if (request !== editorRequest || props.gameId !== id) return;
     editing.value = details.id;
     statsGame.value = details;
     visitedStats.value = false;
@@ -202,11 +221,18 @@ async function editGame(game: Game, section: GameSection = 'details') {
     localDate.value = new Date(d.getTime() - timezoneOffset).toISOString().slice(0, 16);
     editorOpen.value = true;
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : t('ui.gameLoadFailed');
+    if (request === editorRequest) error.value = cause instanceof Error ? cause.message : t('ui.gameLoadFailed');
   } finally {
-    saving.value = false;
+    if (request === editorRequest) editorLoading.value = false;
   }
 }
+watch(() => props.gameId, (id) => {
+  if (!id) { closeGame(false); return; }
+  void editGame(id, props.openedGameSection);
+}, { immediate: true });
+watch(() => props.openedGameSection, (section) => {
+  if (props.gameId === editing.value) selectGameSection(section);
+});
 function changeStatus(status: string) {
   draft.status = status as GameStatus;
   if (status === 'scheduled' || status === 'cancelled') {
@@ -239,7 +265,7 @@ async function saveGame() {
     const input: GameDraft = { ...draft, startsAt, periods: draft.periods.map((p) => ({ ...p })) };
     if (editing.value) await gamesApi.updateGame(editing.value, input);
     else await gamesApi.createGame(input);
-    editorOpen.value = false;
+    closeGame();
     await load();
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : t('ui.gameSaveFailed');
@@ -252,7 +278,7 @@ async function deleteGame() {
   saving.value = true;
   try {
     await gamesApi.deleteGame(editing.value);
-    editorOpen.value = false;
+    closeGame();
     await load();
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : t('ui.gameDeleteFailed');
@@ -266,12 +292,13 @@ async function deleteGame() {
   <div>
     <p v-if="error" class="notice danger" role="alert">{{ error }}</p>
     <template v-if="showOpponents">
-      <IonButton fill="clear" @click="showOpponents = false">{{ t('ui.games') }}</IonButton>
+      <IonButton fill="clear" @click="emit('show-opponents', false)">{{ t('ui.games') }}</IonButton>
       <OpponentsManager :key="clubId" :club-id="clubId" :items="opponents"
-        :can-manage="Boolean(canCreate)" @changed="loadOpponents" />
+        :can-manage="Boolean(canCreate)" :opponent-id="opponentId"
+        @select-opponent="emit('select-opponent', $event)" @changed="loadOpponents" />
     </template>
     <template v-else>
-    <IonButton fill="outline" @click="showOpponents = true">{{ t('ui.opponentMasterData') }}</IonButton>
+    <IonButton fill="outline" @click="emit('show-opponents', true)">{{ t('ui.opponentMasterData') }}</IonButton>
     <div class="games-toolbar">
       <IonSelect :aria-label="t('ui.season')" :label="t('ui.season')" label-placement="stacked"
         :value="selectedSeason"
@@ -284,7 +311,7 @@ async function deleteGame() {
       <IonButton v-if="canCreate" @click="newGame">{{ t('ui.gameSchedule') }}</IonButton>
       <IonButton fill="clear" @click="load">{{ t('ui.refresh') }}</IonButton>
     </div>
-    <IonSpinner v-if="loading" name="crescent" />
+    <IonSpinner v-if="loading || editorLoading" name="crescent" />
     <p v-else-if="!activeGames.length">{{ t('ui.noGames') }}</p>
     <IonCard v-for="game in activeGames" :key="game.id">
       <IonCardHeader>
@@ -297,29 +324,29 @@ async function deleteGame() {
           {{ game.homeScore }} : {{ game.awayScore }}
         </strong>
         <p v-if="game.venue">{{ game.venue }}</p>
-        <IonButton v-if="canEdit" fill="outline" size="small" @click="editGame(game)">{{ t('ui.edit') }}</IonButton>
-        <IonButton v-if="canEdit" fill="outline" size="small" @click="editGame(game, 'result')">
+        <IonButton v-if="canEdit" fill="outline" size="small" @click="emit('select-game', game.id, 'details')">{{ t('ui.edit') }}</IonButton>
+        <IonButton v-if="canEdit" fill="outline" size="small" @click="emit('select-game', game.id, 'result')">
           {{ t('ui.gameResultSection') }}
         </IonButton>
-        <IonButton v-if="canEdit && statTeams(game).length" fill="outline" size="small" @click="editGame(game, 'statistics')">
+        <IonButton v-if="canEdit && statTeams(game).length" fill="outline" size="small" @click="emit('select-game', game.id, 'statistics')">
           {{ t('ui.gameStatisticsSection') }}
         </IonButton>
       </IonCardContent>
     </IonCard>
 
     <IonModal class="game-editor" :is-open="editorOpen"
-      @didDismiss="editorOpen = false; statsGame = null; visitedStats = false">
+      @didDismiss="closeGame(); statsGame = null; visitedStats = false">
       <IonHeader>
         <IonToolbar>
           <IonTitle>{{ editing ? t('ui.gameEdit') : t('ui.gameSchedule') }}</IonTitle>
           <IonButtons slot="end">
-            <IonButton @click="editorOpen = false">{{ t('ui.close') }}</IonButton>
+            <IonButton @click="closeGame()">{{ t('ui.close') }}</IonButton>
           </IonButtons>
         </IonToolbar>
       </IonHeader>
       <IonContent class="ion-padding">
         <p v-if="error" class="notice danger" role="alert">{{ error }}</p>
-        <IonSegment v-if="editing" :value="gameSection" @ionChange="selectGameSection($event.detail.value)">
+        <IonSegment v-if="editing" :value="gameSection" @ionChange="chooseGameSection($event.detail.value)">
           <IonSegmentButton value="details"><IonLabel>{{ t('ui.gameDetailsSection') }}</IonLabel></IonSegmentButton>
           <IonSegmentButton value="result"><IonLabel>{{ t('ui.gameResultSection') }}</IonLabel></IonSegmentButton>
           <IonSegmentButton v-if="editableStatTeams.length" value="statistics">

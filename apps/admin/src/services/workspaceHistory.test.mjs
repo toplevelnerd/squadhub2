@@ -2,6 +2,28 @@ import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import { createWorkspaceHistory, workspaceView } from './workspaceHistory.ts';
 
+test('competition tab and season survive Back/Forward and legacy entries default to Games', () => {
+  const browser = memoryHistory();
+  const history = createWorkspaceHistory(browser);
+  const list = workspaceView('club', 'competitions');
+  history.reset('user', list);
+  const detail = { ...list, competitionId: 'league' };
+  history.move('user', detail);
+  const selected = { ...detail, competitionTab: 'entries', competitionSeasonFilter: 'season' };
+  history.move('user', selected, 'replace');
+  browser.back();
+  assert.deepEqual(history.read('user').view, list);
+  browser.forward();
+  assert.deepEqual(history.read('user').view, selected);
+  const legacy = { ...detail };
+  delete legacy.competitionTab;
+  delete legacy.competitionSeasonFilter;
+  history.reset('user', legacy);
+  assert.deepEqual(history.read('user').view, detail);
+  history.reset('user', { ...detail, competitionTab: 'invalid' });
+  assert.equal(history.read('user'), null);
+});
+
 function memoryHistory() {
   let pointer = 0;
   const states = [{ preserved: true }];

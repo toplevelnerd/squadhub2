@@ -155,6 +155,7 @@ async function saveEditor() {
       <IonContent class="ion-padding">
         <p v-if="error" class="notice danger" role="alert">{{ error }}</p>
         <form @submit.prevent="saveEditor">
+          <h2 v-if="!newClub && club" class="opponent-team-club-name">{{ club.name }}</h2>
           <IonList>
             <IonItem>
               <IonInput :label="t(newClub ? 'ui.clubName' : 'ui.teamName')" label-placement="stacked"

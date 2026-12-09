@@ -2,6 +2,7 @@ export type Section = 'dashboard' | 'teams' | 'players' | 'playerHistory' | 'coa
 export type SettingsView = 'menu' | 'club' | 'seasons' | 'requests' | 'federations' | 'statFields';
 export type GameSection = 'details' | 'result' | 'statistics';
 export type TeamTab = 'dashboard' | 'playerStats' | 'players';
+export type CompetitionTab = 'games' | 'entries';
 
 export interface WorkspaceView {
   clubId: string | null;
@@ -11,6 +12,8 @@ export interface WorkspaceView {
   teamTab: TeamTab;
   playerId: string | null;
   competitionId: string;
+  competitionTab: CompetitionTab;
+  competitionSeasonFilter: string;
   opponents: boolean;
   opponentId: string;
   opponentTeamId: string | null;
@@ -21,7 +24,8 @@ export interface WorkspaceView {
 export function workspaceView(clubId: string | null, section: Section = 'dashboard'): WorkspaceView {
   return {
     clubId, section, settings: 'menu', teamId: null, teamTab: 'dashboard', playerId: null,
-    competitionId: '', opponents: false, opponentId: '', opponentTeamId: null, gameId: null, gameSection: 'details',
+    competitionId: '', competitionTab: 'games', competitionSeasonFilter: '',
+    opponents: false, opponentId: '', opponentTeamId: null, gameId: null, gameSection: 'details',
   };
 }
 
@@ -43,6 +47,8 @@ function isView(value: unknown): value is WorkspaceView {
   return sections.has(view.section) && settingsViews.has(view.settings) && teamTabs.has(view.teamTab) &&
     nullableString(view.clubId) && nullableString(view.teamId) && nullableString(view.playerId) &&
     (view.opponentTeamId === undefined || nullableString(view.opponentTeamId)) &&
+    (view.competitionTab === undefined || view.competitionTab === 'games' || view.competitionTab === 'entries') &&
+    (view.competitionSeasonFilter === undefined || typeof view.competitionSeasonFilter === 'string') &&
     typeof view.competitionId === 'string' && typeof view.opponents === 'boolean' && typeof view.opponentId === 'string' && nullableString(view.gameId) &&
     (view.gameSection === 'details' || view.gameSection === 'result' || view.gameSection === 'statistics');
 }
@@ -51,7 +57,8 @@ function same(first: WorkspaceView, second: WorkspaceView) {
 }
 
 function normalize(value: WorkspaceView): WorkspaceView {
-  const view = { ...value, opponentTeamId: value.opponentTeamId ?? null };
+  const view = { ...value, opponentTeamId: value.opponentTeamId ?? null,
+    competitionTab: value.competitionTab ?? 'games', competitionSeasonFilter: value.competitionSeasonFilter ?? '' };
   return view.section === 'games' && view.opponents
     ? { ...view, section: 'opponents', opponents: false }
     : view;

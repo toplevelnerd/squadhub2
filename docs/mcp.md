@@ -31,3 +31,20 @@ membership and system roles take effect on subsequent tool calls.
 A product route opts in through its `mcpTool` configuration with its existing
 Zod request schemas. Add that configuration alongside new product actions.
 The MCP dispatches to the same route with the authenticated user context.
+
+Every `/api/v1/` product route must declare an MCP tool. Registration fails if
+coverage is missing, so CI cannot accept an app action without MCP access.
+Login, OAuth, session logout, the MCP transport itself and health checks are
+transport/session operations and are excluded from this requirement.
+
+## Central age groups
+
+`create_age_group` takes `query.sportTypeId` and a body containing `code`, `label`,
+nullable `minAge`/`maxAge`, and `genderCategory` (`open`, `mixed`, `female`, `male`).
+`update_age_group` takes the age-group `id` and the same body. The sport remains
+unchanged. `list_age_groups` returns those fields with the IDs.
+
+Both writes require a system administrator, use the shared catalog service and
+record an audit event in the same transaction. Duplicate codes within a sport
+produce a conflict; invalid age ranges are rejected. Club roles do not grant
+permission to change the central catalog.

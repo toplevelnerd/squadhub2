@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import pg from 'pg';
-import { createBrowserSessions } from '../authorization/browserSessions.js';
+import { createBrowserSessions, sessionCookieName } from '../authorization/browserSessions.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createCatalogRepository } from '../repositories/catalogRepository.js';
 import { createCatalogMutationService, type TeamInput } from '../services/catalogMutationService.js';
@@ -264,6 +264,110 @@ describe('secured catalog maintenance', () => {
   });
 });
 
+describe('central age-group maintenance over HTTP and MCP', () => {
+  it('shares validation, permissions, persistence and transactional audit across both transports', async () => {
+    const origin = 'https://app.squadhub.cloud';
+    const sessions = createBrowserSessions(pool, origin);
+    const identity = { issuer: 'https://accounts.google.com', subject: 'age-group-mcp-test' };
+    const managerIdentity = { ...identity, subject: 'age-group-manager-test' };
+    await pool.query(
+      'INSERT INTO user_identities (user_id, issuer, subject) VALUES ($1,$2,$3),($4,$2,$5)',
+      [admin.id, identity.issuer, identity.subject, manager.id, managerIdentity.subject],
+    );
+    const auth = createAdminAuthentication(pool, null, sessions);
+    const catalog = createCatalogMutationService(pool);
+    const mcp = createMcpConnections(pool, origin + mcpPath);
+    const app = createApp(createCatalogRepository(pool, true), {
+      auth, mcp, catalog, reader: createCatalogRepository(pool),
+      google: { sessions, oauth: {
+        origin,
+        authorizationUrl() { return new URL('https://accounts.google.com'); },
+        async exchange() { return identity; },
+      } },
+    });
+    let groupId: string | undefined;
+    let mcpGroupId: string | undefined;
+    const code = 'test-age-' + crypto.randomUUID();
+    const body = { code, label: 'MU14', minAge: null, maxAge: 13, genderCategory: 'male' as const };
+    try {
+      const session = await sessions.create(identity);
+      const managerSession = await sessions.create(managerIdentity);
+      const adminCookies = { [sessionCookieName]: session! };
+      const url = `/api/v1/admin/age-groups?sportTypeId=${sportId}`;
+      const create = (payload: Record<string, unknown>, sessionToken = session!) => app.inject({
+        method: 'POST', url, headers: { origin },
+        cookies: { [sessionCookieName]: sessionToken }, payload,
+      });
+      expect((await app.inject({ method: 'POST', url, headers: { origin }, payload: body })).statusCode).toBe(401);
+      expect((await create(body, managerSession!)).statusCode).toBe(403);
+      for (const invalid of [
+        { ...body, label: ' ' }, { ...body, minAge: 14, maxAge: 13 },
+        { ...body, maxAge: -1 }, { ...body, maxAge: 32768 },
+        { ...body, genderCategory: 'invalid' },
+      ]) expect((await create(invalid)).statusCode).toBe(400);
+      const created = await create(body);
+      expect(created.statusCode).toBe(201);
+      groupId = created.json().id;
+      expect(created.json()).toMatchObject({ ...body, sportTypeId: sportId });
+      expect((await create(body)).statusCode).toBe(409);
+      expect((await app.inject({
+        method: 'POST', url: `/api/v1/admin/age-groups?sportTypeId=${crypto.randomUUID()}`,
+        headers: { origin }, cookies: adminCookies, payload: { ...body, code: code + '-other' },
+      })).statusCode).toBe(400);
+
+      const verifier = 'a'.repeat(43);
+      const grant = await mcp.authorize(session!, createHash('sha256').update(verifier).digest('base64url'));
+      const tokens = await mcp.exchange(grant!, verifier);
+      const call = (name: string, args: unknown) => app.inject({
+        method: 'POST', url: mcpPath, headers: { authorization: 'Bearer ' + tokens!.access_token },
+        payload: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } },
+      });
+      const changed = { ...body, label: 'MU14 revised', maxAge: 14 };
+      const mcpCreated = (await call('create_age_group', {
+        query: { sportTypeId: sportId }, body: { ...body, code: code + '-mcp', label: 'MU12', maxAge: 11 },
+      })).json().result;
+      mcpGroupId = mcpCreated.structuredContent?.id;
+      expect(mcpCreated).toMatchObject({ structuredContent: { label: 'MU12', maxAge: 11, sportTypeId: sportId } });
+      expect((await call('update_age_group', { id: groupId, body: changed })).json().result)
+        .toMatchObject({ structuredContent: { id: groupId, ...changed } });
+      expect((await call('update_age_group', { id: groupId, body: { ...changed, minAge: 15 } })).json().result)
+        .toMatchObject({ isError: true });
+      expect((await call('create_age_group', { query: { sportTypeId: sportId }, body })).json().result)
+        .toMatchObject({ isError: true });
+      expect((await call('update_age_group', { id: crypto.randomUUID(), body: changed })).json().result.content[0].text)
+        .toContain('AGE_GROUP_NOT_FOUND');
+      const listed = await app.inject(`/api/v1/age-groups?sportTypeId=${sportId}`);
+      expect(listed.json().items).toContainEqual({ id: groupId, sportTypeId: sportId, ...changed });
+      await expect(catalog.updateAgeGroup(editor, groupId!, body)).rejects.toMatchObject({ status: 403 });
+
+      await pool.query('DELETE FROM system_administrators WHERE user_id=$1', [admin.id]);
+      const revoked = await call('update_age_group', { id: groupId, body });
+      expect(revoked.json().result.content[0].text).toContain('ACCESS_DENIED');
+      const audit = await pool.query(
+        `SELECT action, club_id, before_value, after_value FROM domain_audit_events
+         WHERE resource_type='age_group' AND resource_id=$1 ORDER BY id`, [groupId],
+      );
+      expect(audit.rows).toEqual([
+        { action: 'age_group.create', club_id: null, before_value: null,
+          after_value: { id: groupId, sportTypeId: sportId, ...body } },
+        { action: 'age_group.update', club_id: null,
+          before_value: { id: groupId, sportTypeId: sportId, ...body },
+          after_value: { id: groupId, sportTypeId: sportId, ...changed } },
+      ]);
+    } finally {
+      await pool.query('INSERT INTO system_administrators (user_id) VALUES ($1) ON CONFLICT DO NOTHING', [admin.id]);
+      await app.close();
+      for (const id of [groupId, mcpGroupId]) {
+        if (!id) continue;
+        await pool.query('DELETE FROM domain_audit_events WHERE resource_id=$1', [id]);
+        await pool.query('DELETE FROM age_groups WHERE id=$1', [id]);
+      }
+      await pool.query('DELETE FROM user_identities WHERE issuer=$1 AND subject=ANY($2::text[])',
+        [identity.issuer, [identity.subject, managerIdentity.subject]]);
+    }
+  });
+});
+
 describe('browser sessions in PostgreSQL', () => {
   it('only issues sessions for mapped identities and removes them on revocation', async () => {
     const sessions = createBrowserSessions(pool, 'https://app.squadhub.cloud');
@@ -329,9 +433,11 @@ describe('authenticated MCP in PostgreSQL', () => {
       const list = await app.inject({
         method: 'POST', url: mcpPath, payload: { jsonrpc: '2.0', id: 1, method: 'tools/list' },
       });
-      expect(list.json().result.tools).toHaveLength(82);
+      expect(list.json().result.tools).toHaveLength(84);
       expect(list.json().result.tools).toEqual(expect.arrayContaining([
         expect.objectContaining({ name: 'set_competition_participant' }),
+        expect.objectContaining({ name: 'create_age_group' }),
+        expect.objectContaining({ name: 'update_age_group' }),
       ]));
       expect(list.json().result.tools).toEqual(expect.arrayContaining([
         expect.objectContaining({ name: 'list_roster_age_rules' }),

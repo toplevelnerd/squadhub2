@@ -55,6 +55,14 @@ const teamSchema = teamDraftSchema.transform(({ teamName, variantCode, ...input 
 }));
 
 const ageGroupsQuery = z.object({ sportTypeId: uuid });
+const ageGroupInput = z.strictObject({
+  code: z.string().trim().min(1).max(100),
+  label: z.string().trim().min(1).max(200),
+  minAge: z.number().int().min(0).max(32767).nullable(),
+  maxAge: z.number().int().min(0).max(32767).nullable(),
+  genderCategory: z.enum(['open', 'mixed', 'female', 'male']),
+}).refine((value) => value.minAge === null || value.maxAge === null || value.minAge <= value.maxAge,
+  { path: ['maxAge'], message: 'Maximum age must be at least minimum age' });
 const publicationInput = z.strictObject({ published: z.boolean() });
 
 export function registerMaintenanceRoutes(
@@ -83,6 +91,25 @@ export function registerMaintenanceRoutes(
       systemAdmin: actor.systemAdmin,
       clubRoles: await auth.listClubRoles(actor),
     };
+  });
+
+  app.post('/api/v1/admin/age-groups', mcpTool(
+    'create_age_group', 'Create a central age group for a sport (system administrator).',
+    { query: ageGroupsQuery, body: ageGroupInput },
+  ), async (request, reply) => {
+    const actor = await authenticateRequest(auth, request);
+    const { sportTypeId } = ageGroupsQuery.parse(request.query);
+    const group = await catalog.createAgeGroup(actor, sportTypeId, ageGroupInput.parse(request.body));
+    return reply.status(201).send(group);
+  });
+
+  app.put<{ Params: { id: string } }>('/api/v1/admin/age-groups/:id', mcpTool(
+    'update_age_group', 'Update a central age group without changing its sport (system administrator).',
+    { body: ageGroupInput },
+  ), async (request, reply) => {
+    const actor = await authenticateRequest(auth, request);
+    const group = await catalog.updateAgeGroup(actor, uuid.parse(request.params.id), ageGroupInput.parse(request.body));
+    return group ?? reply.status(404).send({ error: { code: 'AGE_GROUP_NOT_FOUND' } });
   });
 
   app.post('/api/v1/admin/clubs', mcpTool(

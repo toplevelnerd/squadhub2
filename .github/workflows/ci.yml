@@ -210,7 +210,7 @@ jobs:
             curl -fsS --max-time 10 "$base/api/v1/mcp" \
               -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
               -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' |
-              jq -e 'any(.result.tools[]; .name == "update_team")' >/dev/null
+              jq -e '[.result.tools[].name] | contains(["update_team", "create_age_group", "update_age_group"])' >/dev/null
           }
 
           for attempt in {1..10}; do

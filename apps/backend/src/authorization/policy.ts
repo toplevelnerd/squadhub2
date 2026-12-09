@@ -1,8 +1,9 @@
 export type ClubRole = 'manager' | 'editor';
 export type CrudAction = 'create' | 'read' | 'update' | 'delete';
-export type Action = `club.${CrudAction | 'publish'}` | `team.${CrudAction}` | `game.${CrudAction}` | `opponent.${CrudAction}`;
+export type Action = `club.${CrudAction | 'publish'}` | `team.${CrudAction}` | `game.${CrudAction}` | `opponent.${CrudAction}` | `age_group.${'create' | 'update'}`;
 
 export type Resource =
+  | { type: 'age_group'; id: string | null }
   | { type: 'club'; id: string | null }
   | { type: 'team'; id: string | null; clubId: string }
   | { type: 'game' | 'opponent'; id: string | null; clubId: string };
@@ -20,7 +21,7 @@ export interface MembershipLookup {
 }
 
 const grants: Record<ClubRole | 'systemAdmin', readonly Action[]> = {
-  systemAdmin: ['club.create', 'club.read', 'club.update', 'club.publish', 'team.create', 'team.read', 'team.update', 'game.create', 'game.read', 'game.update', 'game.delete', 'opponent.read', 'opponent.create', 'opponent.update'],
+  systemAdmin: ['club.create', 'club.read', 'club.update', 'club.publish', 'team.create', 'team.read', 'team.update', 'game.create', 'game.read', 'game.update', 'game.delete', 'opponent.read', 'opponent.create', 'opponent.update', 'age_group.create', 'age_group.update'],
   manager: ['club.read', 'club.update', 'club.publish', 'team.create', 'team.read', 'team.update', 'game.create', 'game.read', 'game.update', 'game.delete', 'opponent.read', 'opponent.create', 'opponent.update'],
   editor: ['club.read', 'team.read', 'team.update', 'game.read', 'game.update', 'opponent.read'],
 };
@@ -36,7 +37,7 @@ export async function getAllowedActions(
   resource: Resource,
   memberships: MembershipLookup,
 ): Promise<Action[]> {
-  const clubId = resource.type === 'club' ? resource.id : resource.clubId;
+  const clubId = resource.type === 'age_group' ? null : resource.type === 'club' ? resource.id : resource.clubId;
   const role = actor.systemAdmin
     ? 'systemAdmin'
     : clubId && (await memberships.getMembership(actor.id, clubId))?.role;

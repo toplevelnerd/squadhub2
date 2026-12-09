@@ -51,6 +51,8 @@
     "teamSettings": "Teamdaten bearbeiten",
     "teamDashboardTab": "Dashboard",
     "teamPlayersTab": "Players",
+    "teamPlayerStatsTab": "Player Stats",
+    "teamPlayerStatsHint": "Saisonsummen; bei Prozenten und sonstigen Messwerten der Durchschnitt. Striche bedeuten: nicht erfasst.",
     "teamPlayerChartTitle": "Spielerstatistik",
     "openTeam": "Team öffnen",
     "selectRosterSeason": "Keine laufende Saison. Wähle eine Saison für den Kader.",

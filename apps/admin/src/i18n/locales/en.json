@@ -51,6 +51,8 @@
     "teamSettings": "Edit team details",
     "teamDashboardTab": "Dashboard",
     "teamPlayersTab": "Players",
+    "teamPlayerStatsTab": "Player Stats",
+    "teamPlayerStatsHint": "Season totals; averages for percentages and other numeric measurements. Dashes indicate missing data.",
     "teamPlayerChartTitle": "Player statistics",
     "openTeam": "Open team",
     "selectRosterSeason": "No current season. Select a season for the roster.",

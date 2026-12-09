@@ -51,6 +51,8 @@
     "teamSettings": "Redigera laguppgifter",
     "teamDashboardTab": "Dashboard",
     "teamPlayersTab": "Players",
+    "teamPlayerStatsTab": "Player Stats",
+    "teamPlayerStatsHint": "Säsongssummor; medelvärden för procent och andra mätvärden. Streck betyder att värdet saknas.",
     "teamPlayerChartTitle": "Spelarstatistik",
     "openTeam": "Öppna lag",
     "selectRosterSeason": "Ingen pågående säsong. Välj en säsong för truppen.",

@@ -37,10 +37,10 @@ type Section = 'dashboard' | 'teams' | 'players' | 'playerHistory' | 'coaches' |
 const section = ref<Section>('dashboard');
 const settingsView = ref<'menu' | 'club' | 'seasons' | 'requests' | 'federations' | 'statFields'>('menu');
 const rosterTeamId = ref<string | null>(null);
-const teamDetailTab = ref<'dashboard' | 'players'>('dashboard');
+const teamDetailTab = ref<'dashboard' | 'playerStats' | 'players'>('dashboard');
 watch(rosterTeamId, () => { teamDetailTab.value = 'dashboard'; });
 function selectTeamDetailTab(value: unknown) {
-  if (value === 'dashboard' || value === 'players') teamDetailTab.value = value;
+  if (value === 'dashboard' || value === 'playerStats' || value === 'players') teamDetailTab.value = value;
 }
 const clubs = ref<ClubRecord[]>([]);
 const teams = ref<TeamRecord[]>([]);
@@ -382,6 +382,7 @@ onUnmounted(() => {
               </div>
               <IonSegment :value="teamDetailTab" @ionChange="selectTeamDetailTab($event.detail.value)">
                 <IonSegmentButton value="dashboard"><IonLabel>{{ t('ui.teamDashboardTab') }}</IonLabel></IonSegmentButton>
+                <IonSegmentButton value="playerStats"><IonLabel>{{ t('ui.teamPlayerStatsTab') }}</IonLabel></IonSegmentButton>
                 <IonSegmentButton value="players"><IonLabel>{{ t('ui.teamPlayersTab') }}</IonLabel></IonSegmentButton>
               </IonSegment>
             </header>
@@ -487,7 +488,7 @@ onUnmounted(() => {
 
             <template v-else-if="section === 'teams' && rosterTeam && clubs[0]">
               <TeamRoster :key="rosterTeam.id" :team-id="rosterTeam.id" :tab="teamDetailTab"
-                :club-id="clubs[0].id" :sport-code="clubs[0].sportCode" />
+                :club-id="clubs[0].id" :sport-code="clubs[0].sportCode" :teams="teams" />
             </template>
 
             <template v-else-if="section === 'teams'">
@@ -637,5 +638,6 @@ onUnmounted(() => {
   font-weight: 780; line-height: 1.16; overflow-wrap: anywhere;
 }
 .team-detail-title ion-button { flex: 0 0 auto; }
-.team-detail-header ion-segment { max-width: 32rem; }
+.team-detail-header ion-segment { max-width: 36rem; }
+.team-detail-header ion-segment-button { min-width: 0; --padding-start: .35rem; --padding-end: .35rem; }
 </style>

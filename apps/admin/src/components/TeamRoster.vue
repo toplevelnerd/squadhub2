@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import TeamStatistics from './TeamStatistics.vue';
+import TeamPlayerStatsGrid from './TeamPlayerStatsGrid.vue';
+import PlayersManager from './PlayersManager.vue';
+import type { TeamRecord } from '../services/catalogApi.js';
 import { useI18n } from 'vue-i18n';
 import {
   IonButton, IonCard, IonCardContent, IonChip, IonInput,
@@ -12,16 +15,16 @@ import { federationsApi, type FederationRule } from '../services/federationsApi.
 import { isCurrentSeason } from '../services/seasonInterval.js';
 import { playersApi, type Player, type RosterEntry } from '../services/playersApi.js';
 
-const props = defineProps<{ clubId: string; teamId: string; sportCode: string; tab: 'dashboard' | 'players' }>();
+const props = defineProps<{ clubId: string; teamId: string; sportCode: string; teams: TeamRecord[];
+  tab: 'dashboard' | 'playerStats' | 'players' }>();
 const { t } = useI18n({ useScope: 'global' });
 const seasons = ref<Season[]>([]);
 const players = ref<Player[]>([]);
 const roster = ref<RosterEntry[]>([]);
 const selectedPlayerId = ref('');
 const selectedPlayer = computed(() => roster.value.find((entry) => entry.playerId === selectedPlayerId.value));
-function selectPlayer(entry: RosterEntry) {
-  selectedPlayerId.value = entry.playerId;
-}
+const profilePlayerId = ref<string | null>(null);
+watch(() => props.tab, () => { profilePlayerId.value = null; });
 const selectedSeason = ref('');
 const metadataBusy = ref(false);
 const rosterBusy = ref(false);
@@ -123,6 +126,7 @@ async function loadRoster() {
 function chooseSeason(seasonId: string) {
   if (saving.value || selectedSeason.value === seasonId) return;
   selectedSeason.value = seasonId;
+  profilePlayerId.value = null;
   selectedPlayerId.value = '';
   error.value = '';
   resetAssignment();
@@ -185,20 +189,24 @@ async function setPrimary(playerId: string) {
         <p v-if="!selectedSeason" class="empty">{{ seasons.length ? t('ui.selectRosterSeason') : t('ui.noSeasons') }}</p>
         <TeamStatistics v-else-if="tab === 'dashboard'" :key="teamId + ':' + selectedSeason + ':dashboard'"
           mode="dashboard" :team-id="teamId" :season-id="selectedSeason" />
-        <template v-else>
+        <template v-else-if="tab === 'playerStats'">
           <TeamStatistics :key="teamId + ':' + selectedSeason + ':players'" mode="players"
             :team-id="teamId" :season-id="selectedSeason" :player="selectedPlayer" :roster-busy="rosterBusy" />
+          <TeamPlayerStatsGrid :team-id="teamId" :season-id="selectedSeason" :roster="roster"
+            :active-player-id="selectedPlayerId" @select-player="selectedPlayerId = $event" />
+        </template>
+        <template v-else>
+          <PlayersManager embedded :open-player-id="profilePlayerId" :club-id="clubId" :sport-code="sportCode"
+            :teams="teams" @close-profile="profilePlayerId = null" @profile-saved="loadRoster" />
           <h3>{{ t('ui.seasonRoster') }}</h3>
           <IonSpinner v-if="rosterBusy" name="crescent" />
           <template v-else>
           <IonList v-if="roster.length" class="records-list">
-            <IonItem v-for="entry in roster" :key="entry.playerId" @click="selectPlayer(entry)" class="roster-player"
-              :class="{ 'selected-player': selectedPlayerId === entry.playerId }">
+            <IonItem v-for="entry in roster" :key="entry.playerId" @click="profilePlayerId = entry.playerId" class="roster-player">
               <IonLabel>
-                <h2><button type="button" class="roster-chart-select" :aria-pressed="selectedPlayerId === entry.playerId"
-                  @click.stop="selectPlayer(entry)">{{ entry.firstName }} {{ entry.lastName }}</button></h2>
-                <p>{{ entry.position ?? t('ui.noPosition') }}
-                  <span v-if="entry.jerseyNumber !== null"> · #{{ entry.jerseyNumber }}</span></p>
+                <h2><button type="button" class="roster-profile-link"
+                  @click.stop="profilePlayerId = entry.playerId">{{ entry.firstName }} {{ entry.lastName }}</button></h2>
+                <p><span v-if="entry.jerseyNumber !== null">#{{ entry.jerseyNumber }} · </span>{{ entry.position ?? t('ui.noPosition') }}</p>
               </IonLabel>
               <IonChip v-if="entry.primary" slot="end">{{ t('ui.primary') }}</IonChip>
               <IonButton v-else-if="canManage" slot="end" size="small" fill="clear" :disabled="saving"
@@ -256,7 +264,6 @@ async function setPrimary(playerId: string) {
 
 <style scoped>
 .roster-player { cursor: pointer; }
-.selected-player { --background: var(--ion-color-light); }
-.roster-chart-select { background: none; color: inherit; padding: 0; font: inherit; text-align: left; text-decoration: underline; }
-.roster-chart-select:focus-visible { outline: 2px solid var(--ion-color-primary); outline-offset: 3px; }
+.roster-profile-link { background: none; color: inherit; padding: 0; font: inherit; text-align: left; text-decoration: underline; }
+.roster-profile-link:focus-visible { outline: 2px solid var(--ion-color-primary); outline-offset: 3px; }
 </style>

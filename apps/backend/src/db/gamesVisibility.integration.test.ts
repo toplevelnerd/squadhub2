@@ -237,7 +237,7 @@ describe('competition and game publication boundaries', () => {
         const other = await app.inject({ url: awayCatalog, headers: { authorization: 'Away' } });
         expect(other.json()).toEqual({ items: [] });
         const denyNested = await app.inject({ method: 'POST', url: awayCatalog + '/' + opponent.id + '/teams',
-          headers: { authorization: 'Away' }, payload: { name: 'Stolen team' } });
+          headers: { authorization: 'Away' }, payload: { name: 'Stolen team', ageGroupId: groupId } });
         expect(denyNested.statusCode).toBe(404);
         const teamUrl = homeCatalog + '/' + opponent.id + '/teams';
         const createTeam = await app.inject({ method: 'POST', url: teamUrl, payload: { name: 'U16', ageGroupId: groupId } });

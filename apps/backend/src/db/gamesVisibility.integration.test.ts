@@ -54,6 +54,36 @@ describe('competition and game publication boundaries', () => {
         [editionId, homeTeamId, awayTeamId, homeId, '2026-10-18T15:00:00Z'],
       );
       const reader = createGamesRepository(client);
+      const createEdition = async (competition: string, season: string) => {
+        const id = (await client.query<{ id: string }>(
+          'INSERT INTO competition_seasons (competition_id,season_id) VALUES ($1,$2) RETURNING id',
+          [competition, season])).rows[0].id;
+        await client.query('INSERT INTO team_entries (competition_season_id,team_id) VALUES ($1,$2),($1,$3)',
+          [id, homeTeamId, awayTeamId]);
+        return id;
+      };
+      const otherCompetitionId = (await client.query<{ id: string }>(
+        "INSERT INTO competitions (sport_type_id,name,kind) VALUES ($1,'Cup','cup') RETURNING id",
+        [sport])).rows[0].id;
+      const nextSeasonId = (await client.query<{ id: string }>(
+        'INSERT INTO seasons (sport_type_id,code,label,starts_on,ends_on) VALUES ($1,$2,$3,$4,$5) RETURNING id',
+        [sport, crypto.randomUUID(), '2027/28', '2027-07-01', '2028-07-01'])).rows[0].id;
+      const otherEdition = await createEdition(otherCompetitionId, seasonId);
+      const futureEdition = await createEdition(compId, nextSeasonId);
+      const otherFixtures = (await client.query<{ id: string }>(
+        'INSERT INTO games (competition_season_id,home_team_id,away_team_id,organizer_club_id,starts_at) ' +
+        'VALUES ($1,$2,$3,$4,$5),($6,$2,$3,$4,$7) RETURNING id',
+        [otherEdition, homeTeamId, awayTeamId, homeId, '2026-11-01T15:00:00Z',
+          futureEdition, '2027-11-01T15:00:00Z'])).rows.map(({ id }) => id);
+      const scope = { clubId: homeId, organizerClubId: homeId, competitionId: compId, seasonId, limit: 1, offset: 0 };
+      expect((await reader.listGames(scope, false)).map((game) => game.id)).toEqual([fixtureResult.rows[0].id]);
+      expect((await reader.listGames({ ...scope, competitionId: otherCompetitionId }, false)).map((game) => game.id))
+        .toEqual([otherFixtures[0]]);
+      expect((await reader.listGames({ ...scope, seasonId: nextSeasonId }, false)).map((game) => game.id))
+        .toEqual([otherFixtures[1]]);
+      expect(await reader.listGames({ ...scope, organizerClubId: awayId }, false)).toEqual([]);
+      expect(await reader.listGames({ ...scope, competitionId: otherCompetitionId })).toEqual([]);
+      await client.query('DELETE FROM games WHERE id = ANY($1::uuid[])', [otherFixtures]);
       expect(await reader.listGames({ limit: 100, offset: 0 })).toEqual([]);
       expect(await reader.listEntries(editionId)).toEqual([
         expect.objectContaining({ teamId: homeTeamId }),

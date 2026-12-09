@@ -142,9 +142,15 @@ export const gamesApi = {
   registerTeam: (editionId: string, teamId: string) =>
     request<{ teamId: string }>('/api/v1/admin/competition-seasons/' + enc(editionId) + '/entries',
       'POST', { teamId }),
-  listClubGames: (clubId: string, seasonId?: string) =>
-    request<Page<Game>>('/api/v1/admin/games?clubId=' + enc(clubId) + '&limit=100' +
-      (seasonId ? '&seasonId=' + enc(seasonId) : '')),
+  listClubGames: (clubId: string, seasonId?: string, options?: {
+    competitionId?: string; offset?: number;
+  }) => {
+    const query = new URLSearchParams({ clubId, limit: '100' });
+    if (seasonId) query.set('seasonId', seasonId);
+    if (options?.competitionId) query.set('competitionId', options.competitionId);
+    if (options?.offset) query.set('offset', String(options.offset));
+    return request<Page<Game>>('/api/v1/admin/games?' + query);
+  },
   teamResults: (teamId: string, seasonId: string, playerId?: string) =>
     request<TeamResultsSummary>('/api/v1/admin/teams/' + enc(teamId) + '/results/summary?seasonId=' + enc(seasonId) + (playerId ? '&playerId=' + enc(playerId) : '')),
   getGame: (gameId: string) =>

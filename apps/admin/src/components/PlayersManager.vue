@@ -352,7 +352,7 @@ async function save() {
             {{ t('ui.publicShow') }}
           </IonToggle></IonItem>
         </IonList>
-        <IonButton v-if="canEditProfile" expand="block" :disabled="saving || !draft.firstName.trim() || !draft.lastName.trim() || (creatingForRoster && !validJersey)"
+        <IonButton v-if="canEditProfile" expand="block" :disabled="saving || !draft.firstName.trim() || !draft.lastName.trim() || (creatingForRoster !== null && !validJersey)"
           @click="save">{{ saving ? t('ui.saving') : t('ui.playerSave') }}</IonButton>
         <IonButton v-if="creatingForRoster && !assignmentPending" fill="clear" expand="block" :disabled="saving"
           @click="assignExisting">{{ t('ui.assignExistingPlayer') }}</IonButton>

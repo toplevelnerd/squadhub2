@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
 import {
-  IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonIcon, IonInput,
+  IonButton, IonIcon, IonInput,
   IonItem, IonLabel, IonList, IonNote, IonSelect, IonSelectOption, IonSpinner,
 } from '@ionic/vue';
 import { addOutline, calendarOutline, checkmarkCircleOutline } from 'ionicons/icons';
@@ -78,27 +78,13 @@ function addPhase() {
   <div class="competition-stack" :aria-busy="loading">
     <p v-if="error" class="notice danger" role="alert">{{ error }}</p>
     <IonSpinner v-if="loading" name="crescent" />
-    <IonCard>
-      <IonCardHeader class="section-card-title">
-        <IonCardTitle>{{ t('ui.seasons') }}</IonCardTitle>
-        <IonButton v-if="canManageGlobal" size="small" fill="outline"
+      <div class="records-toolbar">
+        <IonButton v-if="canManageGlobal && !seasonFormOpen" size="small" fill="outline"
           :disabled="loading || saving || !sportTypeId" :aria-expanded="seasonFormOpen"
           @click="seasonFormOpen = !seasonFormOpen">
           <IonIcon :icon="addOutline" slot="start" aria-hidden="true" /> {{ t('ui.seasonAdd') }}
         </IonButton>
-      </IonCardHeader>
-      <IonCardContent>
-        <IonList v-if="seasons.length" class="records-list selection-list">
-          <IonItem v-for="season in seasons" :key="season.id" button :detail="false"
-            :disabled="saving" :aria-current="selection === season.id ? 'true' : undefined"
-            @click="chooseSeason(season.id)">
-            <IonIcon :icon="calendarOutline" slot="start" aria-hidden="true" />
-            <IonLabel><h3>{{ season.label }}</h3><p>{{ season.startsOn }} – {{ season.endsOn }}</p></IonLabel>
-            <IonIcon v-if="selection === season.id" :icon="checkmarkCircleOutline" slot="end" aria-hidden="true" />
-          </IonItem>
-        </IonList>
-        <p v-else-if="!loading" class="empty">{{ t('ui.noSeasons') }}</p>
-
+      </div>
         <div v-if="canManageGlobal && seasonFormOpen" class="section-form">
           <IonList>
             <IonItem><IonInput :label="t('ui.seasonCode')" label-placement="stacked" :value="newSeason.code"
@@ -114,7 +100,20 @@ function addPhase() {
           </IonList>
           <IonButton :disabled="loading || saving || !sportTypeId || !newSeason.code || !newSeason.label ||
             !newSeason.startsOn || !newSeason.endsOn" @click="createSeason">{{ t('ui.seasonSave') }}</IonButton>
+          <IonButton fill="clear" :disabled="saving" @click="seasonFormOpen = false">{{ t('ui.close') }}</IonButton>
         </div>
+        <IonList v-if="seasons.length" class="records-list selection-list">
+          <IonItem v-for="season in seasons" :key="season.id" button :detail="false"
+            :disabled="saving" :aria-current="selection === season.id ? 'true' : undefined"
+            @click="chooseSeason(season.id)">
+            <IonIcon :icon="calendarOutline" slot="start" aria-hidden="true" />
+            <IonLabel><h3>{{ season.label }}</h3><p>{{ season.startsOn }} – {{ season.endsOn }}</p></IonLabel>
+            <IonIcon v-if="selection === season.id" :icon="checkmarkCircleOutline" slot="end" aria-hidden="true" />
+          </IonItem>
+        </IonList>
+        <p v-else-if="!loading" class="empty">{{ t('ui.noSeasons') }}</p>
+
+
 
         <details v-if="canManageGlobal && activeSeason" :key="activeSeason.id" class="section-details">
           <summary>{{ t('ui.seasonPhase') }} · {{ activeSeason.label }}</summary>
@@ -136,7 +135,5 @@ function addPhase() {
               @click="addPhase">{{ t('ui.phaseSave') }}</IonButton>
           </div>
         </details>
-      </IonCardContent>
-    </IonCard>
   </div>
 </template>

@@ -355,6 +355,9 @@
     "opponentRestore": "Återställ",
     "opponentCancel": "Avbryt",
     "opponentsSaveFailed": "Det gick inte att spara motståndaren.",
-    "opponentsLoadFailed": "Det gick inte att läsa in motståndarklubbar."
+    "opponentsLoadFailed": "Det gick inte att läsa in motståndarklubbar.",
+    "clubsTeams": "Föreningar / Lag",
+    "ownTeams": "Egna lag",
+    "noTeams": "Inga lag ännu."
   }
 }

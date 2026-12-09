@@ -21,7 +21,7 @@ describe('Ionic i18n locale contracts', () => {
   });
   it('has shared primary navigation and language keys', () => {
     for (const key of ['club', 'teams', 'playersRoster', 'coaches', 'competitions',
-      'games', 'settings', 'language', 'german', 'english', 'swedish']) {
+      'games', 'clubsTeams', 'settings', 'language', 'german', 'english', 'swedish']) {
       expect(de[key]).toBeTruthy();
       expect(en[key]).toBeTruthy();
       expect(sv[key]).toBeTruthy();
@@ -32,6 +32,8 @@ describe('Ionic i18n locale contracts', () => {
       'App.vue', 'components/ClubEditor.vue', 'components/TeamEditor.vue',
       'components/PlayersManager.vue', 'components/CoachesManager.vue',
       'components/CompetitionsManager.vue', 'components/GamesManager.vue',
+      'components/OpponentDirectory.vue', 'components/OpponentsManager.vue',
+      'components/SeasonsManager.vue', 'components/StatSettings.vue',
       'services/auth.ts',
     ];
     const used = new Set<string>();

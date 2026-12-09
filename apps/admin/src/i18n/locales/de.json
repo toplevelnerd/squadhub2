@@ -355,6 +355,9 @@
     "opponentRestore": "Wieder aktivieren",
     "opponentCancel": "Abbrechen",
     "opponentsSaveFailed": "Gegnervereine konnten nicht gespeichert werden.",
-    "opponentsLoadFailed": "Gegnervereine konnten nicht geladen werden."
+    "opponentsLoadFailed": "Gegnervereine konnten nicht geladen werden.",
+    "clubsTeams": "Vereine / Teams",
+    "ownTeams": "Eigene Teams",
+    "noTeams": "Noch keine Teams vorhanden."
   }
 }

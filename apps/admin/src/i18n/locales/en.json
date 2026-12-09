@@ -355,6 +355,9 @@
     "opponentRestore": "Restore",
     "opponentCancel": "Cancel",
     "opponentsSaveFailed": "Could not save opponent data.",
-    "opponentsLoadFailed": "Could not load opponent clubs."
+    "opponentsLoadFailed": "Could not load opponent clubs.",
+    "clubsTeams": "Clubs / Teams",
+    "ownTeams": "Own Teams",
+    "noTeams": "No teams yet."
   }
 }

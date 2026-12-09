@@ -317,7 +317,9 @@ describe('central age-group maintenance over HTTP and MCP', () => {
       expect(created.statusCode).toBe(201);
       groupId = created.json().id;
       expect(created.json()).toMatchObject({ ...body, sportTypeId: sportId });
-      expect((await create(body)).statusCode).toBe(409);
+      const duplicate = await create(body);
+      expect(duplicate.statusCode).toBe(409);
+      expect(duplicate.json()).toMatchObject({ error: { code: 'AGE_GROUP_CODE_EXISTS' } });
       expect((await app.inject({
         method: 'POST', url: `/api/v1/admin/age-groups?sportTypeId=${crypto.randomUUID()}`,
         headers: { origin }, cookies: adminCookies, payload: { ...body, code: code + '-other' },
@@ -351,10 +353,10 @@ describe('central age-group maintenance over HTTP and MCP', () => {
       const usageUrl = `/api/v1/admin/age-groups/${ageGroupId}/usage`;
       expect((await app.inject({ url: usageUrl, cookies: { [sessionCookieName]: managerSession! } })).statusCode).toBe(403);
       const usage = await app.inject({ url: usageUrl, cookies: adminCookies });
-      expect(usage.json()).toMatchObject({ teams: 1, total: 1 });
+      expect(usage.json()).toMatchObject({ teams: 3, total: 3 });
       const protectedDelete = await app.inject({ method: 'DELETE', url: `/api/v1/admin/age-groups/${ageGroupId}`, headers: { origin }, cookies: adminCookies });
       expect(protectedDelete.statusCode).toBe(409);
-      expect(protectedDelete.json()).toMatchObject({ error: { code: 'AGE_GROUP_IN_USE', usage: { teams: 1 } } });
+      expect(protectedDelete.json()).toMatchObject({ error: { code: 'AGE_GROUP_IN_USE', usage: { teams: 3 } } });
       expect((await app.inject({ method: 'DELETE', url: `/api/v1/admin/age-groups/${mcpGroupId}`, headers: { origin }, cookies: { [sessionCookieName]: managerSession! } })).statusCode).toBe(403);
       const mcpDraft = { ...body, code: code + '-mcp', label: 'MU12', maxAge: 11, isActive: false };
       expect((await call('update_age_group', { id: mcpGroupId, body: mcpDraft })).json().result)

@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import { IonButton, IonChip, IonSpinner } from '@ionic/vue';
+import { IonChip, IonSpinner } from '@ionic/vue';
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { gamesApi, type TeamMatchOutcome, type TeamResultsSummary } from '../services/gamesApi.js';
 
 const props = defineProps<{
-  teamId: string; seasonId: string; player?: { playerId: string; firstName: string; lastName: string };
+  teamId: string; seasonId: string; mode: 'dashboard' | 'players'; rosterBusy?: boolean;
+  player?: { playerId: string; firstName: string; lastName: string };
 }>();
-const emit = defineEmits<{ 'clear-player': [] }>();
 const { t, locale, d } = useI18n({ useScope: 'global' });
 const data = ref<TeamResultsSummary | null>(null);
 const busy = ref(false);
@@ -23,7 +23,7 @@ const chartTitle = computed(() => props.player
     : playerMetric.value === 'points'
       ? t('ui.teamStatsPlayerChart', { player: playerName.value })
       : playerName.value)
-  : t('ui.teamStatsTeamChart'));
+  : t(props.mode === 'players' ? 'ui.teamPlayerChartTitle' : 'ui.teamStatsTeamChart'));
 const labels = {
   win: () => t('ui.teamStatsWin'), loss: () => t('ui.teamStatsLoss'), draw: () => t('ui.teamStatsDraw'),
 };
@@ -38,7 +38,8 @@ function format(value: number | null) {
 function tone(outcome: TeamMatchOutcome) {
   return outcome === 'win' ? 'success' : outcome === 'loss' ? 'danger' : 'medium';
 }
-watch(() => [props.teamId, props.seasonId] as const, async ([team, season], _old, onCleanup) => {
+watch(() => [props.teamId, props.seasonId, props.mode] as const, async ([team, season, mode], _old, onCleanup) => {
+  if (mode !== 'dashboard') return;
   let valid = true;
   onCleanup(() => { valid = false; });
   busy.value = true;
@@ -53,7 +54,8 @@ watch(() => [props.teamId, props.seasonId] as const, async ([team, season], _old
     if (valid) busy.value = false;
   }
 }, { immediate: true });
-watch(() => props.player?.playerId, async (id, _old, onCleanup) => {
+watch(() => [props.teamId, props.seasonId, props.player?.playerId] as const,
+  async ([team, season, id], _old, onCleanup) => {
   let valid = true;
   onCleanup(() => { valid = false; });
   playerBusy.value = !!id;
@@ -62,7 +64,7 @@ watch(() => props.player?.playerId, async (id, _old, onCleanup) => {
   playerMetric.value = undefined;
   if (!id) return;
   try {
-    const result = await gamesApi.teamResults(props.teamId, props.seasonId, id);
+    const result = await gamesApi.teamResults(team, season, id);
     if (valid) {
       playerSeries.value = result.playerSeries ?? [];
       playerMetric.value = result.playerMetric;
@@ -107,13 +109,13 @@ function pathOf(values: (number | null)[]) {
 
 <template>
   <section class="team-statistics" :aria-busy="busy">
-    <h3>{{ t('ui.teamStatsTitle') }}</h3>
-    <IonSpinner v-if="busy" name="crescent" />
-    <p v-else-if="failed" class="notice danger" role="alert">{{ t('ui.teamStatsFailed') }}</p>
-    <p v-else-if="!data?.scoring.overall.played" class="empty">{{ t('ui.teamStatsEmpty') }}</p>
+    <h3 v-if="mode === 'dashboard'">{{ t('ui.teamStatsTitle') }}</h3>
+    <IonSpinner v-if="mode === 'dashboard' && busy" name="crescent" />
+    <p v-else-if="mode === 'dashboard' && failed" class="notice danger" role="alert">{{ t('ui.teamStatsFailed') }}</p>
+    <p v-else-if="mode === 'dashboard' && !data?.scoring.overall.played" class="empty">{{ t('ui.teamStatsEmpty') }}</p>
     <template v-else>
-      <div class="dashboard-grid">
-      <div class="team-kpis">
+      <div :class="mode === 'players' ? 'players-graph' : 'dashboard-grid'">
+      <div v-if="mode === 'dashboard' && data" class="team-kpis">
       <div class="stats-table">
         <table :aria-label="t('ui.teamStatsTitle')">
           <thead><tr>
@@ -149,11 +151,9 @@ function pathOf(values: (number | null)[]) {
       </div>
       </div>
       <div class="dashboard-chart" :aria-busy="playerBusy" aria-live="polite">
-        <div class="chart-title">
-          <h4>{{ chartTitle }}</h4>
-          <IonButton v-if="player" fill="clear" size="small" @click="emit('clear-player')">{{ t('ui.teamStatsBackToTeam') }}</IonButton>
-        </div>
-        <IonSpinner v-if="playerBusy" name="crescent" />
+        <div class="chart-title"><h4>{{ chartTitle }}</h4></div>
+        <IonSpinner v-if="playerBusy || rosterBusy" name="crescent" />
+        <p v-else-if="mode === 'players' && !player" class="empty">{{ t('ui.noRoster') }}</p>
         <p v-else-if="playerFailed" class="notice danger" role="alert">{{ t('ui.teamStatsFailed') }}</p>
         <p v-else-if="!hasValues" class="empty">{{ t('ui.teamStatsNoPoints') }}</p>
         <template v-else>
@@ -177,7 +177,6 @@ function pathOf(values: (number | null)[]) {
             <span v-if="dates.length > 1">{{ d(new Date(dates[dates.length - 1]), 'short') }}</span>
           </div>
         </template>
-        <p v-if="!player" class="score-note">{{ t('ui.teamStatsRosterHint') }}</p>
       </div>
       </div>
     </template>
@@ -190,6 +189,9 @@ function pathOf(values: (number | null)[]) {
 @media (max-width: 850px) { .dashboard-grid { grid-template-columns: 1fr; gap: .75rem; min-height: 0; } }
 .chart-title, .chart-legend, .chart-date { display: flex; justify-content: space-between; gap: .4rem; align-items: center; }
 .chart-title h4 { margin: 0; }
+.players-graph { min-height: clamp(11rem, 41svh, 29rem); }
+.players-graph .result-graph { height: clamp(8.5rem, 32svh, 23rem); }
+.players-graph .chart-title { margin-bottom: .5rem; }
 .chart-legend { flex-wrap: wrap; justify-content: flex-start; font-size: .86em; }
 .chart-legend span::before { content: ''; display: inline-block; width: .7em; height: .7em; margin-inline-end: .3em; border-radius: 50%; background: var(--series-color); }
 .chart-date { font-size: .8em; }

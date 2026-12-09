@@ -10,6 +10,28 @@ interface Measurement {
 
 export function createPlayerStatisticsRepository(db: Pick<Pool, 'query'>) {
   return {
+    async getTeamSummary(teamId: string, clubId: string, seasonId: string, sportCode: string) {
+      const [settings, summary] = await Promise.all([
+        db.query<StatMetric>('SELECT code,label,scope,unit,enabled FROM club_stat_metrics WHERE club_id=$1 ORDER BY code', [clubId]),
+        db.query<Measurement & { playerId: string }>(`
+          SELECT v.player_id AS "playerId", v.metric_code AS code, count(*)::int AS games,
+            CASE WHEN m.unit IN ('count','minutes') THEN sum(v.value)::float8 ELSE NULL END AS total,
+            avg(v.value)::float8 AS average
+          FROM game_stat_values v
+          JOIN club_stat_metrics m ON m.club_id=v.club_id AND m.code=v.metric_code AND m.scope='player'
+          JOIN games g ON g.id=v.game_id AND g.status='completed' AND v.team_id IN (g.home_team_id,g.away_team_id)
+          JOIN competition_seasons cs ON cs.id=g.competition_season_id AND cs.season_id=$3
+          JOIN player_team_memberships r ON r.team_id=v.team_id AND r.season_id=cs.season_id AND r.player_id=v.player_id
+          WHERE v.team_id=$1 AND v.club_id=$2
+          GROUP BY v.player_id,v.metric_code,m.unit
+          ORDER BY v.player_id,v.metric_code
+        `, [teamId, clubId, seasonId]),
+      ]);
+      const recorded = new Set(summary.rows.map((row) => row.code));
+      const metrics = effectiveMetrics(sportCode, settings.rows)
+        .filter((metric) => metric.scope === 'player' && (metric.enabled || recorded.has(metric.code)));
+      return { metrics, values: summary.rows };
+    },
     async getSummary(clubId: string, playerId: string, seasonId?: string) {
       const [sport, settings, seasons, summary] = await Promise.all([
         db.query<{ code: string }>(

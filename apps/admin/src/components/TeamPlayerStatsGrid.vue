@@ -1,0 +1,122 @@
+<script setup lang="ts">
+import { IonSpinner } from '@ionic/vue';
+import { computed, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { gameStatsApi, type TeamPlayerStats } from '../services/gameStatsApi.js';
+import type { RosterEntry } from '../services/playersApi.js';
+
+const props = defineProps<{ teamId: string; seasonId: string; roster: RosterEntry[]; activePlayerId: string }>();
+const emit = defineEmits<{ 'select-player': [id: string] }>();
+const { t, locale } = useI18n({ useScope: 'global' });
+const stats = ref<TeamPlayerStats | null>(null);
+const busy = ref(false);
+const failed = ref(false);
+const sortKey = ref('player');
+const ascending = ref(true);
+const number = computed(() => new Intl.NumberFormat(locale.value, { maximumFractionDigits: 2 }));
+const collator = computed(() => new Intl.Collator(locale.value, { sensitivity: 'base' }));
+const values = computed(() => new Map(stats.value?.values.map((v) => [
+  v.playerId + ':' + v.code, v.total ?? v.average,
+] as const)));
+function value(id: string, code: string) { return values.value.get(id + ':' + code) ?? null; }
+function display(id: string, code: string) {
+  const n = value(id, code);
+  return n === null ? '—' : number.value.format(n);
+}
+function sort(key: string) {
+  if (key === sortKey.value) ascending.value = !ascending.value;
+  else { sortKey.value = key; ascending.value = key === 'player'; }
+}
+function direction(key: string): 'ascending' | 'descending' | undefined {
+  return sortKey.value !== key ? undefined : ascending.value ? 'ascending' : 'descending';
+}
+const sorted = computed(() => [...props.roster].sort((a, b) => {
+  const names = collator.value.compare(a.firstName + ' ' + a.lastName, b.firstName + ' ' + b.lastName) ||
+    a.playerId.localeCompare(b.playerId);
+  const sign = ascending.value ? 1 : -1;
+  if (sortKey.value === 'player') return names * sign;
+  const code = sortKey.value.slice(7);
+  const left = value(a.playerId, code);
+  const right = value(b.playerId, code);
+  if (left === null) return right === null ? names : 1;
+  if (right === null) return -1;
+  return (left - right) * sign || names;
+}));
+watch(() => [props.teamId, props.seasonId] as const, async ([team, season], _old, onCleanup) => {
+  let current = true;
+  onCleanup(() => { current = false; });
+  stats.value = null;
+  busy.value = true;
+  failed.value = false;
+  sortKey.value = 'player';
+  ascending.value = true;
+  try {
+    const result = await gameStatsApi.teamPlayers(team, season);
+    if (current) stats.value = result;
+  } catch {
+    if (current) failed.value = true;
+  } finally {
+    if (current) busy.value = false;
+  }
+}, { immediate: true });
+</script>
+
+<template>
+  <section :aria-busy="busy">
+    <IonSpinner v-if="busy" name="crescent" />
+    <p v-else-if="failed" class="notice danger" role="alert">{{ t('ui.teamStatsFailed') }}</p>
+    <template v-else-if="stats && roster.length">
+      <p class="grid-hint">{{ t('ui.teamPlayerStatsHint') }}</p>
+      <div class="stats-scroll" role="region" :aria-label="t('ui.teamPlayerStatsTab')" tabindex="0">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col" :aria-sort="direction('player')">
+                <button type="button" @click="sort('player')">{{ t('ui.player') }}
+                  <span v-if="direction('player')" aria-hidden="true">{{ ascending ? '↑' : '↓' }}</span>
+                </button>
+              </th>
+              <th v-for="metric in stats.metrics" :key="metric.code" scope="col" :aria-sort="direction('metric:' + metric.code)">
+                <button type="button" @click="sort('metric:' + metric.code)">
+                  {{ metric.label }}{{ metric.unit === 'percent' ? ' (%)' : '' }}
+                  <span v-if="direction('metric:' + metric.code)" aria-hidden="true">{{ ascending ? '↑' : '↓' }}</span>
+                </button>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="player in sorted" :key="player.playerId" :class="{ selected: activePlayerId === player.playerId }"
+              @click="emit('select-player', player.playerId)">
+              <th scope="row">
+                <button type="button" :aria-pressed="activePlayerId === player.playerId"
+                  @click.stop="emit('select-player', player.playerId)">
+                  {{ player.firstName }} {{ player.lastName }}
+                  <small>#{{ player.jerseyNumber ?? '—' }}</small>
+                </button>
+              </th>
+              <td v-for="metric in stats.metrics" :key="metric.code">{{ display(player.playerId, metric.code) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </template>
+    <p v-else class="empty">{{ t('ui.noRoster') }}</p>
+  </section>
+</template>
+
+<style scoped>
+.grid-hint { font-size: .85rem; margin: 0 0 .45rem; }
+.stats-scroll { width: 100%; overflow: auto; border: 1px solid var(--sh-line); border-radius: .6rem; }
+table { width: 100%; border-spacing: 0; font-variant-numeric: tabular-nums; }
+th, td { border-bottom: 1px solid var(--sh-line); padding: .5rem .65rem; }
+td { text-align: right; }
+tbody tr { cursor: pointer; --row-surface: var(--ion-card-background, #fff); }
+tbody tr.selected { --row-surface: var(--ion-color-light, #f6f6fa); }
+tbody th, tbody td { background: var(--row-surface); }
+thead th { min-width: 6rem; background: var(--ion-color-light, #f6f6fa); }
+th:first-child { position: sticky; inset-inline-start: 0; z-index: 1; min-width: min(10rem, 41vw);
+  max-width: 13rem; border-inline-end: 1px solid var(--sh-line); }
+th button { width: 100%; background: transparent; color: inherit; font: inherit; text-align: start; padding: 0; }
+th button:focus-visible, .stats-scroll:focus-visible { outline: 2px solid var(--ion-color-primary); outline-offset: 2px; }
+th small { display: block; font-weight: normal; margin-top: .18rem; }
+</style>

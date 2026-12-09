@@ -13,10 +13,17 @@ export interface StatsBoard {
   values: StatValue[];
   players: { id: string; firstName: string; lastName: string }[];
 }
+export interface TeamPlayerStats {
+  metrics: StatMetric[];
+  values: { playerId: string; code: string; games: number; total: number | null; average: number }[];
+}
 const e = encodeURIComponent;
 const metricPath = (clubId: string) => '/api/v1/admin/clubs/' + e(clubId) + '/stat-metrics';
 const gamePath = (gameId: string, teamId: string) => '/api/v1/admin/games/' + e(gameId) + '/statistics?teamId=' + e(teamId);
 export const gameStatsApi = {
+  teamPlayers: (teamId: string, seasonId: string) => request<TeamPlayerStats>(
+    '/api/v1/admin/teams/' + e(teamId) + '/player-statistics?seasonId=' + e(seasonId)),
+
   metrics: (clubId: string) => request<{ items: StatMetric[] }>(metricPath(clubId)),
   configure: (clubId: string, metric: StatMetric) =>
     request<{ items: StatMetric[] }>(metricPath(clubId), 'PUT', metric),

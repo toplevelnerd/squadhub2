@@ -131,6 +131,27 @@ describe('competition and game publication boundaries', () => {
         [fixtureId, homeTeamId, homeId, player]);
       await expect(reader.getRosterPlayerScoring(homeTeamId, homeId, seasonId, player, 'points'))
         .resolves.toEqual({ [fixtureId]: 0 });
+      const alternateTeam = await createTeam(homeId, 'Alternate');
+      await client.query('INSERT INTO team_entries (competition_season_id,team_id) VALUES ($1,$2)', [editionId, alternateTeam]);
+      await client.query('INSERT INTO player_team_memberships (player_id,team_id,season_id,is_primary) VALUES ($1,$2,$3,false)',
+        [player, alternateTeam, seasonId]);
+      const altFixture = (await client.query<{ id: string }>('INSERT INTO games ' +
+        '(competition_season_id,home_team_id,away_team_id,organizer_club_id,starts_at,status,home_score,away_score,is_published) ' +
+        "VALUES ($1,$2,$3,$4,$5,'completed',66,52,false) RETURNING id",
+        [editionId, alternateTeam, awayTeamId, homeId, '2026-10-19T15:00:00Z'])).rows[0].id;
+      await client.query("INSERT INTO game_stat_values (game_id,team_id,club_id,player_id,metric_code,value) " +
+        "VALUES ($1,$2,$3,$4,'points',12)", [altFixture, alternateTeam, homeId, player]);
+      const stats = await playerStatistics.getTeamSummary(homeTeamId, homeId, seasonId, 'basketball');
+      expect(stats.values).toEqual([{ playerId: player, code: 'points', games: 1, total: 0, average: 0 }]);
+      expect(stats.metrics.find((metric) => metric.code === 'assists')).toBeDefined();
+      expect((await playerStatistics.getTeamSummary(alternateTeam, homeId, seasonId, 'basketball')).values)
+        .toEqual([{ playerId: player, code: 'points', games: 1, total: 12, average: 12 }]);
+      expect((await playerStatistics.getTeamSummary(homeTeamId, homeId, crypto.randomUUID(), 'basketball')).values).toEqual([]);
+      await client.query('DELETE FROM game_stat_values WHERE game_id=$1', [altFixture]);
+      await client.query('DELETE FROM games WHERE id=$1', [altFixture]);
+      await client.query('DELETE FROM player_team_memberships WHERE team_id=$1', [alternateTeam]);
+      await client.query('DELETE FROM team_entries WHERE team_id=$1', [alternateTeam]);
+      await client.query('DELETE FROM teams WHERE id=$1', [alternateTeam]);
       await expect(reader.getRosterPlayerScoring(homeTeamId, homeId, seasonId, player, 'goals')).resolves.toEqual({});
       await expect(reader.getRosterPlayerScoring(awayTeamId, awayId, seasonId, player, 'points')).resolves.toBeNull();
       await expect(reader.getRosterPlayerScoring(homeTeamId, homeId, crypto.randomUUID(), player, 'points')).resolves.toBeNull();

@@ -329,7 +329,7 @@ describe('authenticated MCP in PostgreSQL', () => {
       const list = await app.inject({
         method: 'POST', url: mcpPath, payload: { jsonrpc: '2.0', id: 1, method: 'tools/list' },
       });
-      expect(list.json().result.tools).toHaveLength(81);
+      expect(list.json().result.tools).toHaveLength(82);
       expect(list.json().result.tools).toEqual(expect.arrayContaining([
         expect.objectContaining({ name: 'set_competition_participant' }),
       ]));
@@ -339,6 +339,7 @@ describe('authenticated MCP in PostgreSQL', () => {
         expect.objectContaining({ name: 'get_game_statistics' }),
         expect.objectContaining({ name: 'get_managed_team_results_summary' }),
         expect.objectContaining({ name: 'get_player_statistics' }),
+        expect.objectContaining({ name: 'get_team_player_statistics' }),
         expect.objectContaining({ name: 'configure_club_stat_metric' }),
       ]));
       const call = (name: string, args: unknown) => app.inject({
@@ -346,6 +347,8 @@ describe('authenticated MCP in PostgreSQL', () => {
         payload: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } },
       });
       const teamResults = () => call('get_managed_team_results_summary', { id: teamId });
+      const rosterStats = () => call('get_team_player_statistics', { id: teamId, query: { seasonId: crypto.randomUUID() } });
+      expect((await rosterStats()).json().result).toMatchObject({ structuredContent: { values: [] } });
       expect((await teamResults()).json().result).toMatchObject({
         structuredContent: { scoring: { overall: { played: 0, forPerGame: null, againstPerGame: null } } },
       });
@@ -368,6 +371,7 @@ describe('authenticated MCP in PostgreSQL', () => {
         [editor.id, clubId],
       );
       expect((await teamResults()).json().result.content[0].text).toContain('ACCESS_DENIED');
+      expect((await rosterStats()).json().result.content[0].text).toContain('ACCESS_DENIED');
       const afterRevoke = await update();
       expect(afterRevoke.json().result.content[0].text).toContain('ACCESS_DENIED');
 

@@ -9,11 +9,14 @@
 
 ## Confirmed domain rules
 - One club owns precisely one sport; a club may belong to multiple federations.
-- `teams` is a stable identity tied to a club and central age group, with multiple individually named teams in each age group. Teams **do not become a new row** because they register in another league.
+- `teams` is a stable identity tied to a club, with multiple individually named teams in each age group. Teams **do not become a new row** because they register in another league within the same federation. The federation ownership decision below supersedes the original central-age-group-only model.
 - The display name combines the club name, age group and the optional team name, e.g. `Dornbirn Lions U16 Pride`. Prefixes, suffixes and display-name overrides are supported. The API exposes the case-preserving field `teamName`. The original stored values and the versioned `variantCode` API alias are retained for existing clients.
 - Club logo/colors are dynamically inherited; team override columns explicitly distinguish inherit, replace and clear.
-- Central age groups per sport; federation-specific rules have effective date ranges.
-- Competition entries and season rosters are distinct structures; one team may join several competitions with one roster.
+- **Decided 2026-12-09: one federation registration per team.** Each team has exactly one federation registration and the corresponding federation-defined age group. A club may still belong to several federations. Do not introduce multiple federation classifications on the same team.
+- Official age-group definitions belong to the federation, with time-valid rules. General sport categories may remain shared, but cannot replace the official federation classification.
+- Competition entries and season rosters are distinct structures; one team may join several competitions within its federation with one season roster. The team's federation and age class must be compatible with its competition entries.
+- In the hypothetical Switzerland U18 / Austria U19 case, create two teams with separate season rosters and team statistics. Players may belong to both through Player Team History; the existing shared player identity and primary-team rules remain unchanged. Do not add per-competition sub-rosters to support multiple federations on one team.
+- **Implementation status:** the federation registration and age-group ownership changes above are confirmed requirements, not implemented behavior. The existing schema still uses sport-wide `age_groups` and dated `federation_age_group_rules`. Migration and all relevant HTTP, MCP and GUI contracts must be updated together without inventing federation assignments for existing teams.
 - Player identity is club-independent; each player can join many teams in a season, including other clubs. Primary team is global per player+season, not per club.
 - A player has a time-valid home (Stamm-) club, which exclusively manages the shared player master record; transfer history is retained. Primary team and home club are independent.
 - **Decided 2026-12-06:** home-club transfer requires both previous and new home club approval; an authorized system administrator may override with audit. A destination club requests cross-club roster membership; the current home club approves. Only the current home club may change a player's primary team, including across clubs. **Still unresolved:** privacy/consent details, OIDC provider and billing. These are [clarification #59](https://github.com/toplevelnerd/squadhub2/issues/59), not implicit assumptions.

@@ -44,6 +44,8 @@ describe('team branding inheritance', () => {
   it('supports prefixes, suffixes and full-name overrides', () => {
     expect(resolveTeamPresentation(club, { ...team, titlePrefix: 'Young', titleSuffix: 'Elite' }).name)
       .toBe('Young Pirates U16 Pride Elite');
+    expect(resolveTeamPresentation(club, { ...team, teamName: '', titleSuffix: 'Roar' }).name)
+      .toBe('Pirates U16 Roar');
     expect(resolveTeamPresentation(club, {
       ...team,
       titleOverride: 'Pirates Youngsters',

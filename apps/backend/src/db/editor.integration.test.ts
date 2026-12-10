@@ -477,7 +477,7 @@ describe('authenticated MCP in PostgreSQL', () => {
       const list = await app.inject({
         method: 'POST', url: mcpPath, payload: { jsonrpc: '2.0', id: 1, method: 'tools/list' },
       });
-      expect(list.json().result.tools).toHaveLength(91);
+      expect(list.json().result.tools).toHaveLength(96);
       for (const name of ['create_opponent_team', 'update_opponent_team']) {
         expect(list.json().result.tools.find((tool: { name: string }) => tool.name === name))
           .toHaveProperty('inputSchema.properties.body.properties.ageGroupId');
@@ -491,6 +491,11 @@ describe('authenticated MCP in PostgreSQL', () => {
         expect.objectContaining({ name: 'create_competition_phase' }),
         expect.objectContaining({ name: 'update_competition_phase' }),
         expect.objectContaining({ name: 'delete_competition_phase' }),
+        expect.objectContaining({ name: 'list_competition_phase_templates' }),
+        expect.objectContaining({ name: 'create_competition_phase_template' }),
+        expect.objectContaining({ name: 'update_competition_phase_template' }),
+        expect.objectContaining({ name: 'delete_competition_phase_template' }),
+        expect.objectContaining({ name: 'copy_competition_phase_templates' }),
       ]));
       expect(list.json().result.tools).toEqual(expect.arrayContaining([
         expect.objectContaining({ name: 'list_roster_age_rules' }),
@@ -524,6 +529,8 @@ describe('authenticated MCP in PostgreSQL', () => {
         id: crypto.randomUUID(), body: { kind: 'regular', name: 'Hauptrunde' },
       });
       expect(deniedPhase.json().result.content[0].text).toContain('ACCESS_DENIED');
+      const deniedPhaseCopy = await call('copy_competition_phase_templates', { id: crypto.randomUUID() });
+      expect(deniedPhaseCopy.json().result.content[0].text).toContain('ACCESS_DENIED');
       const rejected = await call('set_club_publication', { id: clubId, body: { published: true } });
       expect(rejected.json().result).toMatchObject({ isError: true });
       expect(rejected.json().result.content[0].text).toContain('ACCESS_DENIED');

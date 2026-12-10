@@ -138,11 +138,6 @@ export function registerGamesRoutes(app: FastifyInstance, pool: Pool, auth: Admi
   ), async (request) => ({
     items: await reader.listEntries(uuid.parse(request.params.id)),
   }));
-  app.get<{ Params: { id: string } }>('/api/v1/competition-seasons/:id/phases', mcpTool(
-    'list_competition_phases', 'List the configured phases of a competition season.',
-  ), async (request) => ({
-    items: await reader.listCompetitionPhases(uuid.parse(request.params.id)),
-  }));
   app.get<{ Params: { id: string } }>(
     '/api/v1/admin/competition-seasons/:id/entries',
     mcpTool('list_managed_competition_entries', 'List real team entries and private opponent entries for an accessible club and competition season.', { query: clubQuery }),
@@ -300,36 +295,56 @@ export function registerGamesRoutes(app: FastifyInstance, pool: Pool, auth: Admi
     const id = await service.addCompetitionSeason(actor, uuid.parse(request.params.id), input);
     return reply.status(201).send({ id });
   });
-  const phaseCollection = '/api/v1/admin/competition-seasons/:id/phases';
-  app.post<{ Params: { id: string } }>(phaseCollection, mcpTool(
-    'create_competition_phase', 'Add a named phase to a competition season (system administrator).', { body: competitionPhaseInput },
-  ), async (request, reply) => {
-    const actor = await authenticateRequest(auth, request);
-    const phase = await service.createCompetitionPhase(actor, uuid.parse(request.params.id), competitionPhaseInput.parse(request.body));
-    return reply.status(201).send(phase);
-  });
-  app.put<{ Params: { id: string; phaseId: string } }>(phaseCollection + '/:phaseId', mcpTool(
-    'update_competition_phase', 'Update a phase name or type in a competition season (system administrator).', { body: competitionPhaseInput },
-  ), async (request, reply) => {
-    const actor = await authenticateRequest(auth, request);
-    const phase = await service.updateCompetitionPhase(actor, uuid.parse(request.params.id),
-      uuid.parse(request.params.phaseId), competitionPhaseInput.parse(request.body));
-    return phase ?? reply.status(404).send({ error: { code: 'COMPETITION_PHASE_NOT_FOUND' } });
-  });
-  app.delete<{ Params: { id: string; phaseId: string } }>(phaseCollection + '/:phaseId', mcpTool(
-    'delete_competition_phase', 'Remove a phase without assigned games (system administrator).',
-  ), async (request, reply) => {
-    const actor = await authenticateRequest(auth, request);
-    try {
-      const removed = await service.deleteCompetitionPhase(actor, uuid.parse(request.params.id), uuid.parse(request.params.phaseId));
-      return removed ? reply.status(204).send() :
-        reply.status(404).send({ error: { code: 'COMPETITION_PHASE_NOT_FOUND' } });
-    } catch (error) {
-      if ((error as { constraint?: string }).constraint === 'game_competition_phase') {
-        return reply.status(409).send({ error: { code: 'COMPETITION_PHASE_IN_USE' } });
+  for (const { target, collection, tool, label } of [
+    { target: 'edition', collection: 'competition-seasons', tool: 'competition_phase', label: 'competition season phase' },
+    { target: 'competition', collection: 'competitions', tool: 'competition_phase_template', label: 'competition phase template' },
+  ] as const) {
+    const path = '/' + collection + '/:id/phases';
+    const adminPath = '/api/v1/admin' + path;
+    app.get<{ Params: { id: string } }>('/api/v1' + path, mcpTool(
+      'list_' + tool + 's', 'List configured ' + label + ' records.',
+    ), async (request) => ({
+      items: await reader.listCompetitionPhases(uuid.parse(request.params.id), target),
+    }));
+    app.post<{ Params: { id: string } }>(adminPath, mcpTool(
+      'create_' + tool, 'Add a named ' + label + ' (system administrator).', { body: competitionPhaseInput },
+    ), async (request, reply) => {
+      const actor = await authenticateRequest(auth, request);
+      const phase = await service.createCompetitionPhase(actor, uuid.parse(request.params.id),
+        competitionPhaseInput.parse(request.body), target);
+      return reply.status(201).send(phase);
+    });
+    app.put<{ Params: { id: string; phaseId: string } }>(adminPath + '/:phaseId', mcpTool(
+      'update_' + tool, 'Update a ' + label + ' name or type (system administrator).', { body: competitionPhaseInput },
+    ), async (request, reply) => {
+      const actor = await authenticateRequest(auth, request);
+      const phase = await service.updateCompetitionPhase(actor, uuid.parse(request.params.id),
+        uuid.parse(request.params.phaseId), competitionPhaseInput.parse(request.body), target);
+      return phase ?? reply.status(404).send({ error: { code: 'COMPETITION_PHASE_NOT_FOUND' } });
+    });
+    app.delete<{ Params: { id: string; phaseId: string } }>(adminPath + '/:phaseId', mcpTool(
+      'delete_' + tool, 'Remove a ' + label + ' (system administrator).',
+    ), async (request, reply) => {
+      const actor = await authenticateRequest(auth, request);
+      try {
+        const removed = await service.deleteCompetitionPhase(actor, uuid.parse(request.params.id),
+          uuid.parse(request.params.phaseId), target);
+        return removed ? reply.status(204).send() :
+          reply.status(404).send({ error: { code: 'COMPETITION_PHASE_NOT_FOUND' } });
+      } catch (error) {
+        if ((error as { constraint?: string }).constraint === 'game_competition_phase') {
+          return reply.status(409).send({ error: { code: 'COMPETITION_PHASE_IN_USE' } });
+        }
+        throw error;
       }
-      throw error;
-    }
+    });
+  }
+  app.post<{ Params: { id: string } }>('/api/v1/admin/competition-seasons/:id/phases/from-template', mcpTool(
+    'copy_competition_phase_templates', 'Copy missing competition phase templates into a competition season (system administrator).',
+  ), async (request, reply) => {
+    const actor = await authenticateRequest(auth, request);
+    const added = await service.copyCompetitionPhaseTemplates(actor, uuid.parse(request.params.id));
+    return added === null ? reply.status(404).send({ error: { code: 'COMPETITION_SEASON_NOT_FOUND' } }) : { added };
   });
   app.put<{ Params: { id: string } }>('/api/v1/admin/competition-seasons/:id/entries', mcpTool(
     'set_competition_participant', 'Add or remove an own team or a private opponent team in a competition season.', { body: competitionParticipantInput },

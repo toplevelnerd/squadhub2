@@ -51,7 +51,7 @@ test('the team row opens its titled detail and the fullscreen editor can save a 
 
   const editor = page.locator('ion-modal.team-editor');
   await expect(editor).toBeVisible();
-  await editor.locator('ion-input[label="Suffix"] input').fill('Roar');
+  await editor.getByRole('textbox', { name: 'Suffix', exact: true }).fill('Roar');
   await expect(editor.getByText('Dornbirn Lions MU16 Roar', { exact: true })).toBeVisible();
   const saved = page.waitForRequest((request) =>
     new URL(request.url()).pathname === '/api/v1/admin/teams/team' && request.method() === 'PUT');

@@ -716,7 +716,8 @@ onUnmounted(() => {
 
         <ClubEditor :is-open="clubModalOpen" :club="editedClub" :sports="sports"
           :saving="saving" @dismiss="clubModalOpen = false" @save="saveClub" />
-        <TeamEditor :is-open="teamModalOpen" :is-new="!editedTeam" :initial="teamInitial" :club-name="activeClub?.name ?? ''"
+        <TeamEditor :is-open="teamModalOpen" :is-new="!editedTeam" :initial="teamInitial" :club="activeClub"
+          :team="teams.find((team) => team.id === editedTeam) ?? null"
           :age-groups="ageGroups" :saving="saving" @dismiss="teamModalOpen = false" @save="saveTeam" />
         <IonToast :is-open="!!toast" :message="toast" :duration="3000" @didDismiss="toast = ''" />
       </IonPage>

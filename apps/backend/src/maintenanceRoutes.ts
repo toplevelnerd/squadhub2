@@ -7,7 +7,10 @@ import { mcpTool } from './mcp/tools.js';
 const uuid = z.uuid();
 const nullableText = z.string().trim().min(1).max(400).nullable();
 const color = z.string().regex(/^#[A-Fa-f0-9]{6}$/).nullable();
-const logo = z.url().max(2048).nullable();
+const logo = z.union([
+  z.url().max(2048),
+  z.string().max(65536).regex(/^data:image\/(?:png|webp);base64,[A-Za-z0-9+/]+={0,2}$/),
+]).nullable();
 
 const clubSchema = z.strictObject({
   name: z.string().trim().min(1).max(200),

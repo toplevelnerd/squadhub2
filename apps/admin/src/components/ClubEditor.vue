@@ -5,6 +5,7 @@ import {
   IonContent, IonList, IonItem, IonInput, IonSelect, IonSelectOption,
 } from '@ionic/vue';
 import { reactive, ref, watch } from 'vue';
+import BrandingFields from './BrandingFields.vue';
 import type { Club, ClubDraft, SportType } from '../services/catalogApi.js';
 
 const { t } = useI18n({ useScope: 'global' });
@@ -21,12 +22,14 @@ const emit = defineEmits<{
 }>();
 
 const sportTypeId = ref('');
+const readingLogo = ref(false);
 const draft = reactive<ClubDraft>({
   name: '', shortName: '', logoUrl: '', primaryColor: '', secondaryColor: '',
 });
 
 watch(() => [props.isOpen, props.club] as const, () => {
   if (!props.isOpen) return;
+  readingLogo.value = false;
   Object.assign(draft, {
     name: props.club?.name ?? '',
     shortName: props.club?.shortName ?? '',
@@ -65,12 +68,14 @@ function save() {
         </IonItem>
         <IonItem><IonInput :label="t('ui.clubName')" label-placement="stacked" :value="draft.name" @ionInput="draft.name = String($event.detail.value ?? '')" /></IonItem>
         <IonItem><IonInput :label="t('ui.clubShortName')" label-placement="stacked" :value="draft.shortName" @ionInput="draft.shortName = String($event.detail.value ?? '')" /></IonItem>
-        <IonItem><IonInput :label="t('ui.logoUrl')" label-placement="stacked" type="url" :value="draft.logoUrl" @ionInput="draft.logoUrl = String($event.detail.value ?? '')" /></IonItem>
-        <IonItem><IonInput :label="t('ui.clubPrimaryColor')" label-placement="stacked" :value="draft.primaryColor" @ionInput="draft.primaryColor = String($event.detail.value ?? '')" /></IonItem>
-        <IonItem><IonInput :label="t('ui.clubSecondaryColor')" label-placement="stacked" :value="draft.secondaryColor" @ionInput="draft.secondaryColor = String($event.detail.value ?? '')" /></IonItem>
+        <BrandingFields v-if="isOpen" v-model:reading="readingLogo" :disabled="saving"
+          :logo-url="draft.logoUrl || null" :primary-color="draft.primaryColor || null"
+          :secondary-color="draft.secondaryColor || null" :primary-label="t('ui.primaryColor')"
+          :secondary-label="t('ui.secondaryColor')" @logo="draft.logoUrl = $event ?? ''"
+          @primary="draft.primaryColor = $event ?? ''" @secondary="draft.secondaryColor = $event ?? ''" />
       </IonList>
       <IonButton expand="block" class="ion-margin-top"
-        :disabled="saving || !draft.name.trim() || (!club && !sportTypeId)" @click="save">
+        :disabled="saving || readingLogo || !draft.name.trim() || (!club && !sportTypeId)" @click="save">
         {{ saving ? t('ui.saving') : t('ui.save') }}
       </IonButton>
     </IonContent>

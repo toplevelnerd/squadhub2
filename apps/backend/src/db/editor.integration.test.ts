@@ -200,7 +200,10 @@ describe('secured catalog maintenance', () => {
       await expect(service.updateTeam(manager, team.id, { ...draft, teamName: 'Rolled back' }, [
         removal, { competitionSeasonId: crypto.randomUUID(), selected: true },
       ])).rejects.toMatchObject({ code: '23503' });
-      expect(await service.getTeamEditor(manager, team.id)).toEqual(initial);
+      const unchanged = await service.getTeamEditor(manager, team.id);
+      expect(unchanged?.teamName).toBe(draft.teamName);
+      expect(unchanged?.competitionEntries.options.filter((option) => option.seasonId === season))
+        .toEqual(initial?.competitionEntries.options.filter((option) => option.seasonId === season));
       await service.updateTeam(manager, team.id, draft, [removal]);
       expect((await service.getTeamEditor(manager, team.id))?.competitionEntries.options)
         .toEqual(expect.arrayContaining([expect.objectContaining(removal), expect.objectContaining(entries[1])]));

@@ -224,6 +224,7 @@ function openAssignment() {
             </IonItem>
           </IonList>
           <p v-else class="empty">{{ t('ui.noRoster') }}</p>
+          </template>
           <IonModal v-if="canManage" class="roster-assignment-editor" :is-open="assignmentOpen"
             :can-dismiss="canDismissAssignment" @didDismiss.stop="assignmentOpen = false">
             <IonHeader><IonToolbar>
@@ -263,7 +264,6 @@ function openAssignment() {
                 @click="addPlayer">{{ saving ? t('ui.saving') : t('ui.addRosterPlayer') }}</IonButton>
             </IonContent>
           </IonModal>
-          </template>
         </template>
       </template>
   </section>

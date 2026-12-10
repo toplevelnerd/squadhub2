@@ -175,6 +175,7 @@
     "publishFailed": "Veröffentlichung konnte nicht geändert werden.",
     "ageGroupRequired": "Lege zuerst eine Altersklasse unter Einstellungen → Verbände an.",
     "teamSaved": "Team gespeichert.",
+    "teamNameExists": "In dieser Altersklasse gibt es bereits ein Team mit diesem Namen. Ergänze den Namen, zum Beispiel um „Pride“ oder „Roar“.",
     "teamSaveFailed": "Team konnte nicht gespeichert werden.",
     "adminCaption": "Vereinsverwaltung",
     "appFooter": "SquadHub · Vereinsverwaltung",

@@ -175,6 +175,7 @@
     "publishFailed": "Could not change publication status.",
     "ageGroupRequired": "Create an age group under Settings → Federations first.",
     "teamSaved": "Team saved.",
+    "teamNameExists": "A team in this age group already has this name. Add something to distinguish it, for example “Pride” or “Roar”.",
     "teamSaveFailed": "Could not save the team.",
     "adminCaption": "Club management",
     "appFooter": "SquadHub · Club management",

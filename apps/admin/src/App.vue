@@ -27,7 +27,7 @@ import SeasonsManager from './components/SeasonsManager.vue';
 import PlayerRequests from './components/PlayerRequests.vue';
 import PlayerTeamHistory from './components/PlayerTeamHistory.vue';
 import CoachesManager from './components/CoachesManager.vue';
-import { catalogApi, type ClubRecord, type TeamRecord, type ClubDraft, type TeamDraft, type SportType, type AgeGroup } from './services/catalogApi.js';
+import { ApiError, catalogApi, type ClubRecord, type TeamRecord, type ClubDraft, type TeamDraft, type SportType, type AgeGroup } from './services/catalogApi.js';
 import {
   authProfile, authError, authLoading, signIn, signOut, initializeAuth,
   isAuthConfigured, refreshClubRoles, usesGoogleLogin,
@@ -60,6 +60,7 @@ const search = ref('');
 const clubModalOpen = ref(false);
 const editedClub = ref<ClubRecord | null>(null);
 const teamModalOpen = ref(false);
+const teamNameError = ref('');
 const editedTeam = ref<string | null>(null);
 const teamInitial = ref<TeamDraft | null>(null);
 const toast = ref('');
@@ -347,6 +348,7 @@ async function showTeamEditor(team: TeamRecord | null) {
   editedTeam.value = team?.id ?? null;
   try {
     teamInitial.value = team ? await catalogApi.getTeamEditor(team.id) : null;
+    teamNameError.value = '';
     teamModalOpen.value = true;
   } catch (cause) {
     toast.value = cause instanceof Error ? cause.message : t('ui.teamsLoadFailed');
@@ -356,6 +358,7 @@ async function showTeamEditor(team: TeamRecord | null) {
 async function saveTeam(draft: TeamDraft) {
   const clubId = activeClubId.value;
   if (!clubId) return;
+  teamNameError.value = '';
   saving.value = true;
   try {
     if (editedTeam.value) {
@@ -367,7 +370,11 @@ async function saveTeam(draft: TeamDraft) {
     toast.value = t('ui.teamSaved');
     await selectClub(clubId);
   } catch (cause) {
-    toast.value = cause instanceof Error ? cause.message : t('ui.teamSaveFailed');
+    if (cause instanceof ApiError && cause.code === 'TEAM_NAME_EXISTS') {
+      teamNameError.value = t('ui.teamNameExists');
+    } else {
+      toast.value = cause instanceof Error ? cause.message : t('ui.teamSaveFailed');
+    }
   } finally {
     saving.value = false;
   }
@@ -718,7 +725,8 @@ onUnmounted(() => {
           :saving="saving" @dismiss="clubModalOpen = false" @save="saveClub" />
         <TeamEditor :is-open="teamModalOpen" :is-new="!editedTeam" :initial="teamInitial" :club="activeClub"
           :team="teams.find((team) => team.id === editedTeam) ?? null"
-          :age-groups="ageGroups" :saving="saving" @dismiss="teamModalOpen = false" @save="saveTeam" />
+          :age-groups="ageGroups" :saving="saving" :name-error="teamNameError"
+          @dismiss="teamModalOpen = false" @clear-name-error="teamNameError = ''" @save="saveTeam" />
         <IonToast :is-open="!!toast" :message="toast" :duration="3000" @didDismiss="toast = ''" />
       </IonPage>
     </IonSplitPane>

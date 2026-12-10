@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-test('the team row opens its titled detail and the fullscreen editor saves a team name and team-only branding', async ({ page }) => {
+test('the team row opens its titled detail and team and club branding are edited in their own scope', async ({ page }) => {
   const club = {
     id: 'club', name: 'Dornbirn Lions', slug: 'lions', sportCode: 'basketball',
     actions: ['club.update'], teamActions: ['team.create'],
@@ -29,7 +29,10 @@ test('the team row opens its titled detail and the fullscreen editor saves a tea
       userId: 'manager', systemAdmin: false,
       clubRoles: [{ clubId: club.id, clubName: club.name, role: 'manager' }],
     });
-    if (path === '/api/v1/admin/clubs/club') return respond(club);
+    if (path === '/api/v1/admin/clubs/club') {
+      if (request.method() === 'PUT') Object.assign(club, request.postDataJSON());
+      return respond(club);
+    }
     if (path === '/api/v1/admin/clubs/club/teams') return respond({ items: [team] });
     if (path === '/api/v1/sport-types') return respond({ items: [{ id: 'basketball', code: 'basketball' }] });
     if (path === '/api/v1/age-groups') return respond({ items: [group] });
@@ -88,4 +91,29 @@ test('the team row opens its titled detail and the fullscreen editor saves a tea
   await page.getByRole('button', { name: 'Teams', exact: true }).click();
   await page.getByRole('button', { name: 'Team', exact: true }).click();
   await expect(editor.getByRole('textbox', { name: 'Teamname', exact: true })).toHaveValue(club.name);
+  await editor.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+  await expect(editor).not.toBeVisible();
+
+  await page.getByText('Einstellungen', { exact: true }).click();
+  await page.getByText('Verein', { exact: true }).click();
+  await page.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
+  const clubEditor = page.getByRole('dialog');
+  await expect(clubEditor.getByRole('img', { name: 'Logo' })).toHaveAttribute('src', '/club-logo.png');
+  const clubColors = clubEditor.locator('input[type="color"]');
+  await expect(clubColors.first()).toHaveValue('#123456');
+  await expect(clubColors.last()).toHaveValue('#654321');
+  await clubColors.first().fill('#336699');
+  await clubColors.last().fill('#663399');
+  await clubEditor.locator('input[type="file"]').setInputFiles({
+    name: 'club.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64'),
+  });
+  await expect(clubEditor.getByRole('img', { name: 'Logo' })).toHaveAttribute('src', /^data:image\/(png|webp);base64,/);
+  const clubSaved = page.waitForRequest((request) =>
+    new URL(request.url()).pathname === '/api/v1/admin/clubs/club' && request.method() === 'PUT');
+  await clubEditor.getByRole('button', { name: 'Speichern', exact: true }).click();
+  expect((await clubSaved).postDataJSON()).toMatchObject({
+    logoUrl: expect.stringMatching(/^data:image\/(png|webp);base64,/),
+    primaryColor: '#336699', secondaryColor: '#663399',
+  });
+  await expect(clubEditor).not.toBeVisible();
 });

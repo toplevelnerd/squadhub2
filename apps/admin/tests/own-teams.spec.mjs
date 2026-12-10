@@ -17,6 +17,20 @@ test('the team row opens its titled detail and team and club branding are edited
     ageGroupId: group.id, teamName: '', titlePrefix: null, titleSuffix: null,
     titleOverride: null, shortNameOverride: null,
     branding: { logoMode: 'inherit', primaryColorMode: 'inherit', secondaryColorMode: 'inherit' },
+    competitionEntries: {
+      canEdit: true,
+      seasons: [
+        { id: 'current', label: 'Aktuelle Saison', startsOn: '2000-01-01', endsOn: '2100-01-01', timezone: 'Europe/Vienna' },
+        { id: 'past', label: 'Frühere Saison', startsOn: '1900-01-01', endsOn: '2000-01-01', timezone: 'Europe/Vienna' },
+      ],
+      options: [
+        { competitionSeasonId: 'league', seasonId: 'current', federationId: 'oebb', name: 'Liga', selected: true },
+        { competitionSeasonId: 'cup', seasonId: 'current', federationId: 'oebb', name: 'Cup', selected: false },
+        { competitionSeasonId: 'tournament', seasonId: 'current', federationId: null, name: 'Turnier', selected: false },
+        { competitionSeasonId: 'other', seasonId: 'current', federationId: 'other', name: 'Anderer Verband', selected: false },
+        { competitionSeasonId: 'old-cup', seasonId: 'past', federationId: 'oebb', name: 'Alter Cup', selected: true },
+      ],
+    },
   };
 
   await page.addInitScript(() => localStorage.setItem('squadhub2.locale', 'de'));
@@ -41,6 +55,10 @@ test('the team row opens its titled detail and team and club branding are edited
       const change = request.postDataJSON();
       if (change.teamName === club.name) {
         return route.fulfill({ status: 409, json: { error: { code: 'TEAM_NAME_EXISTS' } } });
+      }
+      for (const entry of change.competitionEntryChanges ?? []) {
+        draft.competitionEntries.options.find((option) => option.competitionSeasonId === entry.competitionSeasonId).selected =
+          entry.selected;
       }
       team = { ...team, name: change.titleOverride, shortName: change.shortNameOverride };
       return respond(team);
@@ -70,6 +88,18 @@ test('the team row opens its titled detail and team and club branding are edited
   await expect(teamName).toHaveValue(club.name);
   await teamName.fill('Dornbirn Lions MU16 Roar');
   await expect(editor.getByRole('alert')).toHaveCount(0);
+  const league = editor.getByRole('button', { name: 'Liga', exact: true });
+  const cup = editor.getByRole('button', { name: 'Cup', exact: true });
+  const tournament = editor.getByRole('button', { name: 'Turnier', exact: true });
+  await expect(league).toHaveAttribute('aria-pressed', 'true');
+  await expect(editor.getByRole('button', { name: 'Anderer Verband' })).toHaveCount(0);
+  await expect(editor.getByRole('button', { name: 'Alter Cup' })).toHaveCount(0);
+  await league.click();
+  await cup.focus();
+  await cup.press('Space');
+  await tournament.click();
+  await expect(cup).toHaveAttribute('aria-pressed', 'true');
+  await expect(tournament).toHaveAttribute('aria-pressed', 'true');
   await editor.getByRole('textbox', { name: 'Kurzname', exact: true }).fill('Lions Roar');
   await editor.locator('input[type="color"]').first().fill('#224466');
   const png = await page.evaluate(() => {
@@ -88,6 +118,11 @@ test('the team row opens its titled detail and team and club branding are edited
   expect((await saved).postDataJSON()).toMatchObject({
     teamName: 'Dornbirn Lions MU16 Roar', titleOverride: 'Dornbirn Lions MU16 Roar',
     shortNameOverride: 'Lions Roar', titlePrefix: null, titleSuffix: null,
+    competitionEntryChanges: [
+      { competitionSeasonId: 'league', selected: false },
+      { competitionSeasonId: 'cup', selected: true },
+      { competitionSeasonId: 'tournament', selected: true },
+    ],
     branding: {
       logoMode: 'override', logoUrl: expect.stringMatching(/^data:image\/(png|webp);base64,/),
       primaryColorMode: 'override', primaryColor: '#224466',
@@ -96,6 +131,12 @@ test('the team row opens its titled detail and team and club branding are edited
   });
   await expect(editor).not.toBeVisible();
   await expect(page.getByRole('heading', { name: 'Dornbirn Lions MU16 Roar', level: 1 })).toBeVisible();
+  await page.getByRole('button', { name: 'Team bearbeiten', exact: true }).click();
+  await expect(league).toHaveAttribute('aria-pressed', 'false');
+  await expect(cup).toHaveAttribute('aria-pressed', 'true');
+  await expect(tournament).toHaveAttribute('aria-pressed', 'true');
+  await editor.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+  await expect(editor).not.toBeVisible();
   await page.getByRole('button', { name: 'Teams', exact: true }).click();
   await page.getByRole('button', { name: 'Team', exact: true }).click();
   await expect(editor.getByRole('textbox', { name: 'Teamname', exact: true })).toHaveValue(club.name);

@@ -1,4 +1,5 @@
 import { getAccessToken } from './auth.js';
+import type { Season } from './gamesApi.js';
 
 export interface Page<T> {
   items: T[];
@@ -68,6 +69,21 @@ export interface TeamDraft {
     primaryColor: string;
     secondaryColorMode: InheritanceMode;
     secondaryColor: string;
+  };
+}
+
+export interface TeamEntryChange {
+  competitionSeasonId: string;
+  selected: boolean;
+}
+
+export interface TeamEditorData extends TeamDraft {
+  id: string;
+  clubId: string;
+  competitionEntries?: {
+    canEdit: boolean;
+    seasons: Season[];
+    options: (TeamEntryChange & { seasonId: string; name: string; federationId: string | null })[];
   };
 }
 
@@ -156,9 +172,12 @@ export const catalogApi = {
   createTeam: (clubId: string, input: TeamDraft) =>
     request<Team>(`/api/v1/admin/clubs/${encodeURIComponent(clubId)}/teams`, 'POST', normalizeTeamDraft(input)),
   getTeamEditor: (id: string) =>
-    request<TeamDraft & { id: string; clubId: string }>(
+    request<TeamEditorData>(
       `/api/v1/admin/teams/${encodeURIComponent(id)}`,
     ),
-  saveTeam: (id: string, input: TeamDraft) =>
-    request<Team>(`/api/v1/admin/teams/${encodeURIComponent(id)}`, 'PUT', normalizeTeamDraft(input)),
+  saveTeam: (id: string, input: TeamDraft, competitionEntryChanges: TeamEntryChange[]) =>
+    request<Team>(`/api/v1/admin/teams/${encodeURIComponent(id)}`, 'PUT', {
+      ...normalizeTeamDraft(input),
+      ...(competitionEntryChanges.length ? { competitionEntryChanges } : {}),
+    }),
 };

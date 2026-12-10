@@ -1,6 +1,7 @@
 import { AgeGroupRuleError, type AgeGroupUsage } from '../domain/ageGroupRules.js';
 import type { Pool, PoolClient } from 'pg';
 import {
+  getAllowedActions,
   requireAction,
   type Actor,
   type Action,
@@ -10,6 +11,7 @@ import {
 } from '../authorization/policy.js';
 import type { PublicClub, PublicTeam } from '../repositories/catalogRepository.js';
 import { createCatalogRepository } from '../repositories/catalogRepository.js';
+import { createGamesRepository, setTeamEntry, type TeamEntryChange } from '../repositories/gamesRepository.js';
 
 export interface ClubInput {
   name: string;
@@ -54,10 +56,17 @@ export interface TeamInput {
   };
 }
 
+type GamesRepository = ReturnType<typeof createGamesRepository>;
+
 export interface TeamEditor extends TeamInput {
   variantCode: string;
   id: string;
   clubId: string;
+  competitionEntries: {
+    canEdit: boolean;
+    seasons: Awaited<ReturnType<GamesRepository['listSeasons']>>;
+    options: Awaited<ReturnType<GamesRepository['listTeamCompetitionOptions']>>;
+  };
 }
 
 export interface CatalogMutationService {
@@ -73,7 +82,7 @@ export interface CatalogMutationService {
   updateClub(actor: Actor, clubId: string, input: ClubInput): Promise<PublicClub | null>;
   setClubPublication(actor: Actor, clubId: string, published: boolean): Promise<PublicClub | null>;
   createTeam(actor: Actor, clubId: string, input: TeamInput): Promise<PublicTeam>;
-  updateTeam(actor: Actor, teamId: string, input: TeamInput): Promise<PublicTeam | null>;
+  updateTeam(actor: Actor, teamId: string, input: TeamInput, entries?: TeamEntryChange[]): Promise<PublicTeam | null>;
 }
 
 function roleLookup(client: Pick<Pool, 'query'>): MembershipLookup {
@@ -90,6 +99,7 @@ function roleLookup(client: Pick<Pool, 'query'>): MembershipLookup {
 
 export function createCatalogMutationService(pool: Pool): CatalogMutationService {
   const publicCatalog = createCatalogRepository(pool);
+  const games = createGamesRepository(pool);
 
   async function transact<T>(
     actor: Actor,
@@ -268,6 +278,7 @@ export function createCatalogMutationService(pool: Pool): CatalogMutationService
     async getTeamEditor(actor, teamId) {
       const result = await pool.query<{
         id: string; club_id: string; age_group_id: string; variant_code: string;
+        sport_code: string;
         title_prefix: string | null; title_suffix: string | null;
         title_override: string | null; short_name_override: string | null;
         logo_mode: 'inherit' | 'override' | 'clear' | null; logo_url: string | null;
@@ -279,14 +290,20 @@ export function createCatalogMutationService(pool: Pool): CatalogMutationService
         `SELECT t.id, t.club_id, t.age_group_id, t.variant_code, t.title_prefix,
           t.title_suffix, t.title_override, t.short_name_override,
           tb.logo_mode, tb.logo_url, tb.primary_color_mode, tb.primary_color,
-          tb.secondary_color_mode, tb.secondary_color
-         FROM teams t LEFT JOIN team_branding_overrides tb ON tb.team_id = t.id
+          tb.secondary_color_mode, tb.secondary_color, sp.code AS sport_code
+         FROM teams t JOIN clubs c ON c.id = t.club_id JOIN sport_types sp ON sp.id = c.sport_type_id
+         LEFT JOIN team_branding_overrides tb ON tb.team_id = t.id
          WHERE t.id = $1`,
         [teamId],
       );
       const row = result.rows[0];
       if (!row) return null;
       await requireAction(actor, 'team.update', { type: 'team', id: teamId, clubId: row.club_id }, roleLookup(pool));
+      const [seasons, options, actions] = await Promise.all([
+        games.listSeasons(row.sport_code),
+        games.listTeamCompetitionOptions(teamId),
+        getAllowedActions(actor, { type: 'game', id: null, clubId: row.club_id }, roleLookup(pool)),
+      ]);
       return {
         id: row.id, clubId: row.club_id,
         ageGroupId: row.age_group_id,
@@ -294,6 +311,7 @@ export function createCatalogMutationService(pool: Pool): CatalogMutationService
         variantCode: row.variant_code,
         titlePrefix: row.title_prefix, titleSuffix: row.title_suffix,
         titleOverride: row.title_override, shortNameOverride: row.short_name_override,
+        competitionEntries: { seasons, options, canEdit: actions.includes('game.create') },
         branding: {
           logoMode: row.logo_mode ?? 'inherit',
           logoUrl: row.logo_url,
@@ -380,21 +398,30 @@ export function createCatalogMutationService(pool: Pool): CatalogMutationService
       if (!team) throw new Error('Team missing after insert');
       return team;
     },
-    async updateTeam(actor, teamId, input) {
+    async updateTeam(actor, teamId, input, entries = []) {
       const updated = await (async () => {
         const client = await pool.connect();
         try {
           await client.query('BEGIN');
           const existing = await client.query<{
-            id: string; club_id: string; age_group_id: string; variant_code: string;
-          }>('SELECT id, club_id, age_group_id, variant_code FROM teams WHERE id = $1 FOR UPDATE', [teamId]);
+            id: string; club_id: string; age_group_id: string; variant_code: string; is_active: boolean;
+          }>('SELECT id, club_id, age_group_id, variant_code, is_active FROM teams WHERE id = $1 FOR UPDATE', [teamId]);
           const previous = existing.rows[0];
           if (!previous) {
             await client.query('COMMIT');
             return false;
           }
           await requireAction(actor, 'team.update', { type: 'team', id: teamId, clubId: previous.club_id }, roleLookup(client));
+          if (entries.length) {
+            await requireAction(actor, 'game.create', { type: 'game', id: null, clubId: previous.club_id }, roleLookup(client));
+            if (!previous.is_active && entries.some((entry) => entry.selected)) {
+              throw Object.assign(new Error('Inactive teams cannot enter a competition'), { code: '23514' });
+            }
+          }
           if (input.ageGroupId !== previous.age_group_id) await requireOfficialGroup(client, input.ageGroupId);
+          for (const entry of entries.filter((entry) => !entry.selected)) {
+            await setTeamEntry(client, teamId, entry);
+          }
           await client.query(
             `UPDATE teams SET age_group_id = $2, variant_code = $3, title_prefix = $4,
                title_suffix = $5, title_override = $6, short_name_override = $7,
@@ -403,7 +430,11 @@ export function createCatalogMutationService(pool: Pool): CatalogMutationService
               input.titleSuffix, input.titleOverride, input.shortNameOverride],
           );
           await setTeamBranding(client, teamId, input);
-          await audit(client, actor, 'team.update', 'team', teamId, previous.club_id, previous, input);
+          for (const entry of entries.filter((entry) => entry.selected)) {
+            await setTeamEntry(client, teamId, entry);
+          }
+          await audit(client, actor, 'team.update', 'team', teamId, previous.club_id, previous,
+            entries.length ? { ...input, competitionEntryChanges: entries } : input);
           await client.query('COMMIT');
           return true;
         } catch (error) {

@@ -169,6 +169,54 @@ describe('secured catalog maintenance', () => {
     expect(Number(audit.rows[0].count)).toBeGreaterThanOrEqual(4);
   });
 
+  it('updates own team entries together with the team and preserves entries on unauthorized or invalid saves', async () => {
+    const service = createCatalogMutationService(pool);
+    const draft = teamInput(ageGroupId, 'Entries test');
+    const team = await service.createTeam(manager, clubId, draft);
+    const season = (await pool.query<{ id: string }>(
+      'INSERT INTO seasons (sport_type_id,code,label,starts_on,ends_on) VALUES ($1,$2,$3,$4,$5) RETURNING id',
+      [sportId, crypto.randomUUID(), 'Entries test', '2035-01-01', '2036-01-01'],
+    )).rows[0].id;
+    try {
+      const { rows: editions } = await pool.query<{ id: string }>(`
+        WITH competitions_for_test AS (
+          INSERT INTO competitions (sport_type_id, name, kind, federation_id)
+          VALUES ($1,'Entries league','league',$3), ($1,'Entries cup','cup',$3)
+          RETURNING id
+        )
+        INSERT INTO competition_seasons (competition_id, season_id)
+        SELECT id, $2 FROM competitions_for_test RETURNING id
+      `, [sportId, season, federationId]);
+      const entries = editions.map(({ id }) => ({ competitionSeasonId: id, selected: true }));
+      await expect(service.updateTeam(editor, team.id, draft, entries))
+        .rejects.toMatchObject({ code: 'ACCESS_DENIED' });
+      await service.updateTeam(manager, team.id, draft, entries);
+      const initial = await service.getTeamEditor(manager, team.id);
+      expect(initial?.competitionEntries.options.filter((option) => option.seasonId === season))
+        .toEqual(expect.arrayContaining(entries.map((entry) => expect.objectContaining(entry))));
+      expect((await service.getTeamEditor(editor, team.id))?.competitionEntries.canEdit).toBe(false);
+
+      const removal = { ...entries[0], selected: false };
+      await expect(service.updateTeam(manager, team.id, { ...draft, teamName: 'Rolled back' }, [
+        removal, { competitionSeasonId: crypto.randomUUID(), selected: true },
+      ])).rejects.toMatchObject({ code: '23503' });
+      const unchanged = await service.getTeamEditor(manager, team.id);
+      expect(unchanged?.teamName).toBe(draft.teamName);
+      expect(unchanged?.competitionEntries.options.filter((option) => option.seasonId === season))
+        .toEqual(initial?.competitionEntries.options.filter((option) => option.seasonId === season));
+      await service.updateTeam(manager, team.id, draft, [removal]);
+      expect((await service.getTeamEditor(manager, team.id))?.competitionEntries.options)
+        .toEqual(expect.arrayContaining([expect.objectContaining(removal), expect.objectContaining(entries[1])]));
+    } finally {
+      const { rows } = await pool.query<{ competition_id: string }>(
+        'DELETE FROM competition_seasons WHERE season_id=$1 RETURNING competition_id', [season],
+      );
+      await pool.query('DELETE FROM competitions WHERE id=ANY($1::uuid[])', [rows.map((row) => row.competition_id)]);
+      await pool.query('DELETE FROM seasons WHERE id=$1', [season]);
+      await pool.query('DELETE FROM teams WHERE id=$1', [team.id]);
+    }
+  });
+
   it('checks bearer identity and resource permissions on HTTP writes', async () => {
     const catalog = createCatalogMutationService(pool);
     const auth: AdminAuthentication = {

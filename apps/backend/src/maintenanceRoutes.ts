@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { authenticateRequest, type AdminAuthentication } from './authorization/authService.js';
 import type { CatalogMutationService } from './services/catalogMutationService.js';
+import { TeamEntryInUseError } from './repositories/gamesRepository.js';
 import { mcpTool } from './mcp/tools.js';
 
 const uuid = z.uuid();
@@ -52,10 +53,21 @@ const teamDraftSchema = z.strictObject({
   shortNameOverride: nullableText,
   branding: brandedValue,
 });
-const teamSchema = teamDraftSchema.transform(({ teamName, variantCode, ...input }) => ({
-  ...input,
-  teamName: teamName ?? variantCode ?? '',
-}));
+function withTeamName<T extends { teamName?: string | undefined; variantCode?: string | undefined }>(
+  { teamName, variantCode, ...input }: T,
+) {
+  return {
+    ...input,
+    teamName: teamName ?? variantCode ?? '',
+  };
+}
+const teamSchema = teamDraftSchema.transform(withTeamName);
+const updateTeamDraftSchema = teamDraftSchema.extend({
+  competitionEntryChanges: z.array(z.strictObject({
+    competitionSeasonId: uuid,
+    selected: z.boolean(),
+  })).refine((entries) => new Set(entries.map((entry) => entry.competitionSeasonId)).size === entries.length).optional(),
+});
 
 const ageGroupsQuery = z.object({ sportTypeId: uuid, federationId: uuid.optional(), includeInactive: z.enum(['true', 'false']).optional() });
 const ageGroupDraft = z.strictObject({
@@ -187,13 +199,20 @@ export function registerMaintenanceRoutes(
   });
 
   app.put<{ Params: { id: string } }>('/api/v1/admin/teams/:id', mcpTool(
-    'update_team', 'Update a team by team UUID.', { body: teamDraftSchema },
+    'update_team', 'Update a team and optionally its competition season entries by team UUID.', { body: updateTeamDraftSchema },
   ), async (request, reply) => {
     const actor = await authenticateRequest(auth, request);
     const id = uuid.parse(request.params.id);
-    const input = teamSchema.parse(request.body);
-    const team = await catalog.updateTeam(actor, id, input);
-    if (!team) return reply.status(404).send({ error: { code: 'TEAM_NOT_FOUND' } });
-    return team;
+    const { competitionEntryChanges, ...draft } = updateTeamDraftSchema.parse(request.body);
+    try {
+      const team = await catalog.updateTeam(actor, id, withTeamName(draft), competitionEntryChanges);
+      if (!team) return reply.status(404).send({ error: { code: 'TEAM_NOT_FOUND' } });
+      return team;
+    } catch (error) {
+      if (error instanceof TeamEntryInUseError) {
+        return reply.status(409).send({ error: { code: 'COMPETITION_PARTICIPANT_IN_USE' } });
+      }
+      throw error;
+    }
   });
 }

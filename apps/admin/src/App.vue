@@ -27,7 +27,7 @@ import SeasonsManager from './components/SeasonsManager.vue';
 import PlayerRequests from './components/PlayerRequests.vue';
 import PlayerTeamHistory from './components/PlayerTeamHistory.vue';
 import CoachesManager from './components/CoachesManager.vue';
-import { ApiError, catalogApi, type ClubRecord, type TeamRecord, type ClubDraft, type TeamDraft, type SportType, type AgeGroup } from './services/catalogApi.js';
+import { ApiError, catalogApi, type ClubRecord, type TeamRecord, type ClubDraft, type TeamDraft, type TeamEntryChange, type TeamEditorData, type SportType, type AgeGroup } from './services/catalogApi.js';
 import {
   authProfile, authError, authLoading, signIn, signOut, initializeAuth,
   isAuthConfigured, refreshClubRoles, usesGoogleLogin, type AdminProfile,
@@ -61,8 +61,9 @@ const clubModalOpen = ref(false);
 const editedClub = ref<ClubRecord | null>(null);
 const teamModalOpen = ref(false);
 const teamNameError = ref('');
+const teamCompetitionError = ref('');
 const editedTeam = ref<string | null>(null);
-const teamInitial = ref<TeamDraft | null>(null);
+const teamInitial = ref<TeamEditorData | null>(null);
 const toast = ref('');
 const refreshVersion = ref(0);
 async function refreshWorkspace() {
@@ -366,20 +367,22 @@ async function showTeamEditor(team: TeamRecord | null) {
   try {
     teamInitial.value = team ? await catalogApi.getTeamEditor(team.id) : null;
     teamNameError.value = '';
+    teamCompetitionError.value = '';
     teamModalOpen.value = true;
   } catch (cause) {
     toast.value = cause instanceof Error ? cause.message : t('ui.teamsLoadFailed');
   }
 }
 
-async function saveTeam(draft: TeamDraft) {
+async function saveTeam(draft: TeamDraft, entries: TeamEntryChange[]) {
   const clubId = activeClubId.value;
   if (!clubId) return;
   teamNameError.value = '';
+  teamCompetitionError.value = '';
   saving.value = true;
   try {
     if (editedTeam.value) {
-      await catalogApi.saveTeam(editedTeam.value, draft);
+      await catalogApi.saveTeam(editedTeam.value, draft, entries);
     } else {
       await catalogApi.createTeam(clubId, draft);
     }
@@ -389,6 +392,10 @@ async function saveTeam(draft: TeamDraft) {
   } catch (cause) {
     if (cause instanceof ApiError && cause.code === 'TEAM_NAME_EXISTS') {
       teamNameError.value = t('ui.teamNameExists');
+    } else if (cause instanceof ApiError && cause.code === 'COMPETITION_PARTICIPANT_IN_USE') {
+      teamCompetitionError.value = t('ui.teamCompetitionInUse');
+    } else if (entries.length && cause instanceof ApiError && cause.code === 'INVALID_RELATION') {
+      teamCompetitionError.value = t('ui.teamCompetitionUnavailable');
     } else {
       toast.value = cause instanceof Error ? cause.message : t('ui.teamSaveFailed');
     }
@@ -758,7 +765,9 @@ onUnmounted(() => {
         <TeamEditor :is-open="teamModalOpen" :is-new="!editedTeam" :initial="teamInitial" :club="activeClub"
           :team="teams.find((team) => team.id === editedTeam) ?? null"
           :age-groups="ageGroups" :saving="saving" :name-error="teamNameError"
-          @dismiss="teamModalOpen = false" @clear-name-error="teamNameError = ''" @save="saveTeam" />
+          :competition-error="teamCompetitionError"
+          @dismiss="teamModalOpen = false" @clear-name-error="teamNameError = ''"
+          @clear-competition-error="teamCompetitionError = ''" @save="saveTeam" />
         <IonToast :is-open="!!toast" :message="toast" :duration="3000" @didDismiss="toast = ''" />
       </IonPage>
     </IonSplitPane>

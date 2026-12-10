@@ -1,7 +1,7 @@
 import type { Pool, PoolClient } from 'pg';
 import { AuthorizationError, requireAction, type Actor, type MembershipLookup } from '../authorization/policy.js';
 import { GameScoreError, validateGameScore, type GameScore } from '../domain/scoreRules.js';
-import { competitionPhaseTargets, createGamesRepository, type CompetitionPhaseTarget } from '../repositories/gamesRepository.js';
+import { competitionPhaseTargets, createGamesRepository, setTeamEntry, type CompetitionPhaseTarget } from '../repositories/gamesRepository.js';
 import type { CompetitionPhaseInput } from '../statisticsQuery.js';
 
 export interface GameDraft extends GameScore {
@@ -234,10 +234,7 @@ export function createGameMutationService(pool: Pool, memberships: MembershipLoo
         if (!result.rows[0]) return false;
         await requireAction(actor, 'game.create',
           { type: 'game', id: null, clubId: result.rows[0].club_id }, memberships);
-        await client.query(
-          'INSERT INTO team_entries (competition_season_id,team_id) VALUES ($1,$2)' +
-          ' ON CONFLICT DO NOTHING', [competitionSeasonId, teamId],
-        );
+        await setTeamEntry(client, teamId, { competitionSeasonId, selected: true });
         return true;
       });
     },
@@ -272,13 +269,7 @@ export function createGameMutationService(pool: Pool, memberships: MembershipLoo
             'SELECT 1 FROM teams WHERE id=$1 AND club_id=$2 AND (NOT $3::boolean OR is_active) FOR SHARE',
             [teamId, clubId, selected]);
           if (!own.rowCount) return false;
-          if (selected) {
-            await client.query('INSERT INTO team_entries (competition_season_id,team_id) VALUES ($1,$2) ' +
-              'ON CONFLICT DO NOTHING', [editionId, teamId]);
-          } else {
-            await client.query('DELETE FROM team_entries WHERE competition_season_id=$1 AND team_id=$2',
-              [editionId, teamId]);
-          }
+          await setTeamEntry(client, teamId, { competitionSeasonId: editionId, selected });
         }
         return true;
       });

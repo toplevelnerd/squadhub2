@@ -3,7 +3,7 @@ import type { Pool } from 'pg';
 import { z } from 'zod';
 import { authenticateRequest, type AdminAuthentication } from './authorization/authService.js';
 import { AuthorizationError, requireAction } from './authorization/policy.js';
-import { createGamesRepository } from './repositories/gamesRepository.js';
+import { createGamesRepository, TeamEntryInUseError } from './repositories/gamesRepository.js';
 import { registerOpponentRoutes } from './opponentRoutes.js';
 import { createGameMutationService } from './services/gamesService.js';
 import { mcpTool } from './mcp/tools.js';
@@ -356,7 +356,7 @@ export function registerGamesRoutes(app: FastifyInstance, pool: Pool, auth: Admi
       return saved ? { teamId, kind, selected } :
         reply.status(404).send({ error: { code: 'COMPETITION_PARTICIPANT_NOT_AVAILABLE' } });
     } catch (error) {
-      if (!selected && kind === 'own' && (error as { code?: string }).code === '23503') {
+      if (error instanceof TeamEntryInUseError) {
         return reply.status(409).send({ error: { code: 'COMPETITION_PARTICIPANT_IN_USE',
           message: 'A team with games in this competition cannot be removed.' } });
       }

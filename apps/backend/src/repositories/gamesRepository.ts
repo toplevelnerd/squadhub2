@@ -1,4 +1,4 @@
-import type { Pool, QueryResultRow } from 'pg';
+import type { Pool, PoolClient, QueryResultRow } from 'pg';
 import { defaultResultFormat, type ResultFormat, type ResultRuling } from '../domain/scoreRules.js';
 import { aggregateTeamResults, type CompletedGame } from '../domain/teamResults.js';
 import type { CompetitionPhaseInput, StatisticsScope } from '../statisticsQuery.js';
@@ -9,6 +9,31 @@ export const competitionPhaseTargets = {
   competition: { table: 'competition_phase_templates', ownerColumn: 'competition_id' },
 } as const;
 export type CompetitionPhaseTarget = keyof typeof competitionPhaseTargets;
+
+export interface TeamEntryChange {
+  competitionSeasonId: string;
+  selected: boolean;
+}
+
+export class TeamEntryInUseError extends Error {}
+
+export async function setTeamEntry(client: PoolClient, teamId: string, change: TeamEntryChange) {
+  const { competitionSeasonId, selected } = change;
+  if (selected) {
+    await client.query(
+      'INSERT INTO team_entries (competition_season_id,team_id) VALUES ($1,$2) ON CONFLICT DO NOTHING',
+      [competitionSeasonId, teamId],
+    );
+    return;
+  }
+  try {
+    await client.query('DELETE FROM team_entries WHERE competition_season_id=$1 AND team_id=$2',
+      [competitionSeasonId, teamId]);
+  } catch (error) {
+    if ((error as { code?: string }).code === '23503') throw new TeamEntryInUseError();
+    throw error;
+  }
+}
 
 export interface GamesFilter {
   limit: number;
@@ -218,6 +243,23 @@ export function createGamesRepository(pool: Pick<Pool, 'query'>) {
         teamId: r.team_id, clubId: r.club_id,
         teamName: r.team_name, ageGroupLabel: r.age_group_label,
       }));
+    },
+    async listTeamCompetitionOptions(teamId: string) {
+      const result = await pool.query<{
+        competitionSeasonId: string; seasonId: string; name: string; federationId: string | null;
+        selected: boolean;
+      }>(`
+        SELECT cs.id AS "competitionSeasonId", cs.season_id AS "seasonId",
+          coalesce(cs.name,c.name) AS name, c.federation_id AS "federationId",
+          e.team_id IS NOT NULL AS selected
+        FROM teams t JOIN clubs club ON club.id=t.club_id
+        JOIN competitions c ON c.sport_type_id=club.sport_type_id
+        JOIN competition_seasons cs ON cs.competition_id=c.id
+        LEFT JOIN team_entries e ON e.competition_season_id=cs.id AND e.team_id=t.id
+        WHERE t.id=$1 AND (t.is_active OR e.team_id IS NOT NULL)
+        ORDER BY c.name, cs.id
+      `, [teamId]);
+      return result.rows;
     },
     async listOpponentEntries(editionId: string, ownerClubId: string) {
       const result = await pool.query<{

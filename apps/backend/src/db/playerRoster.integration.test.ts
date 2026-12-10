@@ -196,6 +196,7 @@ describe('roster service permissions', () => {
         [data.player, [data.home, data.other]]);
       await client.query('DELETE FROM player_team_memberships WHERE player_id=$1', [data.player]);
       await client.query('DELETE FROM player_home_club_periods WHERE player_id=$1', [data.player]);
+      await client.query('DELETE FROM opponent_clubs WHERE owner_club_id = ANY($1::uuid[])', [[data.home, data.other]]);
       await client.query('DELETE FROM players WHERE id=$1', [data.player]);
       await client.query('DELETE FROM teams WHERE id = ANY($1::uuid[])',
         [[data.homeTeam, data.otherTeam]]);
@@ -274,5 +275,26 @@ describe('roster service permissions', () => {
     const reader = createPlayersRepository(pool);
     expect(await reader.listRoster(data.homeTeam, data.season, false))
       .toMatchObject([{ playerId: data.player, primary: true }]);
+  });
+  it('stores a local loan club, preserves it for old clients and rejects clubs from other tenants', async () => {
+    const service = createPlayerService(pool, memberships);
+    const result = await pool.query<{ id: string; owner_club_id: string }>(
+      "INSERT INTO opponent_clubs (owner_club_id,name) VALUES ($1,'Gastverein'),($2,'Anderer Verein') " +
+      'RETURNING id,owner_club_id', [data.home, data.other],
+    );
+    const local = result.rows.find((row) => row.owner_club_id === data.home)!;
+    const foreign = result.rows.find((row) => row.owner_club_id === data.other)!;
+    const draft = {
+      firstName: 'Pat', lastName: 'Example', birthDate: null, nationality: null,
+      portraitUrl: null, email: null, phone: null, biography: null, published: false,
+    };
+    await expect(service.updatePlayer(manager, data.player, { ...draft, loanHomeClubId: foreign.id }))
+      .rejects.toMatchObject({ code: 'LOAN_HOME_CLUB_NOT_FOUND' });
+    await expect(service.updatePlayer(manager, data.player, { ...draft, loanHomeClubId: local.id }))
+      .resolves.toMatchObject({ homeClubId: data.home, loanHomeClubId: local.id });
+    await expect(service.updatePlayer(manager, data.player, draft))
+      .resolves.toMatchObject({ loanHomeClubId: local.id });
+    await expect(service.updatePlayer(manager, data.player, { ...draft, loanHomeClubId: null }))
+      .resolves.toMatchObject({ loanHomeClubId: null });
   });
 });

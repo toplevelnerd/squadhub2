@@ -1,9 +1,11 @@
 import { test, expect } from '@playwright/test';
 
 const profile = (id, firstName = 'Anna') => ({ id, firstName, lastName: 'Muster', homeClubId: 'club',
-  birthDate: null, nationality: null, portraitUrl: null, email: null, phone: null, biography: null, published: false });
+  loanHomeClubId: null, birthDate: null, nationality: null, portraitUrl: null, email: null, phone: null, biography: null, published: false });
 const playerEditor = (page) => page.locator('ion-modal.fullscreen-player-profile');
 const field = (editor, name) => editor.locator(`ion-input[label="${name}"] input`);
+const assignmentEditor = (page) => page.locator('ion-modal.roster-assignment-editor');
+const openAssignment = (page) => page.getByRole('button', { name: 'Spieler zum Saisonkader hinzufügen', exact: true }).click();
 const save = (page) => playerEditor(page).getByRole('button', { name: 'Spieler speichern', exact: true });
 
 async function setup(page, { failAssignment = false, role = 'manager', empty = false, failAgeRules = false } = {}) {
@@ -24,6 +26,9 @@ async function setup(page, { failAssignment = false, role = 'manager', empty = f
     ] });
     if (url.pathname.endsWith('/roster-age-rules')) return failAgeRules
       ? respond({ error: { code: 'TEMPORARY_FAILURE' } }, 503) : respond({ items: [] });
+    if (url.pathname.endsWith('/opponents')) return respond({ items: [
+      { id: 'loan-club', name: 'Gastverein', active: true, teams: [] },
+    ] });
     if (url.pathname.endsWith('/roster')) return respond({ items: roster });
     if (url.pathname.endsWith('/team-history')) return respond({ items: [
       { teamId: 'team', teamName: 'Testverein U16 Pride', seasonId: 'season', seasonLabel: 'Laufende Saison', primary: false, past: false },
@@ -47,7 +52,6 @@ async function setup(page, { failAssignment = false, role = 'manager', empty = f
         jerseyNumber: body.jerseyNumber, position: body.position, portraitUrl: null, primary: false });
       return respond(body, 201);
     }
-    if (url.pathname === '/api/v1/admin/roster/requests') return respond({ requestId: 'request' }, 201);
     const player = players.find((p) => url.pathname === '/api/v1/admin/players/' + p.id);
     if (player) {
       if (req.method() === 'PUT') {
@@ -87,63 +91,76 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 1000
   });
 }
 
-test('Plus opens a blank form, creates and assigns the player; opening it again clears the form', async ({ page }) => {
-  const calls = await setup(page, { empty: true });
-  await page.getByRole('button', { name: 'Spieler anlegen', exact: true }).click();
-  const editor = playerEditor(page);
-  await expect(field(editor, 'Vorname')).toHaveValue('');
-  await expect(field(editor, 'Nachname')).toHaveValue('');
-  await field(editor, 'Vorname').fill('Chris');
-  await field(editor, 'Nachname').fill('Neu');
-  await field(editor, 'Trikotnummer').fill('0');
-  await field(editor, 'Position').fill('Center');
-  await save(page).click();
-  await expect(editor).not.toBeVisible();
-  await expect(page.getByText('Chris Neu', { exact: true })).toBeVisible();
-  expect(calls.find((c) => c.path.endsWith('/memberships')).body).toEqual({
-    playerId: 'created', teamId: 'team', seasonId: 'season', jerseyNumber: 0, position: 'Center',
-  });
-  await page.getByRole('button', { name: 'Spieler anlegen', exact: true }).click();
-  await expect(field(editor, 'Vorname')).toHaveValue('');
-  await expect(field(editor, 'Trikotnummer')).toHaveValue('');
-  await editor.getByRole('button', { name: 'Schließen', exact: true }).first().click();
-  await expect(editor).not.toBeVisible();
-});
-
-test('assignment failure keeps the form and retry reuses the created player instead of creating a duplicate', async ({ page }) => {
-  const calls = await setup(page, { failAssignment: true });
-  await page.getByRole('button', { name: 'Spieler anlegen', exact: true }).click();
-  await field(playerEditor(page), 'Vorname').fill('Chris');
-  await field(playerEditor(page), 'Nachname').fill('Neu');
-  await save(page).click();
-  await expect(playerEditor(page).getByRole('alert')).toContainText('Der Spieler wurde angelegt');
-  await expect(save(page)).toBeEnabled();
-  await save(page).click();
-  await expect(playerEditor(page)).not.toBeVisible();
-  expect(calls.filter((c) => c.method === 'POST' && c.path === '/api/v1/admin/clubs/club/players')).toHaveLength(1);
-  expect(calls.filter((c) => c.path.endsWith('/memberships'))).toHaveLength(2);
-});
-
-test('existing-player assignment stays in a separate view and returns to the clean list', async ({ page }) => {
-  const calls = await setup(page);
-  await page.getByRole('button', { name: 'Spieler anlegen', exact: true }).click();
-  await playerEditor(page).getByRole('button', { name: 'Vorhandenen Spieler zuordnen', exact: true }).click();
-  const assignment = page.locator('ion-modal.roster-assignment-editor');
-  await expect(assignment).toBeVisible();
-  await expect(playerEditor(page)).not.toBeVisible();
-  await assignment.locator('ion-select').click();
-  await page.getByRole('radio', { name: 'Ben Muster' }).click();
+async function choosePlayer(page, name) {
+  await assignmentEditor(page).locator('ion-select[label="Spieler"]').click();
+  await page.getByRole('radio', { name, exact: true }).click();
   await page.getByRole('button', { name: 'OK', exact: true }).click();
-  await assignment.getByRole('button', { name: 'Eigenen Spieler zuordnen', exact: true }).click();
-  await expect(assignment).not.toBeVisible();
-  await expect(page.getByText('Ben Muster', { exact: true })).toBeVisible();
+}
+const addPlayer = (page) => assignmentEditor(page).getByRole('button', { name: 'Spieler hinzufügen', exact: true });
+
+test('Plus opens the assignment directly and saves player, jersey and position', async ({ page }) => {
+  const calls = await setup(page);
   await expect(page.locator('ion-input')).toHaveCount(0);
-  expect(calls.find((c) => c.path.endsWith('/memberships')).body.playerId).toBe('candidate');
+  await openAssignment(page);
+  const form = assignmentEditor(page);
+  await expect(form).toBeVisible();
+  await expect(playerEditor(page)).not.toBeVisible();
+  await expect(form.locator('ion-select-option')).toHaveText(['Ben Muster']);
+  await expect(form.locator('ion-input')).toHaveCount(2);
+  await choosePlayer(page, 'Ben Muster');
+  await field(form, 'Trikotnummer').fill('0');
+  await field(form, 'Position').fill('Center');
+  await addPlayer(page).click();
+  await expect(form).not.toBeVisible();
+  const entry = page.locator('ion-item').filter({ hasText: 'Ben Muster' });
+  await expect(entry).toContainText('#0');
+  await expect(entry).toContainText('Center');
+  expect(calls.find((c) => c.path.endsWith('/memberships')).body).toEqual({
+    playerId: 'candidate', teamId: 'team', seasonId: 'season', jerseyNumber: 0, position: 'Center',
+  });
+  expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1);
+});
+
+test('assignment errors keep the selection and fields for a retry', async ({ page }) => {
+  const calls = await setup(page, { failAssignment: true });
+  await openAssignment(page);
+  await choosePlayer(page, 'Ben Muster');
+  await field(assignmentEditor(page), 'Trikotnummer').fill('22');
+  await addPlayer(page).click();
+  await expect(assignmentEditor(page).getByRole('alert')).toContainText('TEMPORARY_FAILURE');
+  await expect(field(assignmentEditor(page), 'Trikotnummer')).toHaveValue('22');
+  await addPlayer(page).click();
+  await expect(assignmentEditor(page)).not.toBeVisible();
+  expect(calls.filter((c) => c.path.endsWith('/memberships')).map((c) => c.body.jerseyNumber)).toEqual([22, 22]);
+});
+
+test('loan player switch controls the home club and saves the link in the profile', async ({ page }) => {
+  const calls = await setup(page);
+  const editor = playerEditor(page);
+  await page.getByText('Anna Muster', { exact: true }).click();
+  const loanSwitch = editor.locator('ion-toggle').filter({ hasText: 'Leihspieler' });
+  const homeClub = editor.locator('ion-select[label="Stammclub"]');
+  await expect(homeClub).toHaveCount(0);
+  await loanSwitch.click();
+  await expect(homeClub).toBeVisible();
+  await expect(save(page)).toBeDisabled();
+  await homeClub.click();
+  await page.getByRole('radio', { name: 'Gastverein', exact: true }).click();
+  await page.getByRole('button', { name: 'OK', exact: true }).click();
+  await save(page).click();
+  await expect(editor).not.toBeVisible();
+  await page.getByText('Anna Muster', { exact: true }).click();
+  await expect(homeClub).toHaveJSProperty('value', 'loan-club');
+  await loanSwitch.click();
+  await expect(homeClub).toHaveCount(0);
+  await save(page).click();
+  await expect(editor).not.toBeVisible();
+  expect(calls.filter((c) => c.method === 'PUT').map((c) => c.body.loanHomeClubId)).toEqual(['loan-club', null]);
 });
 
 test('read-only club editors can open a profile but cannot create or edit player master data', async ({ page }) => {
   const calls = await setup(page, { role: 'editor' });
-  await expect(page.getByRole('button', { name: 'Spieler anlegen', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Spieler zum Saisonkader hinzufügen', exact: true })).toHaveCount(0);
   await page.getByText('Anna Muster', { exact: true }).click();
   await expect(field(playerEditor(page), 'Vorname')).toHaveAttribute('readonly', '');
   await expect(save(page)).toHaveCount(0);
@@ -151,16 +168,15 @@ test('read-only club editors can open a profile but cannot create or edit player
 });
 
 
-test('creating in a selected past season preserves the season and targets its roster', async ({ page }) => {
-  const calls = await setup(page);
+test('assigning in a selected past season preserves the season and targets its roster', async ({ page }) => {
+  const calls = await setup(page, { empty: true });
   await page.locator('ion-select').click();
   await page.getByRole('radio', { name: 'Vergangene Saison' }).click();
   await page.getByRole('button', { name: 'OK', exact: true }).click();
-  await page.getByRole('button', { name: 'Spieler anlegen', exact: true }).click();
-  await field(playerEditor(page), 'Vorname').fill('Chris');
-  await field(playerEditor(page), 'Nachname').fill('Neu');
-  await save(page).click();
-  await expect(playerEditor(page)).not.toBeVisible();
+  await openAssignment(page);
+  await choosePlayer(page, 'Ben Muster');
+  await addPlayer(page).click();
+  await expect(assignmentEditor(page)).not.toBeVisible();
   expect(calls.find((c) => c.path.endsWith('/memberships')).body.seasonId).toBe('past');
   await expect(page.locator('ion-select').first()).toHaveJSProperty('value', 'past');
 });
@@ -176,24 +192,10 @@ test('primary-team maintenance is available inside player details only', async (
 });
 
 
-test('cross-club assignment still requests approval and never directly assigns a foreign player', async ({ page }) => {
-  const calls = await setup(page);
-  await page.getByRole('button', { name: 'Spieler anlegen', exact: true }).click();
-  await playerEditor(page).getByRole('button', { name: 'Vorhandenen Spieler zuordnen', exact: true }).click();
-  const assignment = page.locator('ion-modal.roster-assignment-editor');
-  await field(assignment, 'Fremde Spieler-ID').fill('foreign-player');
-  await assignment.getByRole('button', { name: 'Freigabe anfordern', exact: true }).click();
-  await expect(assignment).not.toBeVisible();
-  expect(calls.filter((c) => c.path.endsWith('/memberships'))).toHaveLength(0);
-  expect(calls.find((c) => c.path.endsWith('/roster/requests')).body.playerId).toBe('foreign-player');
-});
-
-test('existing-player assignment remains blocked when eligibility rules could not load', async ({ page }) => {
+test('assignment remains blocked when eligibility rules could not load', async ({ page }) => {
   const calls = await setup(page, { failAgeRules: true });
-  await page.getByRole('button', { name: 'Spieler anlegen', exact: true }).click();
-  await playerEditor(page).getByRole('button', { name: 'Vorhandenen Spieler zuordnen', exact: true }).click();
-  const assignment = page.locator('ion-modal.roster-assignment-editor');
-  await expect(assignment.getByRole('alert')).toBeVisible();
-  await expect(assignment.getByRole('button', { name: 'Eigenen Spieler zuordnen', exact: true })).toBeDisabled();
+  await openAssignment(page);
+  await expect(assignmentEditor(page).getByRole('alert')).toBeVisible();
+  await expect(addPlayer(page)).toBeDisabled();
   expect(calls.filter((c) => c.path.endsWith('/memberships'))).toHaveLength(0);
 });

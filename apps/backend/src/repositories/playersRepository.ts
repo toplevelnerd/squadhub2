@@ -10,6 +10,7 @@ export interface PlayerPublic {
   homeClubId: string;
 }
 export interface PlayerPrivate extends PlayerPublic {
+  loanHomeClubId: string | null;
   birthDate: string | null;
   nationality: string | null;
   email: string | null;
@@ -22,6 +23,7 @@ interface PlayerRow {
   biography: string | null; birth_date: string | null; nationality: string | null;
   email: string | null; phone: string | null; is_published: boolean;
   home_club_id: string;
+  loan_home_opponent_id: string | null;
 }
 const PLAYER_FROM = [
   'FROM players p',
@@ -32,7 +34,7 @@ const PLAYER_FROM = [
 const PLAYER_FIELDS = [
   'SELECT p.id, p.first_name, p.last_name, p.portrait_url, p.biography,',
   'p.birth_date::text, p.nationality, p.email, p.phone, p.is_published,',
-  'h.club_id AS home_club_id',
+  'h.club_id AS home_club_id, h.loan_home_opponent_id',
 ].join(' ');
 function publicDto(r: PlayerRow): PlayerPublic {
   return {
@@ -44,6 +46,7 @@ function privateDto(r: PlayerRow): PlayerPrivate {
   return {
     ...publicDto(r), birthDate: r.birth_date, nationality: r.nationality,
     email: r.email, phone: r.phone, published: r.is_published,
+    loanHomeClubId: r.loan_home_opponent_id,
   };
 }
 

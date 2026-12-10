@@ -27,7 +27,7 @@ import SeasonsManager from './components/SeasonsManager.vue';
 import PlayerRequests from './components/PlayerRequests.vue';
 import PlayerTeamHistory from './components/PlayerTeamHistory.vue';
 import CoachesManager from './components/CoachesManager.vue';
-import { catalogApi, type ClubRecord, type TeamRecord, type ClubDraft, type TeamDraft, type SportType, type AgeGroup } from './services/catalogApi.js';
+import { ApiError, catalogApi, type ClubRecord, type TeamRecord, type ClubDraft, type TeamDraft, type SportType, type AgeGroup } from './services/catalogApi.js';
 import {
   authProfile, authError, authLoading, signIn, signOut, initializeAuth,
   isAuthConfigured, refreshClubRoles, usesGoogleLogin,
@@ -60,6 +60,7 @@ const search = ref('');
 const clubModalOpen = ref(false);
 const editedClub = ref<ClubRecord | null>(null);
 const teamModalOpen = ref(false);
+const teamNameError = ref('');
 const editedTeam = ref<string | null>(null);
 const teamInitial = ref<TeamDraft | null>(null);
 const toast = ref('');
@@ -91,7 +92,6 @@ const canConfigureStats = computed(() => Boolean(workspaceClubId.value &&
 const rosterTeam = computed(() => teams.value.find((team) => team.id === rosterTeamId.value));
 const sectionTitle = computed(() => {
   if (!workspaceClubId.value) return 'SquadHub';
-  if (section.value === 'teams' && rosterTeam.value) return rosterTeam.value.name;
   if (section.value === 'settings') {
     if (settingsView.value === 'club') return t('ui.club');
     if (settingsView.value === 'seasons') return t('ui.seasons');
@@ -348,6 +348,7 @@ async function showTeamEditor(team: TeamRecord | null) {
   editedTeam.value = team?.id ?? null;
   try {
     teamInitial.value = team ? await catalogApi.getTeamEditor(team.id) : null;
+    teamNameError.value = '';
     teamModalOpen.value = true;
   } catch (cause) {
     toast.value = cause instanceof Error ? cause.message : t('ui.teamsLoadFailed');
@@ -357,6 +358,7 @@ async function showTeamEditor(team: TeamRecord | null) {
 async function saveTeam(draft: TeamDraft) {
   const clubId = activeClubId.value;
   if (!clubId) return;
+  teamNameError.value = '';
   saving.value = true;
   try {
     if (editedTeam.value) {
@@ -368,7 +370,11 @@ async function saveTeam(draft: TeamDraft) {
     toast.value = t('ui.teamSaved');
     await selectClub(clubId);
   } catch (cause) {
-    toast.value = cause instanceof Error ? cause.message : t('ui.teamSaveFailed');
+    if (cause instanceof ApiError && cause.code === 'TEAM_NAME_EXISTS') {
+      teamNameError.value = t('ui.teamNameExists');
+    } else {
+      toast.value = cause instanceof Error ? cause.message : t('ui.teamSaveFailed');
+    }
   } finally {
     saving.value = false;
   }
@@ -423,7 +429,8 @@ onUnmounted(() => {
         <IonHeader class="workspace-header ion-no-border">
           <IonToolbar>
             <IonButtons v-if="workspaceClubId" slot="start"><IonMenuButton /></IonButtons>
-            <IonTitle role="heading" aria-level="1">{{ sectionTitle }}</IonTitle>
+            <IonTitle :role="section === 'teams' && rosterTeam ? undefined : 'heading'"
+              :aria-level="section === 'teams' && rosterTeam ? undefined : 1">{{ sectionTitle }}</IonTitle>
             <IonButtons slot="end">
               <IonSelect class="locale-switch" interface="popover"
                 :aria-label="t('ui.language')" :value="locale"
@@ -479,13 +486,14 @@ onUnmounted(() => {
                 </IonButton>
               </div>
               <div class="team-detail-title">
-                <span class="club-mark small" :style="{ backgroundColor: rosterTeam.primaryColor ?? '#283a52' }">
+                <span aria-hidden="true" class="club-mark small" :style="{ backgroundColor: rosterTeam.primaryColor ?? '#283a52' }">
                   <img v-if="rosterTeam.logoUrl" :src="rosterTeam.logoUrl" alt="" />
                   <span v-else>{{ (rosterTeam.teamName || rosterTeam.name).slice(0, 2).toUpperCase() }}</span>
                 </span>
-                <IonButton v-if="rosterTeam.actions.includes('team.update')" fill="clear" size="small"
-                  :aria-label="t('ui.teamSettings')" :title="t('ui.teamSettings')" @click="showTeamEditor(rosterTeam)">
-                  <IonIcon :icon="pencilOutline" slot="icon-only" aria-hidden="true" />
+                <h1>{{ rosterTeam.name }}</h1>
+                <IonButton v-if="rosterTeam.actions.includes('team.update')" fill="outline" size="small"
+                  @click="showTeamEditor(rosterTeam)">
+                  {{ t('ui.teamEdit') }}
                 </IonButton>
               </div>
               <IonSegment :value="teamDetailTab" @ionChange="selectTeamDetailTab($event.detail.value)">
@@ -599,21 +607,15 @@ onUnmounted(() => {
               </div>
               <div v-if="!busy && !filteredTeams.length" class="empty">{{ t('ui.noActiveTeams') }}</div>
               <IonList v-else class="records-list">
-                <IonItem v-for="team in filteredTeams" :key="team.id" :detail="false">
-                  <div class="club-mark small" slot="start" :style="{ backgroundColor: team.primaryColor ?? '#283a52' }">
+                <IonItem v-for="team in filteredTeams" :key="team.id" button :detail="true" @click="openTeam(team.id)">
+                  <div class="club-mark small" slot="start" aria-hidden="true" :style="{ backgroundColor: team.primaryColor ?? '#283a52' }">
                     <img v-if="team.logoUrl" :src="team.logoUrl" alt="" />
                     <span v-else>{{ (team.teamName || team.name).slice(0, 2).toUpperCase() }}</span>
                   </div>
-                  <button type="button" class="team-open"
-                    :aria-label="t('ui.openTeam') + ': ' + team.name" @click="openTeam(team.id)">
-                    <span><strong>{{ team.name }}</strong>
-                      <small>{{ team.shortName }} · {{ t('ui.ageGroup') }} {{ team.ageGroupLabel }} · {{ team.federationName || t('ui.ageGroupUnassigned') }}</small></span>
-                    <IonIcon :icon="chevronForwardOutline" aria-hidden="true" />
-                  </button>
-                  <IonButton v-if="team.actions.includes('team.update')" fill="clear" size="small"
-                    slot="end" :aria-label="t('ui.edit')" @click="showTeamEditor(team)">
-                    <IonIcon :icon="pencilOutline" slot="icon-only" />
-                  </IonButton>
+                  <IonLabel class="ion-text-wrap">
+                    <h2>{{ team.name }}</h2>
+                    <p>{{ team.shortName }} · {{ t('ui.ageGroup') }} {{ team.ageGroupLabel }} · {{ team.federationName || t('ui.ageGroupUnassigned') }}</p>
+                  </IonLabel>
                 </IonItem>
               </IonList>
             </template>
@@ -721,8 +723,10 @@ onUnmounted(() => {
 
         <ClubEditor :is-open="clubModalOpen" :club="editedClub" :sports="sports"
           :saving="saving" @dismiss="clubModalOpen = false" @save="saveClub" />
-        <TeamEditor :is-open="teamModalOpen" :is-new="!editedTeam" :initial="teamInitial"
-          :age-groups="ageGroups" :saving="saving" @dismiss="teamModalOpen = false" @save="saveTeam" />
+        <TeamEditor :is-open="teamModalOpen" :is-new="!editedTeam" :initial="teamInitial" :club="activeClub"
+          :team="teams.find((team) => team.id === editedTeam) ?? null"
+          :age-groups="ageGroups" :saving="saving" :name-error="teamNameError"
+          @dismiss="teamModalOpen = false" @clear-name-error="teamNameError = ''" @save="saveTeam" />
         <IonToast :is-open="!!toast" :message="toast" :duration="3000" @didDismiss="toast = ''" />
       </IonPage>
     </IonSplitPane>
@@ -740,9 +744,9 @@ onUnmounted(() => {
   border-bottom: 1px solid var(--sh-line);
 }
 .team-detail-nav ion-button { margin: 0; --padding-start: .2rem; }
-.team-detail-title { display: flex; align-items: center; gap: .7rem; padding: .25rem 0 .55rem; }
+.team-detail-title { display: flex; align-items: center; flex-wrap: wrap; gap: .7rem; padding: .25rem 0 .55rem; }
 .team-detail-title h1 {
-  margin: 0; flex: 1; min-width: 0; font-size: clamp(1.15rem, 4.8vw, 1.7rem);
+  margin: 0; flex: 1 1 12rem; min-width: 0; font-size: clamp(1.15rem, 4.8vw, 1.7rem);
   font-weight: 780; line-height: 1.16; overflow-wrap: anywhere;
 }
 .team-detail-title ion-button { flex: 0 0 auto; }

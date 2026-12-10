@@ -84,7 +84,11 @@ export function createApp(catalog: CatalogReader, maintenance?: MaintenanceDepen
     if (error instanceof AuthorizationError) {
       return reply.status(error.status).send({ error: { code: error.code } });
     }
-    const pgCode = (error as { code?: string }).code;
+    const { code: pgCode, constraint } = error as { code?: string; constraint?: string };
+    if (pgCode === '23505' && (constraint === 'teams_club_age_group_team_name_key' ||
+        constraint === 'teams_club_id_age_group_id_variant_code_key')) {
+      return reply.status(409).send({ error: { code: 'TEAM_NAME_EXISTS' } });
+    }
     if (pgCode === '23505' || pgCode === '23P01') {
       return reply.status(409).send({ error: { code: 'CONFLICT' } });
     }

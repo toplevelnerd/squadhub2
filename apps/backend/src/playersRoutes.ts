@@ -24,6 +24,7 @@ const playerDraft = z.strictObject({
   phone: z.string().trim().max(80).nullable(),
   biography: z.string().trim().max(4000).nullable(),
   published: z.boolean(),
+  loanHomeClubId: uuid.nullable().optional(),
 });
 const memberDraft = z.strictObject({
   playerId: uuid,

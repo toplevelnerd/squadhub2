@@ -187,7 +187,7 @@ describe('secured catalog maintenance', () => {
     try {
       const url = `/api/v1/admin/clubs/${clubId}`;
       const body = {
-        name: 'Pirates 2026', shortName: 'PIR', logoUrl: null,
+        name: 'Pirates 2026', shortName: 'PIR', logoUrl: 'data:image/webp;base64,' + 'AAAA'.repeat(700),
         primaryColor: '#0000FF', secondaryColor: null,
       };
       const unauthorized = await app.inject({
@@ -198,7 +198,7 @@ describe('secured catalog maintenance', () => {
         method: 'PUT', url, headers: { authorization: 'Bearer manager' }, payload: body,
       });
       expect(accepted.statusCode).toBe(200);
-      expect(accepted.json().name).toBe('Pirates 2026');
+      expect(accepted.json()).toMatchObject({ name: body.name, logoUrl: body.logoUrl });
       const invalid = await app.inject({
         method: 'PUT', url, headers: { authorization: 'Bearer manager' }, payload: { ...body, name: '' },
       });
@@ -253,7 +253,21 @@ describe('secured catalog maintenance', () => {
         expect(pride.json()).toMatchObject({ teamName: 'Pride', name: 'Pirates 2026 U16 Pride' });
         expect(roar.statusCode).toBe(201);
         expect(roar.json()).toMatchObject({ teamName: 'Roar', name: 'Pirates 2026 U16 Roar' });
-        expect((await createNamedTeam('PRIDE')).statusCode).toBe(409);
+        const duplicate = await createNamedTeam('PRIDE');
+        expect(duplicate.statusCode).toBe(409);
+        expect(duplicate.json()).toEqual({ error: { code: 'TEAM_NAME_EXISTS' } });
+
+        const clubName = accepted.json().name as string;
+        const renameToClubName = (id: string) => app.inject({
+          method: 'PUT', url: `/api/v1/admin/teams/${id}`, headers,
+          payload: { ...teamInput(ageGroupId, clubName), titleOverride: clubName },
+        });
+        const clubNameTeam = await renameToClubName(roar.json().id);
+        expect(clubNameTeam.statusCode).toBe(200);
+        expect(clubNameTeam.json().name).toBe(clubName);
+        const rename = await renameToClubName(pride.json().id);
+        expect(rename.statusCode).toBe(409);
+        expect(rename.json()).toEqual({ error: { code: 'TEAM_NAME_EXISTS' } });
 
         const oldTeam = await app.inject({
           url: `/api/v1/admin/teams/${teamId}`, headers,
@@ -463,7 +477,7 @@ describe('authenticated MCP in PostgreSQL', () => {
       const list = await app.inject({
         method: 'POST', url: mcpPath, payload: { jsonrpc: '2.0', id: 1, method: 'tools/list' },
       });
-      expect(list.json().result.tools).toHaveLength(86);
+      expect(list.json().result.tools).toHaveLength(87);
       for (const name of ['create_opponent_team', 'update_opponent_team']) {
         expect(list.json().result.tools.find((tool: { name: string }) => tool.name === name))
           .toHaveProperty('inputSchema.properties.body.properties.ageGroupId');
@@ -472,6 +486,7 @@ describe('authenticated MCP in PostgreSQL', () => {
         expect.objectContaining({ name: 'set_competition_participant' }),
         expect.objectContaining({ name: 'create_age_group' }),
         expect.objectContaining({ name: 'update_age_group' }),
+        expect.objectContaining({ name: 'update_competition' }),
       ]));
       expect(list.json().result.tools).toEqual(expect.arrayContaining([
         expect.objectContaining({ name: 'list_roster_age_rules' }),
@@ -525,6 +540,110 @@ describe('authenticated MCP in PostgreSQL', () => {
       await app.close();
       await pool.query('DELETE FROM user_identities WHERE issuer = $1 AND subject = $2',
         [identity.issuer, identity.subject]);
+    }
+  });
+});
+
+describe('competition maintenance through HTTP and MCP', () => {
+  it('updates an existing league with current administrator rights and preserves entry constraints', async () => {
+    const administrator = await createUser(true);
+    const member = await createUser(false);
+    const origin = 'https://app.squadhub.cloud';
+    const sessions = createBrowserSessions(pool, origin);
+    const mcp = createMcpConnections(pool, origin + mcpPath);
+    const auth = createAdminAuthentication(pool, null, sessions);
+    const app = createApp(createCatalogRepository(pool, true), {
+      auth, mcp, reader: createCatalogRepository(pool), catalog: createCatalogMutationService(pool),
+      google: { sessions, oauth: {
+        origin, authorizationUrl() { return new URL('https://accounts.google.com'); },
+        async exchange() { throw new Error('Login is not part of an MCP call'); },
+      } },
+    });
+    registerGamesRoutes(app, pool, auth);
+    const league = (await pool.query<{ id: string }>(
+      "INSERT INTO competitions(sport_type_id,name,kind) VALUES ($1,'Unclassified league','league') RETURNING id",
+      [sportId],
+    )).rows[0].id;
+    let edition: string | undefined;
+    let season: string | undefined;
+    let foreignFederation: string | undefined;
+    const grants = new Map<string, { cookie: string; access: string }>();
+    try {
+      for (const actor of [administrator, member]) {
+        const identity = { issuer: 'https://accounts.google.com', subject: crypto.randomUUID() };
+        await pool.query('INSERT INTO user_identities(user_id,issuer,subject) VALUES ($1,$2,$3)',
+          [actor.id, identity.issuer, identity.subject]);
+        const cookie = (await sessions.create(identity))!;
+        const verifier = 'v'.repeat(43);
+        const code = await mcp.authorize(cookie, createHash('sha256').update(verifier).digest('base64url'));
+        const token = await mcp.exchange(code!, verifier);
+        grants.set(actor.id, { cookie, access: token!.access_token });
+      }
+      const call = (actor: Actor, name: string, args: unknown) => app.inject({
+        method: 'POST', url: mcpPath,
+        headers: { authorization: 'Bearer ' + grants.get(actor.id)!.access },
+        payload: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } },
+      });
+      const body = { name: 'Official league', kind: 'league', federationId };
+      const url = `/api/v1/admin/competitions/${league}`;
+      const http = (actor: Actor, input: unknown, target = url) => app.inject({
+        method: 'PUT', url: target, headers: { origin },
+        cookies: { [sessionCookieName]: grants.get(actor.id)!.cookie }, payload: input as object,
+      });
+      expect((await http(member, body)).statusCode).toBe(403);
+      expect((await call(member, 'update_competition', { id: league, body })).json().result.content[0].text)
+        .toContain('ACCESS_DENIED');
+      expect((await http(administrator, { ...body, sportTypeId: sportId })).statusCode).toBe(400);
+      expect((await http(administrator, body, `/api/v1/admin/competitions/${crypto.randomUUID()}`)).statusCode).toBe(404);
+      const saved = await http(administrator, body);
+      expect(saved.statusCode).toBe(200);
+      expect(saved.json()).toEqual({ id: league, sportTypeId: sportId, ...body });
+      expect((await call(administrator, 'update_competition', {
+        id: league, body: { ...body, name: 'Renamed through MCP' },
+      })).json().result).toMatchObject({ structuredContent: { id: league, name: 'Renamed through MCP', federationId } });
+      expect((await call(administrator, 'update_competition', {
+        id: league, body: { ...body, federationId: crypto.randomUUID() },
+      })).json().result.content[0].text).toContain('INVALID_RELATION');
+      const foreignSport = (await pool.query<{ id: string }>('SELECT id FROM sport_types WHERE id<>$1 LIMIT 1', [sportId])).rows[0].id;
+      foreignFederation = (await pool.query<{ id: string }>(
+        "INSERT INTO federations(sport_type_id,code,name) VALUES ($1,$2,'Other sport') RETURNING id",
+        [foreignSport, crypto.randomUUID()],
+      )).rows[0].id;
+      expect((await http(administrator, { ...body, federationId: foreignFederation })).statusCode).toBe(400);
+      season = (await pool.query<{ id: string }>(
+        "INSERT INTO seasons(sport_type_id,code,label,starts_on,ends_on) VALUES ($1,$2,'Test','2026-07-01','2027-07-01') RETURNING id",
+        [sportId, crypto.randomUUID()],
+      )).rows[0].id;
+      edition = (await pool.query<{ id: string }>(
+        'INSERT INTO competition_seasons(competition_id,season_id) VALUES ($1,$2) RETURNING id', [league, season],
+      )).rows[0].id;
+      await pool.query('INSERT INTO team_entries(competition_season_id,team_id) VALUES ($1,$2)', [edition, teamId]);
+      expect((await call(administrator, 'update_competition', {
+        id: league, body: { ...body, federationId: null },
+      })).json().result.content[0].text).toContain('INVALID_RELATION');
+      expect((await pool.query('SELECT federation_id,name FROM competitions WHERE id=$1', [league])).rows[0])
+        .toEqual({ federation_id: federationId, name: 'Renamed through MCP' });
+      expect((await pool.query('SELECT team_id FROM team_entries WHERE competition_season_id=$1', [edition])).rows)
+        .toEqual([{ team_id: teamId }]);
+      const audit = await pool.query('SELECT action,before_value,after_value FROM domain_audit_events WHERE resource_id=$1 ORDER BY id', [league]);
+      expect(audit.rows).toHaveLength(2);
+      expect(audit.rows[0]).toMatchObject({ action: 'competition.update',
+        before_value: { federationId: null }, after_value: { federationId } });
+      await pool.query('DELETE FROM system_administrators WHERE user_id=$1', [administrator.id]);
+      expect((await call(administrator, 'update_competition', { id: league, body })).json().result.content[0].text)
+        .toContain('ACCESS_DENIED');
+      expect((await http(administrator, body)).statusCode).toBe(403);
+    } finally {
+      await app.close();
+      if (edition) {
+        await pool.query('DELETE FROM team_entries WHERE competition_season_id=$1', [edition]);
+        await pool.query('DELETE FROM competition_seasons WHERE id=$1', [edition]);
+      }
+      if (season) await pool.query('DELETE FROM seasons WHERE id=$1', [season]);
+      await pool.query('DELETE FROM domain_audit_events WHERE resource_id=$1', [league]);
+      await pool.query('DELETE FROM competitions WHERE id=$1', [league]);
+      if (foreignFederation) await pool.query('DELETE FROM federations WHERE id=$1', [foreignFederation]);
+      for (const actor of [administrator, member]) await pool.query('DELETE FROM app_users WHERE id=$1', [actor.id]);
     }
   });
 });

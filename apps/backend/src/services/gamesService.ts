@@ -276,6 +276,34 @@ export function createGameMutationService(pool: Pool, memberships: MembershipLoo
       return result.rows[0].id;
     },
 
+    async updateCompetition(actor: Actor, id: string, input: {
+      federationId: string | null; name: string; kind: string;
+    }) {
+      if (!actor.systemAdmin) throw new AuthorizationError(403, 'ACCESS_DENIED');
+      return withTransaction(async (client) => {
+        const previous = await client.query<{
+          id: string; sportTypeId: string; federationId: string | null; name: string; kind: string;
+        }>('SELECT id, sport_type_id AS "sportTypeId", federation_id AS "federationId", name, kind ' +
+          'FROM competitions WHERE id=$1 FOR UPDATE', [id]);
+        const before = previous.rows[0];
+        if (!before) return null;
+        // Keep the sport immutable and let PostgreSQL enforce federation/entry integrity.
+        const result = await client.query<{
+          id: string; sportTypeId: string; federationId: string | null; name: string; kind: string;
+        }>('UPDATE competitions SET federation_id=$2,name=$3,kind=$4 WHERE id=$1 ' +
+          'RETURNING id, sport_type_id AS "sportTypeId", federation_id AS "federationId", name, kind',
+        [id, input.federationId, input.name, input.kind]);
+        const after = result.rows[0];
+        await client.query(
+          'INSERT INTO domain_audit_events ' +
+          '(actor_user_id,resource_type,resource_id,action,before_value,after_value) ' +
+          'VALUES ($1,$2,$3,$4,$5,$6)',
+          [actor.id, 'competition', id, 'competition.update', JSON.stringify(before), JSON.stringify(after)],
+        );
+        return after;
+      });
+    },
+
     async addCompetitionSeason(actor: Actor, competitionId: string,
       input: { seasonId: string; name: string | null }) {
       if (!actor.systemAdmin) throw new AuthorizationError(403, 'ACCESS_DENIED');

@@ -92,6 +92,7 @@ const competitionInput = z.strictObject({
   name: z.string().trim().min(1).max(200),
   kind: z.enum(['league', 'cup', 'tournament', 'friendly']),
 });
+const competitionUpdateInput = competitionInput.omit({ sportTypeId: true });
 
 const seasonsQuery = z.strictObject({
   sportCode: z.string().regex(/^[a-z][a-z0-9_]*$/).optional(),
@@ -273,6 +274,15 @@ export function registerGamesRoutes(app: FastifyInstance, pool: Pool, auth: Admi
     const actor = await authenticateRequest(auth, request);
     const id = await service.createCompetition(actor, competitionInput.parse(request.body));
     return reply.status(201).send({ id });
+  });
+  app.put<{ Params: { id: string } }>('/api/v1/admin/competitions/:id', mcpTool(
+    'update_competition', 'Update a competition name, kind and federation (system administrator). Existing entries protect its federation.',
+    { body: competitionUpdateInput },
+  ), async (request, reply) => {
+    const actor = await authenticateRequest(auth, request);
+    const competition = await service.updateCompetition(actor, uuid.parse(request.params.id),
+      competitionUpdateInput.parse(request.body));
+    return competition ?? reply.status(404).send({ error: { code: 'COMPETITION_NOT_FOUND' } });
   });
   app.post<{ Params: { id: string } }>('/api/v1/admin/competitions/:id/seasons', mcpTool(
     'create_competition_season', 'Add a season to a competition by competition UUID.', { body: competitionSeasonInput },

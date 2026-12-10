@@ -221,7 +221,15 @@ jobs:
             curl -fsS --max-time 10 "$base/api/v1/mcp" \
               -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
               -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' |
-              jq -e '[.result.tools[].name] | contains(["update_team", "create_age_group", "update_age_group"])' >/dev/null
+              jq -e '
+                .result.tools | map({key: .name, value: .}) | from_entries |
+                has("update_team") and has("create_age_group") and has("update_age_group") and
+                has("get_age_group_usage") and has("delete_age_group") and has("update_competition") and
+                (.create_age_group.inputSchema.properties.body.required | index("federationId") != null) and
+                (.update_age_group.inputSchema.properties.body.properties | has("isActive")) and
+                (.update_opponent_team.inputSchema.properties.body.properties | has("ageGroupId")) and
+                (.update_competition.inputSchema.properties.body.properties | has("federationId"))
+              ' >/dev/null
           }
 
           for attempt in {1..10}; do

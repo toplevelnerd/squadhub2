@@ -66,7 +66,7 @@ test('the team row opens its titled detail and team and club branding are edited
     return respond({ items: [] });
   });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Eigene Teams', exact: true }).click();
+  await page.getByText('Eigene Teams', { exact: true }).click();
   const row = page.locator('ion-item').filter({ hasText: 'Dornbirn Lions MU16' });
   await expect(row.locator('ion-button')).toHaveCount(0);
   await row.locator('.club-mark').click();
@@ -145,13 +145,13 @@ test('the team row opens its titled detail and team and club branding are edited
   });
   await expect(clubEditor).not.toBeVisible();
 
-  await page.getByRole('button', { name: 'Wettbewerbe', exact: true }).click();
+  await page.getByText('Wettbewerbe', { exact: true }).click();
   await page.locator('main ion-item').filter({ hasText: 'Jugendliga' }).click();
   await expect(workspaceHeader.getByRole('heading', { name: 'Jugendliga', level: 1 })).toBeVisible();
   await workspaceHeader.getByRole('button', { name: 'Zurück', exact: true }).click();
   await expect(workspaceHeader.getByRole('heading', { name: 'Wettbewerbe', level: 1 })).toBeVisible();
 
-  await page.getByRole('button', { name: 'Vereine / Teams', exact: true }).click();
+  await page.getByText('Vereine / Teams', { exact: true }).click();
   await page.getByText('Feldkirch', { exact: true }).click();
   await expect(workspaceHeader.getByRole('heading', { name: 'Feldkirch', level: 1 })).toBeVisible();
   await page.locator('main ion-item').filter({ hasText: 'Feldkirch MU16' }).click();
@@ -162,7 +162,7 @@ test('the team row opens its titled detail and team and club branding are edited
   await opponentEditor.getByRole('button', { name: 'Zurück', exact: true }).click();
   await expect(opponentEditor).not.toBeVisible();
 
-  await page.getByRole('button', { name: 'Spiele', exact: true }).click();
+  await page.getByText('Spiele', { exact: true }).click();
   await page.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
   const gameEditor = page.locator('ion-modal.game-editor');
   await expect(gameEditor.getByRole('heading', { name: 'Dornbirn Lions – Feldkirch', level: 1 })).toBeVisible();

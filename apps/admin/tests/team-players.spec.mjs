@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test';
 const profile = (id, firstName = 'Anna') => ({ id, firstName, lastName: 'Muster', homeClubId: 'club',
   loanHomeClubId: null, birthDate: null, nationality: null, portraitUrl: null, email: null, phone: null, biography: null, published: false });
 const playerEditor = (page) => page.locator('ion-modal.fullscreen-player-profile');
-const field = (editor, name) => editor.locator(`ion-input[label="${name}"] input`);
+const field = (editor, name) => editor.getByRole(name === 'Trikotnummer' ? 'spinbutton' : 'textbox', { name, exact: true });
 const assignmentEditor = (page) => page.locator('ion-modal.roster-assignment-editor');
 const openAssignment = (page) => page.getByRole('button', { name: 'Spieler zum Saisonkader hinzufügen', exact: true }).click();
 const save = (page) => playerEditor(page).getByRole('button', { name: 'Spieler speichern', exact: true });
@@ -92,7 +92,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 1000
 }
 
 async function choosePlayer(page, name) {
-  await assignmentEditor(page).locator('ion-select[label="Spieler"]').click();
+  await assignmentEditor(page).getByRole('button', { name: /^Spieler(?:,|$)/ }).click();
   await page.getByRole('radio', { name, exact: true }).click();
   await page.getByRole('button', { name: 'OK', exact: true }).click();
 }
@@ -138,13 +138,13 @@ test('loan player switch controls the home club and saves the link in the profil
   const calls = await setup(page);
   const editor = playerEditor(page);
   await page.getByText('Anna Muster', { exact: true }).click();
-  const loanSwitch = editor.locator('ion-toggle').filter({ hasText: 'Leihspieler' });
-  const homeClub = editor.locator('ion-select[label="Stammclub"]');
+  const loanSwitch = editor.getByRole('switch', { name: 'Leihspieler', exact: true });
+  const homeClub = editor.locator('ion-select');
   await expect(homeClub).toHaveCount(0);
   await loanSwitch.click();
   await expect(homeClub).toBeVisible();
   await expect(save(page)).toBeDisabled();
-  await homeClub.click();
+  await editor.getByRole('button', { name: /^Stammclub(?:,|$)/ }).click();
   await page.getByRole('radio', { name: 'Gastverein', exact: true }).click();
   await page.getByRole('button', { name: 'OK', exact: true }).click();
   await save(page).click();

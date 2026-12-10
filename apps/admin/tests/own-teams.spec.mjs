@@ -57,7 +57,7 @@ test('the team row opens its titled detail and team and club branding are edited
   await expect(editor).toBeVisible();
   const teamName = editor.getByRole('textbox', { name: 'Teamname', exact: true });
   await expect(teamName).toHaveValue('Dornbirn Lions MU16');
-  await expect(editor.getByRole('textbox')).toHaveCount(2);
+  await expect(editor.locator('ion-input')).toHaveCount(2);
   await expect(editor.getByText('Vorschau des Anzeigenamens')).toHaveCount(0);
   await expect(editor.getByRole('img', { name: 'Logo' })).toHaveAttribute('src', club.logoUrl);
   await expect(editor.locator('input[type="color"]').first()).toHaveValue(club.primaryColor);

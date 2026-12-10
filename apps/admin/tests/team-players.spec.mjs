@@ -185,7 +185,7 @@ test('primary-team maintenance is available inside player details only', async (
   const calls = await setup(page);
   await expect(page.getByRole('button', { name: 'Primary', exact: true })).toHaveCount(0);
   await page.getByText('Anna Muster', { exact: true }).click();
-  await playerEditor(page).locator('ion-segment-button[value="teams"]').click();
+  await playerEditor(page).locator('ion-segment-button').filter({ hasText: 'Teams' }).click();
   await playerEditor(page).getByRole('button', { name: 'Hauptteam', exact: true }).click();
   await expect.poll(() => calls.filter((c) => c.path.endsWith('/primary-team')).length).toBe(1);
   expect(calls.find((c) => c.path.endsWith('/primary-team')).body).toEqual({ teamId: 'team', seasonId: 'season' });

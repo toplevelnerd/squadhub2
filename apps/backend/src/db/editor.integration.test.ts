@@ -253,7 +253,21 @@ describe('secured catalog maintenance', () => {
         expect(pride.json()).toMatchObject({ teamName: 'Pride', name: 'Pirates 2026 U16 Pride' });
         expect(roar.statusCode).toBe(201);
         expect(roar.json()).toMatchObject({ teamName: 'Roar', name: 'Pirates 2026 U16 Roar' });
-        expect((await createNamedTeam('PRIDE')).statusCode).toBe(409);
+        const duplicate = await createNamedTeam('PRIDE');
+        expect(duplicate.statusCode).toBe(409);
+        expect(duplicate.json()).toEqual({ error: { code: 'TEAM_NAME_EXISTS' } });
+
+        const clubName = accepted.json().name as string;
+        const renameToClubName = (id: string) => app.inject({
+          method: 'PUT', url: `/api/v1/admin/teams/${id}`, headers,
+          payload: { ...teamInput(ageGroupId, clubName), titleOverride: clubName },
+        });
+        const clubNameTeam = await renameToClubName(roar.json().id);
+        expect(clubNameTeam.statusCode).toBe(200);
+        expect(clubNameTeam.json().name).toBe(clubName);
+        const rename = await renameToClubName(pride.json().id);
+        expect(rename.statusCode).toBe(409);
+        expect(rename.json()).toEqual({ error: { code: 'TEAM_NAME_EXISTS' } });
 
         const oldTeam = await app.inject({
           url: `/api/v1/admin/teams/${teamId}`, headers,

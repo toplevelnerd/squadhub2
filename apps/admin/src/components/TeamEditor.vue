@@ -18,9 +18,11 @@ const props = defineProps<{
   team: TeamRecord | null;
   ageGroups: AgeGroup[];
   saving: boolean;
+  nameError: string;
 }>();
 const emit = defineEmits<{
   dismiss: [];
+  'clear-name-error': [];
   save: [draft: TeamDraft];
 }>();
 
@@ -32,6 +34,7 @@ const selectableGroups = computed(() => props.ageGroups.filter((g) =>
 function chooseFederation(id: string) {
   federationId.value = id;
   draft.ageGroupId = '';
+  emit('clear-name-error');
 }
 const draft = reactive<TeamDraft>({
   ageGroupId: '',
@@ -115,8 +118,11 @@ function save() {
       <IonList>
         <IonItem>
           <IonInput :label="t('ui.teamName')" label-placement="stacked" :maxlength="200" :value="name"
-            @ionInput="name = String($event.detail.value ?? '')" />
+            :disabled="saving" :aria-invalid="!!nameError"
+            :aria-describedby="nameError ? 'team-name-error' : undefined"
+            @ionInput="name = String($event.detail.value ?? ''); emit('clear-name-error')" />
         </IonItem>
+        <p v-if="nameError" id="team-name-error" class="name-error" role="alert">{{ nameError }}</p>
         <IonItem>
           <IonSelect :label="t('ui.federation')" label-placement="stacked" :value="federationId"
             :disabled="saving || Boolean(initial && ageGroups.find((g) => g.id === initial?.ageGroupId)?.federationId)"
@@ -125,8 +131,8 @@ function save() {
           </IonSelect>
         </IonItem>
         <IonItem>
-          <IonSelect :label="t('ui.ageGroup')" label-placement="stacked" :value="draft.ageGroupId"
-            @ionChange="draft.ageGroupId = String($event.detail.value ?? '')">
+          <IonSelect :label="t('ui.ageGroup')" label-placement="stacked" :value="draft.ageGroupId" :disabled="saving"
+            @ionChange="draft.ageGroupId = String($event.detail.value ?? ''); emit('clear-name-error')">
             <IonSelectOption v-for="age in selectableGroups" :key="age.id" :value="age.id">{{ age.label }} ({{ age.code }})</IonSelectOption>
           </IonSelect>
         </IonItem>
@@ -155,4 +161,5 @@ function save() {
 
 <style scoped>
 ion-modal.team-editor { --width: 100%; --height: 100%; --max-width: 100%; --max-height: 100%; --border-radius: 0; }
+.name-error { color: var(--ion-color-danger); margin: .4rem 1rem .7rem; }
 </style>

@@ -39,6 +39,9 @@ test('the team row opens its titled detail and team and club branding are edited
     if (path === '/api/v1/admin/teams/team') {
       if (request.method() === 'GET') return respond(draft);
       const change = request.postDataJSON();
+      if (change.teamName === club.name) {
+        return route.fulfill({ status: 409, json: { error: { code: 'TEAM_NAME_EXISTS' } } });
+      }
       team = { ...team, name: change.titleOverride, shortName: change.shortNameOverride };
       return respond(team);
     }
@@ -61,7 +64,12 @@ test('the team row opens its titled detail and team and club branding are edited
   await expect(editor.getByText('Vorschau des Anzeigenamens')).toHaveCount(0);
   await expect(editor.getByRole('img', { name: 'Logo' })).toHaveAttribute('src', club.logoUrl);
   await expect(editor.locator('input[type="color"]').first()).toHaveValue(club.primaryColor);
+  await teamName.fill(club.name);
+  await editor.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expect(editor.getByRole('alert')).toContainText('In dieser Altersklasse gibt es bereits ein Team mit diesem Namen.');
+  await expect(teamName).toHaveValue(club.name);
   await teamName.fill('Dornbirn Lions MU16 Roar');
+  await expect(editor.getByRole('alert')).toHaveCount(0);
   await editor.getByRole('textbox', { name: 'Kurzname', exact: true }).fill('Lions Roar');
   await editor.locator('input[type="color"]').first().fill('#224466');
   const png = await page.evaluate(() => {

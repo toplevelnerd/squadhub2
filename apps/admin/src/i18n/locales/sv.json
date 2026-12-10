@@ -175,6 +175,7 @@
     "publishFailed": "Det gick inte att ändra publiceringsstatus.",
     "ageGroupRequired": "Skapa först en åldersklass under Inställningar → Förbund.",
     "teamSaved": "Laget har sparats.",
+    "teamNameExists": "Ett lag i den här åldersklassen har redan det här namnet. Lägg till något som skiljer lagen åt, till exempel ”Pride” eller ”Roar”.",
     "teamSaveFailed": "Det gick inte att spara laget.",
     "adminCaption": "Klubbadministration",
     "appFooter": "SquadHub · Klubbadministration",

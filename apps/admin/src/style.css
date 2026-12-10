@@ -31,7 +31,6 @@ ion-toolbar { --background: var(--sh-surface); --color: var(--sh-ink); }
 .workspace-header ion-title { letter-spacing: -.02em; font-size: 1rem; }
 .workspace-header ion-buttons { gap: 7px; }
 .workspace-header ion-button { --color: var(--sh-orange-ink); }
-.locale-switch { min-width: 56px; max-width: 116px; font-size: .82rem; }
 .app-menu ion-content { --background: var(--sh-surface); }
 .app-menu .menu-title { --min-height: 76px; --padding-start: 21px; }
 .brand-lockup { display: flex; align-items: center; gap: 10px; font-size: 1.35rem; font-weight: 840; letter-spacing: -.055em; }
@@ -116,7 +115,6 @@ ion-button::part(native):focus-visible, ion-item::part(native):focus-visible, su
   .workspace-header ion-toolbar { --min-height: 54px; --padding-start: 2px; --padding-end: 7px; }
   .workspace-header ion-buttons { gap: 1px; }
   .workspace-header ion-button ion-icon { margin-inline-end: 0; font-size: 20px; }
-  .locale-switch { max-width: 86px; }
   .workspace { padding: 14px 13px 48px; }
   .page-heading { padding: 16px; gap: 12px; margin-bottom: 17px; border-radius: 15px; }
   .heading-icon { width: 39px; height: 39px; border-radius: 11px; font-size: 21px; }

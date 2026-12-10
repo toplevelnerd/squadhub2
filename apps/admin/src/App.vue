@@ -8,7 +8,7 @@ import {
 } from '@ionic/vue';
 import {
   peopleOutline, shieldOutline, calendarOutline, trophyOutline, settingsOutline,
-  businessOutline, chevronForwardOutline, refreshOutline, pencilOutline,
+  businessOutline, chevronForwardOutline, refreshOutline, pencilOutline, phonePortraitOutline,
   cloudOfflineOutline, addOutline, basketballOutline, logOutOutline, swapHorizontalOutline, gridOutline, arrowBackOutline, personOutline, timeOutline, statsChartOutline,
 } from 'ionicons/icons';
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
@@ -30,7 +30,7 @@ import CoachesManager from './components/CoachesManager.vue';
 import { ApiError, catalogApi, type ClubRecord, type TeamRecord, type ClubDraft, type TeamDraft, type SportType, type AgeGroup } from './services/catalogApi.js';
 import {
   authProfile, authError, authLoading, signIn, signOut, initializeAuth,
-  isAuthConfigured, refreshClubRoles, usesGoogleLogin,
+  isAuthConfigured, refreshClubRoles, usesGoogleLogin, type AdminProfile,
 } from './services/auth.js';
 
 const { t, locale } = useI18n({ useScope: 'global' });
@@ -76,13 +76,13 @@ async function refreshWorkspace() {
 
 const menuEntries = computed<{ section: Section; label: string; icon: string }[]>(() => [
   { section: 'dashboard', label: t('ui.dashboard'), icon: gridOutline },
-  { section: 'opponents', label: t('ui.clubsTeams'), icon: businessOutline },
   { section: 'teams', label: t('ui.ownTeams'), icon: peopleOutline },
   { section: 'players', label: t('ui.playerDirectory'), icon: shieldOutline },
-  { section: 'playerHistory', label: t('ui.playerTeamHistory'), icon: timeOutline },
   { section: 'coaches', label: t('ui.coaches'), icon: peopleOutline },
-  { section: 'seasons', label: t('ui.seasons'), icon: calendarOutline },
   { section: 'competitions', label: t('ui.competitions'), icon: trophyOutline },
+  { section: 'opponents', label: t('ui.clubsTeams'), icon: businessOutline },
+  { section: 'playerHistory', label: t('ui.playerTeamHistory'), icon: timeOutline },
+  { section: 'seasons', label: t('ui.seasons'), icon: calendarOutline },
   { section: 'games', label: t('ui.games'), icon: calendarOutline },
   { section: 'settings', label: t('ui.settings'), icon: settingsOutline },
 ]);
@@ -93,6 +93,7 @@ const rosterTeam = computed(() => teams.value.find((team) => team.id === rosterT
 const sectionTitle = computed(() => {
   if (!workspaceClubId.value) return 'SquadHub';
   if (section.value === 'settings') {
+    if (settingsView.value === 'app') return t('ui.appSettings');
     if (settingsView.value === 'club') return t('ui.club');
     if (settingsView.value === 'seasons') return t('ui.seasons');
     if (settingsView.value === 'statFields') return t('ui.statSettings');
@@ -112,20 +113,30 @@ const filteredTeams = computed(() => teams.value.filter((team) =>
 ));
 const canCreateTeam = computed(() => Boolean(activeClub.value?.teamActions.includes('team.create')));
 
+const lastClubKey = (userId: string) => 'squadhub2.lastClub.' + userId;
+
 async function loadClubs() {
   const id = workspaceClubId.value;
-  if (!id) return;
+  const userId = authProfile.value?.userId;
+  if (!id || !userId) return;
   busy.value = true;
   error.value = '';
   try {
     const club = await catalogApi.getClub(id);
-    if (workspaceClubId.value === id) clubs.value = [club];
+    if (workspaceClubId.value === id && authProfile.value?.userId === userId) {
+      clubs.value = [club];
+      window.localStorage.setItem(lastClubKey(userId), id);
+    }
   } catch (cause) {
-    if (workspaceClubId.value === id) {
+    if (workspaceClubId.value === id && authProfile.value?.userId === userId) {
+      if (cause instanceof ApiError && (cause.status === 403 || cause.status === 404)) {
+        if (window.localStorage.getItem(lastClubKey(userId)) === id) window.localStorage.removeItem(lastClubKey(userId));
+        move(workspaceView(null), 'replace');
+      }
       error.value = cause instanceof Error ? cause.message : t('ui.clubLoadFailed');
     }
   } finally {
-    if (workspaceClubId.value === id) busy.value = false;
+    if (workspaceClubId.value === id && authProfile.value?.userId === userId) busy.value = false;
   }
 }
 
@@ -166,6 +177,12 @@ function canRestore(next: WorkspaceView) {
     profile.clubRoles.some((role) => role.clubId === next.clubId));
 }
 
+function initialWorkspace(profile: AdminProfile) {
+  const lastClub = window.localStorage.getItem(lastClubKey(profile.userId));
+  if (lastClub && canRestore(workspaceView(lastClub))) return workspaceView(lastClub);
+  return workspaceView(profile.clubRoles.length === 1 ? profile.clubRoles[0].clubId : null);
+}
+
 function move(next: WorkspaceView, mode: 'push' | 'replace' = 'push') {
   const profile = authProfile.value;
   if (!profile || !canRestore(next)) return;
@@ -185,7 +202,7 @@ function restoreHistory(event: PopStateEvent) {
   const record = browserHistory.read(profile.userId, event.state);
   if (record && canRestore(record.view)) applyView(record.view);
   else {
-    const root = workspaceView(profile.clubRoles.length === 1 ? profile.clubRoles[0].clubId : null);
+    const root = initialWorkspace(profile);
     browserHistory.reset(profile.userId, root);
     applyView(root);
   }
@@ -199,8 +216,8 @@ watch(authProfile, (profile, previous) => {
   if (!profile) { applyView(workspaceView(null)); return; }
   if (profile.userId === previous?.userId && canRestore(view.value)) return;
   const record = browserHistory.read(profile.userId);
-  const retained = record && canRestore(record.view);
-  const next = retained ? record.view : workspaceView(profile.clubRoles.length === 1 ? profile.clubRoles[0].clubId : null);
+  const retained = record && record.view.clubId && canRestore(record.view);
+  const next = retained ? record.view : initialWorkspace(profile);
   if (!retained) browserHistory.reset(profile.userId, next);
   applyView(next);
   void loadSports().then(() => {
@@ -432,13 +449,6 @@ onUnmounted(() => {
             <IonTitle :role="section === 'teams' && rosterTeam ? undefined : 'heading'"
               :aria-level="section === 'teams' && rosterTeam ? undefined : 1">{{ sectionTitle }}</IonTitle>
             <IonButtons slot="end">
-              <IonSelect class="locale-switch" interface="popover"
-                :aria-label="t('ui.language')" :value="locale"
-                @ionChange="setAppLocale(String($event.detail.value ?? 'en'))">
-                <IonSelectOption value="de">{{ t('ui.german') }}</IonSelectOption>
-                <IonSelectOption value="en">{{ t('ui.english') }}</IonSelectOption>
-                <IonSelectOption value="sv">{{ t('ui.swedish') }}</IonSelectOption>
-              </IonSelect>
               <IonButton v-if="workspaceClubId" :aria-label="t('ui.reloadData')" :disabled="busy || saving" @click="refreshWorkspace">
                 <IonIcon slot="icon-only" :icon="refreshOutline" />
               </IonButton>
@@ -548,6 +558,24 @@ onUnmounted(() => {
                   </div>
                 </IonCardContent>
               </IonCard>
+            </template>
+
+            <template v-else-if="section === 'settings' && settingsView === 'app'">
+              <div class="settings-back">
+                <IonButton fill="clear" @click="changeSettings('menu')">
+                  <IonIcon :icon="arrowBackOutline" slot="start" aria-hidden="true" /> {{ t('ui.settings') }}
+                </IonButton>
+              </div>
+              <IonList class="records-list settings-list">
+                <IonItem>
+                  <IonSelect interface="popover" :label="t('ui.language')" :value="locale"
+                    @ionChange="setAppLocale(String($event.detail.value ?? 'en'))">
+                    <IonSelectOption value="de">{{ t('ui.german') }}</IonSelectOption>
+                    <IonSelectOption value="en">{{ t('ui.english') }}</IonSelectOption>
+                    <IonSelectOption value="sv">{{ t('ui.swedish') }}</IonSelectOption>
+                  </IonSelect>
+                </IonItem>
+              </IonList>
             </template>
 
             <template v-else-if="section === 'settings' && settingsView === 'club'">
@@ -699,6 +727,10 @@ onUnmounted(() => {
 
             <template v-else-if="section === 'settings'">
               <IonList class="records-list settings-list">
+                <IonItem button :detail="true" @click="changeSettings('app')">
+                  <IonIcon :icon="phonePortraitOutline" slot="start" aria-hidden="true" />
+                  <IonLabel><h2>{{ t('ui.appSettings') }}</h2><p>{{ t('ui.language') }}</p></IonLabel>
+                </IonItem>
                 <IonItem button :detail="true" @click="changeSettings('club')">
                   <IonIcon :icon="businessOutline" slot="start" aria-hidden="true" />
                   <IonLabel><h2>{{ t('ui.club') }}</h2><p>{{ t('ui.clubSettingsHint') }}</p></IonLabel>

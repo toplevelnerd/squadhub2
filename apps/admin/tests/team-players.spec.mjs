@@ -1,0 +1,201 @@
+import { test, expect } from '@playwright/test';
+
+const profile = (id, firstName = 'Anna') => ({ id, firstName, lastName: 'Muster', homeClubId: 'club',
+  loanHomeClubId: null, birthDate: null, nationality: null, portraitUrl: null, email: null, phone: null, biography: null, published: false });
+const playerEditor = (page) => page.locator('ion-modal.fullscreen-player-profile');
+const field = (editor, name) => editor.getByRole(name === 'Trikotnummer' ? 'spinbutton' : 'textbox', { name, exact: true });
+const assignmentEditor = (page) => page.locator('ion-modal.roster-assignment-editor');
+const openAssignment = (page) => page.getByRole('button', { name: 'Spieler zum Saisonkader hinzufügen', exact: true }).click();
+const save = (page) => playerEditor(page).getByRole('button', { name: 'Spieler speichern', exact: true });
+
+async function setup(page, { failAssignment = false, role = 'manager', empty = false, failAgeRules = false } = {}) {
+  const players = [profile('existing'), profile('candidate', 'Ben')];
+  const roster = empty ? [] : [{ playerId: 'existing', firstName: 'Anna', lastName: 'Muster',
+    jerseyNumber: 7, position: 'Guard', portraitUrl: null, primary: false }];
+  const calls = [];
+  let assignmentFailed = false;
+  await page.route('**/api/v1/**', async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    const body = req.method() === 'GET' ? null : req.postDataJSON();
+    calls.push({ method: req.method(), path: url.pathname, query: url.search, body });
+    const respond = (json, status = 200) => route.fulfill({ status, json });
+    if (url.pathname === '/api/v1/seasons') return respond({ items: [
+      { id: 'season', label: 'Laufende Saison', startsOn: '2020-01-01', endsOn: '2100-01-01', timezone: 'Europe/Zurich' },
+      { id: 'past', label: 'Vergangene Saison', startsOn: '2019-01-01', endsOn: '2020-01-01', timezone: 'Europe/Zurich' },
+    ] });
+    if (url.pathname.endsWith('/roster-age-rules')) return failAgeRules
+      ? respond({ error: { code: 'TEMPORARY_FAILURE' } }, 503) : respond({ items: [] });
+    if (url.pathname.endsWith('/opponents')) return respond({ items: [
+      { id: 'loan-club', name: 'Gastverein', active: true, teams: [] },
+    ] });
+    if (url.pathname.endsWith('/roster')) return respond({ items: roster });
+    if (url.pathname.endsWith('/team-history')) return respond({ items: [
+      { teamId: 'team', teamName: 'Testverein U16 Pride', seasonId: 'season', seasonLabel: 'Laufende Saison', primary: false, past: false },
+    ] });
+    if (url.pathname.endsWith('/primary-team')) return respond({});
+    if (url.pathname === '/api/v1/admin/clubs/club/players') {
+      if (req.method() === 'POST') {
+        const created = { ...profile('created'), ...body };
+        players.push(created);
+        return respond(created, 201);
+      }
+      return respond({ items: players, page: { limit: 100, offset: 0, nextOffset: null } });
+    }
+    if (url.pathname === '/api/v1/admin/roster/memberships') {
+      if (failAssignment && !assignmentFailed) {
+        assignmentFailed = true;
+        return respond({ error: { code: 'TEMPORARY_FAILURE' } }, 503);
+      }
+      const player = players.find((p) => p.id === body.playerId);
+      roster.push({ playerId: player.id, firstName: player.firstName, lastName: player.lastName,
+        jerseyNumber: body.jerseyNumber, position: body.position, portraitUrl: null, primary: false });
+      return respond(body, 201);
+    }
+    const player = players.find((p) => url.pathname === '/api/v1/admin/players/' + p.id);
+    if (player) {
+      if (req.method() === 'PUT') {
+        Object.assign(player, body);
+        for (const entry of roster) if (entry.playerId === player.id) {
+          entry.firstName = player.firstName;
+          entry.lastName = player.lastName;
+        }
+      }
+      return respond(player);
+    }
+    return respond({ error: { code: 'NOT_FOUND' } }, 404);
+  });
+  await page.goto('/tests/team-players.html?role=' + role);
+  await expect(page.getByRole('heading', { name: 'Saison-Kader', exact: true })).toBeVisible();
+  await expect(page.locator('ion-spinner')).toHaveCount(0);
+  return calls;
+}
+
+for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 1000 }]) {
+  test(`Players is an Ionic list with number and chevron; profile editing works at ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    const calls = await setup(page);
+    const item = page.locator('ion-item').filter({ hasText: 'Anna Muster' });
+    await expect(item).toContainText('#7');
+    await expect(item.locator('ion-icon.item-detail-icon')).toBeVisible();
+    await expect(page.locator('ion-input')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Primary', exact: true })).toHaveCount(0);
+    await item.click();
+    await expect(playerEditor(page)).toBeVisible();
+    await expect(field(playerEditor(page), 'Vorname')).toHaveValue('Anna');
+    await field(playerEditor(page), 'Vorname').fill('Anne');
+    await save(page).click();
+    await expect(playerEditor(page)).not.toBeVisible();
+    await expect(page.getByText('Anne Muster', { exact: true })).toBeVisible();
+    expect(calls.filter((c) => c.method === 'PUT' && c.path.endsWith('/existing'))).toHaveLength(1);
+  });
+}
+
+async function choosePlayer(page, name) {
+  await assignmentEditor(page).locator('ion-select').click();
+  await page.getByRole('radio', { name, exact: true }).click();
+  await page.getByRole('button', { name: 'OK', exact: true }).click();
+}
+const addPlayer = (page) => assignmentEditor(page).getByRole('button', { name: 'Spieler hinzufügen', exact: true });
+
+test('Plus opens the assignment directly and saves player, jersey and position', async ({ page }) => {
+  const calls = await setup(page);
+  await expect(page.locator('ion-input')).toHaveCount(0);
+  await openAssignment(page);
+  const form = assignmentEditor(page);
+  await expect(form).toBeVisible();
+  await expect(playerEditor(page)).not.toBeVisible();
+  await expect(form.locator('ion-select-option')).toHaveText(['Ben Muster']);
+  await expect(form.locator('ion-input')).toHaveCount(2);
+  await choosePlayer(page, 'Ben Muster');
+  await field(form, 'Trikotnummer').fill('0');
+  await field(form, 'Position').fill('Center');
+  await addPlayer(page).click();
+  await expect(form).not.toBeVisible();
+  const entry = page.locator('ion-item').filter({ hasText: 'Ben Muster' });
+  await expect(entry).toContainText('#0');
+  await expect(entry).toContainText('Center');
+  expect(calls.find((c) => c.path.endsWith('/memberships')).body).toEqual({
+    playerId: 'candidate', teamId: 'team', seasonId: 'season', jerseyNumber: 0, position: 'Center',
+  });
+  expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1);
+});
+
+test('assignment errors keep the selection and fields for a retry', async ({ page }) => {
+  const calls = await setup(page, { failAssignment: true });
+  await openAssignment(page);
+  await choosePlayer(page, 'Ben Muster');
+  await field(assignmentEditor(page), 'Trikotnummer').fill('22');
+  await addPlayer(page).click();
+  await expect(assignmentEditor(page).getByRole('alert')).toContainText('TEMPORARY_FAILURE');
+  await expect(field(assignmentEditor(page), 'Trikotnummer')).toHaveValue('22');
+  await addPlayer(page).click();
+  await expect(assignmentEditor(page)).not.toBeVisible();
+  expect(calls.filter((c) => c.path.endsWith('/memberships')).map((c) => c.body.jerseyNumber)).toEqual([22, 22]);
+});
+
+test('loan player switch controls the home club and saves the link in the profile', async ({ page }) => {
+  const calls = await setup(page);
+  const editor = playerEditor(page);
+  await page.getByText('Anna Muster', { exact: true }).click();
+  const loanSwitch = editor.locator('ion-toggle').filter({ hasText: 'Leihspieler' });
+  const homeClub = editor.locator('ion-select');
+  await expect(homeClub).toHaveCount(0);
+  await loanSwitch.click();
+  await expect(homeClub).toBeVisible();
+  await expect(save(page)).toBeDisabled();
+  await homeClub.click();
+  await page.getByRole('radio', { name: 'Gastverein', exact: true }).click();
+  await page.getByRole('button', { name: 'OK', exact: true }).click();
+  await save(page).click();
+  await expect(editor).not.toBeVisible();
+  await page.getByText('Anna Muster', { exact: true }).click();
+  await expect(homeClub).toHaveJSProperty('value', 'loan-club');
+  await loanSwitch.click();
+  await expect(homeClub).toHaveCount(0);
+  await save(page).click();
+  await expect(editor).not.toBeVisible();
+  expect(calls.filter((c) => c.method === 'PUT').map((c) => c.body.loanHomeClubId)).toEqual(['loan-club', null]);
+});
+
+test('read-only club editors can open a profile but cannot create or edit player master data', async ({ page }) => {
+  const calls = await setup(page, { role: 'editor' });
+  await expect(page.getByRole('button', { name: 'Spieler zum Saisonkader hinzufügen', exact: true })).toHaveCount(0);
+  await page.getByText('Anna Muster', { exact: true }).click();
+  await expect(field(playerEditor(page), 'Vorname')).toHaveAttribute('readonly', '');
+  await expect(save(page)).toHaveCount(0);
+  expect(calls.some((c) => c.method !== 'GET')).toBe(false);
+});
+
+
+test('assigning in a selected past season preserves the season and targets its roster', async ({ page }) => {
+  const calls = await setup(page, { empty: true });
+  await page.locator('ion-select').click();
+  await page.getByRole('radio', { name: 'Vergangene Saison' }).click();
+  await page.getByRole('button', { name: 'OK', exact: true }).click();
+  await openAssignment(page);
+  await choosePlayer(page, 'Ben Muster');
+  await addPlayer(page).click();
+  await expect(assignmentEditor(page)).not.toBeVisible();
+  expect(calls.find((c) => c.path.endsWith('/memberships')).body.seasonId).toBe('past');
+  await expect(page.locator('ion-select').first()).toHaveJSProperty('value', 'past');
+});
+
+test('primary-team maintenance is available inside player details only', async ({ page }) => {
+  const calls = await setup(page);
+  await expect(page.getByRole('button', { name: 'Primary', exact: true })).toHaveCount(0);
+  await page.getByText('Anna Muster', { exact: true }).click();
+  await playerEditor(page).locator('ion-segment-button').filter({ hasText: 'Teams' }).click();
+  await playerEditor(page).getByRole('button', { name: 'Hauptteam', exact: true }).click();
+  await expect.poll(() => calls.filter((c) => c.path.endsWith('/primary-team')).length).toBe(1);
+  expect(calls.find((c) => c.path.endsWith('/primary-team')).body).toEqual({ teamId: 'team', seasonId: 'season' });
+});
+
+
+test('assignment remains blocked when eligibility rules could not load', async ({ page }) => {
+  const calls = await setup(page, { failAgeRules: true });
+  await openAssignment(page);
+  await expect(assignmentEditor(page).getByRole('alert')).toBeVisible();
+  await expect(addPlayer(page)).toBeDisabled();
+  expect(calls.filter((c) => c.path.endsWith('/memberships'))).toHaveLength(0);
+});

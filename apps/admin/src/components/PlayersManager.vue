@@ -1,18 +1,19 @@
 <script setup lang="ts">
 import PlayerStatistics from './PlayerStatistics.vue';
-import { addOutline } from 'ionicons/icons';
+import { addOutline, arrowBackOutline } from 'ionicons/icons';
 import { useI18n } from 'vue-i18n';
 import {
-  IonButton, IonCard, IonCardHeader, IonCardTitle, IonCardContent,
+  IonButton,
   IonInput, IonItem, IonList, IonModal, IonContent, IonHeader,
   IonToolbar, IonTitle, IonButtons, IonToggle, IonLabel,
   IonSpinner, IonTextarea, IonSegment, IonSegmentButton, IonBadge, IonIcon, IonSelect, IonSelectOption,
 } from '@ionic/vue';
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { gamesApi, type Season } from '../services/gamesApi.js';
-import type { TeamRecord } from '../services/catalogApi.js';
+import { ApiError, type TeamRecord } from '../services/catalogApi.js';
 import { authProfile } from '../services/auth.js';
 import { playersApi, type Player, type PlayerDraft, type PlayerTeamAssignment } from '../services/playersApi.js';
+import { opponentsApi, type OpponentClub } from '../services/opponentsApi.js';
 
 const { t } = useI18n({ useScope: 'global' });
 
@@ -29,6 +30,11 @@ const edited = ref<string | null>(null);
 const profileLoading = ref(false);
 const profileError = ref('');
 const homeClubId = ref<string | null>(null);
+const onLoan = ref(false);
+const loanClubs = ref<OpponentClub[]>([]);
+const loanClubsBusy = ref(false);
+const loanClubsError = ref('');
+const canDismiss = async () => !saving.value && !addSaving.value;
 const detailTab = ref<'profile' | 'teams' | 'statistics'>('profile');
 const assignments = ref<PlayerTeamAssignment[]>([]);
 const assignmentsBusy = ref(false);
@@ -47,6 +53,10 @@ let listRequest = 0;
 let assignmentRequest = 0;
 function resetDetail() {
   detailSession++;
+  onLoan.value = false;
+  loanClubs.value = [];
+  loanClubsBusy.value = false;
+  loanClubsError.value = '';
   assignmentRequest++;
   addOpen.value = false;
   addSeasons.value = [];
@@ -66,6 +76,7 @@ function resetDetail() {
   assignmentsError.value = '';
 }
 function closeDetail(updateHistory = true) {
+  if (saving.value || addSaving.value) return;
   const notify = updateHistory && editorOpen.value && props.openPlayerId;
   editorOpen.value = false;
   if (notify) emit('close-profile');
@@ -131,10 +142,13 @@ async function saveAssignment() {
   addSaving.value = true;
   addError.value = '';
   try {
-    await playersApi.assignOwn({ playerId, teamId, seasonId, jerseyNumber: null, position: null });
+    const input = { playerId, teamId, seasonId, jerseyNumber: null, position: null };
+    if (homeClubId.value === props.clubId) await playersApi.assignOwn(input);
+    else await playersApi.requestCross(input);
     if (session !== detailSession) return;
     addOpen.value = false;
-    addFeedback.value = t('ui.rosterPlayerAdded');
+    addFeedback.value = t(homeClubId.value === props.clubId ? 'ui.rosterPlayerAdded' : 'ui.rosterRequestSent');
+    emit('profile-saved');
     await loadAssignments();
   } catch (cause) {
     if (session === detailSession) addError.value = formatError(cause);
@@ -145,15 +159,41 @@ async function saveAssignment() {
 const draft = reactive<PlayerDraft>({
   firstName: '', lastName: '', birthDate: null, nationality: null,
   portraitUrl: null, email: null, phone: null, biography: null, published: false,
+  loanHomeClubId: null,
 });
+const availableLoanClubs = computed(() =>
+  loanClubs.value.filter((club) => club.active || club.id === draft.loanHomeClubId));
+const canSaveProfile = computed(() => canEditProfile.value && !saving.value &&
+  Boolean(draft.firstName.trim() && draft.lastName.trim()) && (!onLoan.value || draft.loanHomeClubId !== null));
+async function loadLoanClubs() {
+  const session = detailSession;
+  loanClubsBusy.value = true;
+  loanClubsError.value = '';
+  try {
+    const result = await opponentsApi.list(homeClubId.value ?? props.clubId);
+    if (session === detailSession) loanClubs.value = result.items;
+  } catch (cause) {
+    if (session === detailSession) loanClubsError.value = formatError(cause);
+  } finally {
+    if (session === detailSession) loanClubsBusy.value = false;
+  }
+}
+function setOnLoan(value: boolean) {
+  if (onLoan.value === value) return;
+  onLoan.value = value;
+  if (!value) draft.loanHomeClubId = null;
+  else if (!loanClubsBusy.value) void loadLoanClubs();
+}
 function label(player: Player) { return player.firstName + ' ' + player.lastName; }
 function formatError(cause: unknown) {
+  if (cause instanceof ApiError && cause.code === 'LOAN_HOME_CLUB_NOT_FOUND') return t('ui.loanHomeClubUnavailable');
   return cause instanceof Error ? cause.message : t('ui.actionFailed');
 }
 function clearDraft() {
   Object.assign(draft, {
     firstName: '', lastName: '', birthDate: null, nationality: null,
     portraitUrl: null, email: null, phone: null, biography: null, published: false,
+    loanHomeClubId: null,
   } satisfies PlayerDraft);
 }
 function openCreate() {
@@ -172,7 +212,9 @@ function openPlayer(player: Player) {
     nationality: player.nationality, portraitUrl: player.portraitUrl,
     email: player.email, phone: player.phone, biography: player.biography,
     published: player.published,
+    loanHomeClubId: player.loanHomeClubId ?? null,
   } satisfies PlayerDraft);
+  if (draft.loanHomeClubId) setOnLoan(true);
   editorOpen.value = true;
 }
 async function load() {
@@ -215,13 +257,31 @@ watch(() => props.openPlayerId, async (id) => {
   }
 }, { immediate: true });
 
+async function makePrimary(row: PlayerTeamAssignment) {
+  const playerId = edited.value;
+  if (!playerId || !canManage.value || !canEditProfile.value || row.primary || saving.value || addSaving.value) return;
+  const session = detailSession;
+  addSaving.value = true;
+  assignmentsError.value = '';
+  try {
+    await playersApi.setPrimary(playerId, row.seasonId, row.teamId);
+    if (session !== detailSession) return;
+    emit('profile-saved');
+    await loadAssignments();
+  } catch (cause) {
+    if (session === detailSession) assignmentsError.value = formatError(cause);
+  } finally {
+    if (session === detailSession) addSaving.value = false;
+  }
+}
 async function save() {
-  if (!canEditProfile.value || !draft.firstName.trim() || !draft.lastName.trim() || saving.value) return;
+  if (!canSaveProfile.value) return;
   saving.value = true;
-  error.value = '';
+  profileError.value = '';
   try {
     if (edited.value) await playersApi.update(edited.value, { ...draft });
     else await playersApi.create(props.clubId, { ...draft });
+    saving.value = false;
     closeDetail();
     if (props.embedded) emit('profile-saved');
     else await load();
@@ -247,11 +307,14 @@ async function save() {
     </IonList>
     <p v-else class="empty">{{ t('ui.noPlayers') }}</p>
     </template>
-    <IonModal :class="{ 'fullscreen-player-profile': embedded }" :is-open="editorOpen" @didDismiss="closeDetail()">
+    <IonModal :class="{ 'fullscreen-player-profile': embedded }" :is-open="editorOpen"
+      :can-dismiss="canDismiss" @didDismiss.stop="closeDetail()">
       <IonHeader><IonToolbar>
+        <IonButtons slot="start"><IonButton :disabled="saving || addSaving" :aria-label="t('ui.close')"
+          @click="closeDetail()"><IonIcon slot="icon-only" :icon="arrowBackOutline" /></IonButton></IonButtons>
         <IonTitle>{{ profileLoading || (edited && !homeClubId) ? t('ui.playerProfileTab') :
           edited ? draft.firstName + ' ' + draft.lastName : t('ui.playerCreate') }}</IonTitle>
-        <IonButtons slot="end"><IonButton @click="closeDetail()">{{ t('ui.close') }}</IonButton></IonButtons>
+        <IonButtons slot="end"><IonButton :disabled="saving || addSaving" @click="closeDetail()">{{ t('ui.close') }}</IonButton></IonButtons>
       </IonToolbar></IonHeader>
       <IonContent class="ion-padding">
         <p v-if="profileError" class="notice danger" role="alert">{{ profileError }}</p>
@@ -264,28 +327,44 @@ async function save() {
         </IonSegment>
         <section v-show="detailTab === 'profile'">
         <IonList>
-          <IonItem><IonInput :readonly="!canEditProfile" :label="t('ui.firstName')" label-placement="stacked" :value="draft.firstName"
+          <IonItem><IonInput :readonly="!canEditProfile || saving" :label="t('ui.firstName')" label-placement="stacked" :value="draft.firstName"
             @ionInput="draft.firstName = String($event.detail.value ?? '')" /></IonItem>
-          <IonItem><IonInput :readonly="!canEditProfile" :label="t('ui.lastName')" label-placement="stacked" :value="draft.lastName"
+          <IonItem><IonInput :readonly="!canEditProfile || saving" :label="t('ui.lastName')" label-placement="stacked" :value="draft.lastName"
             @ionInput="draft.lastName = String($event.detail.value ?? '')" /></IonItem>
-          <IonItem><IonInput :readonly="!canEditProfile" :label="t('ui.birthDatePrivate')" type="date" label-placement="stacked"
+          <IonItem><IonToggle :disabled="!canEditProfile || saving" :checked="onLoan"
+            @ionChange="setOnLoan(Boolean($event.detail.checked))">{{ t('ui.loanPlayer') }}</IonToggle></IonItem>
+          <template v-if="onLoan">
+            <IonItem>
+              <IonSelect :disabled="!canEditProfile || saving || loanClubsBusy || !availableLoanClubs.length"
+                :label="t('ui.loanHomeClub')" label-placement="stacked" :value="draft.loanHomeClubId"
+                @ionChange="draft.loanHomeClubId = $event.detail.value ?? null">
+                <IonSelectOption v-for="club in availableLoanClubs" :key="club.id" :value="club.id">
+                  {{ club.name }}
+                </IonSelectOption>
+              </IonSelect>
+              <IonSpinner v-if="loanClubsBusy" slot="end" name="crescent" />
+            </IonItem>
+            <p v-if="loanClubsError" class="notice danger" role="alert">{{ loanClubsError }}</p>
+            <p v-else-if="!loanClubsBusy && !availableLoanClubs.length" class="empty">{{ t('ui.noLoanHomeClubs') }}</p>
+          </template>
+          <IonItem><IonInput :readonly="!canEditProfile || saving" :label="t('ui.birthDatePrivate')" type="date" label-placement="stacked"
             :value="draft.birthDate" @ionInput="draft.birthDate = String($event.detail.value ?? '') || null" /></IonItem>
-          <IonItem><IonInput :readonly="!canEditProfile" :label="t('ui.nationalityPrivate')" label-placement="stacked"
+          <IonItem><IonInput :readonly="!canEditProfile || saving" :label="t('ui.nationalityPrivate')" label-placement="stacked"
             :value="draft.nationality" @ionInput="draft.nationality = String($event.detail.value ?? '') || null" /></IonItem>
-          <IonItem><IonInput :readonly="!canEditProfile" :label="t('ui.emailPrivate')" type="email" label-placement="stacked"
+          <IonItem><IonInput :readonly="!canEditProfile || saving" :label="t('ui.emailPrivate')" type="email" label-placement="stacked"
             :value="draft.email" @ionInput="draft.email = String($event.detail.value ?? '') || null" /></IonItem>
-          <IonItem><IonInput :readonly="!canEditProfile" :label="t('ui.phonePrivate')" label-placement="stacked"
+          <IonItem><IonInput :readonly="!canEditProfile || saving" :label="t('ui.phonePrivate')" label-placement="stacked"
             :value="draft.phone" @ionInput="draft.phone = String($event.detail.value ?? '') || null" /></IonItem>
-          <IonItem><IonInput :readonly="!canEditProfile" :label="t('ui.imageUrl')" type="url" label-placement="stacked"
+          <IonItem><IonInput :readonly="!canEditProfile || saving" :label="t('ui.imageUrl')" type="url" label-placement="stacked"
             :value="draft.portraitUrl" @ionInput="draft.portraitUrl = String($event.detail.value ?? '') || null" /></IonItem>
-          <IonItem><IonTextarea :readonly="!canEditProfile" :label="t('ui.publicDescription')" label-placement="stacked"
+          <IonItem><IonTextarea :readonly="!canEditProfile || saving" :label="t('ui.publicDescription')" label-placement="stacked"
             :value="draft.biography" @ionInput="draft.biography = String($event.detail.value ?? '') || null" /></IonItem>
-          <IonItem><IonToggle :disabled="!canEditProfile" :checked="draft.published"
+          <IonItem><IonToggle :disabled="!canEditProfile || saving" :checked="draft.published"
             @ionChange="draft.published = Boolean($event.detail.checked)">
             {{ t('ui.publicShow') }}
           </IonToggle></IonItem>
         </IonList>
-        <IonButton v-if="canEditProfile" expand="block" :disabled="saving || !draft.firstName || !draft.lastName"
+        <IonButton v-if="canEditProfile" expand="block" :disabled="!canSaveProfile"
           @click="save">{{ saving ? t('ui.saving') : t('ui.playerSave') }}</IonButton>
         </section>
         <PlayerStatistics v-if="edited && detailTab === 'statistics'" :key="clubId + ':' + edited"
@@ -331,7 +410,7 @@ async function save() {
           </div>
           <IonSpinner v-if="assignmentsBusy" />
           <p v-else-if="assignmentsError" class="notice danger" role="alert">{{ assignmentsError }}</p>
-          <IonList v-else-if="assignments.length" class="records-list">
+          <IonList v-if="!assignmentsBusy && assignments.length" class="records-list">
             <IonItem v-for="row in assignments" :key="row.teamId + ':' + row.seasonId"
               :class="{ 'past-assignment': row.past }">
               <IonLabel>
@@ -341,9 +420,11 @@ async function save() {
               <IonBadge v-if="row.primary" slot="end" :color="row.past ? 'medium' : 'primary'">
                 {{ t('ui.primaryPlayerTeam') }}
               </IonBadge>
+              <IonButton v-else-if="canManage && canEditProfile && !row.past" slot="end" fill="clear" :disabled="addSaving"
+                @click="makePrimary(row)">{{ t('ui.primaryPlayerTeam') }}</IonButton>
             </IonItem>
           </IonList>
-          <p v-else-if="assignmentsLoaded" class="empty">{{ t('ui.noPlayerTeams') }}</p>
+          <p v-else-if="!assignmentsBusy && !assignmentsError && assignmentsLoaded" class="empty">{{ t('ui.noPlayerTeams') }}</p>
         </section>
         </template>
       </IonContent>

@@ -305,12 +305,10 @@
     "teamStatsChartConceded": "Insläppta",
     "teamStatsRosterHint": "Välj en spelare i truppen för att se spelarens poäng per match.",
     "noRoster": "Inga trupptilldelningar.",
-    "ownPlayer": "Egen spelare",
+    "rosterPlayer": "Spelare",
     "jerseyNumber": "Tröjnummer",
     "position": "Position",
-    "addOwnPlayer": "Tilldela egen spelare",
-    "otherClubPlayerHelp": "Spelare från andra föreningar kräver godkännande från moderföreningen. Ange spelar-ID.",
-    "externalPlayerId": "Extern spelar-ID",
+    "addRosterPlayer": "Lägg till spelare",
     "requestApproval": "Begär godkännande",
     "pendingRosterApprovals": "Väntande truppgodkännanden",
     "approve": "Godkänn",
@@ -392,6 +390,10 @@
     "activeAgeGroups": "Aktiva åldersklasser",
     "inactiveAgeGroups": "Inaktiva åldersklasser",
     "ageGroupInactive": "Inaktiv",
-    "openExistingAgeGroup": "Öppna befintlig åldersklass"
+    "openExistingAgeGroup": "Öppna befintlig åldersklass",
+    "loanPlayer": "Inlånad spelare",
+    "loanHomeClub": "Moderförening",
+    "noLoanHomeClubs": "Lägg först till moderföreningen som extern förening under Föreningar och lag.",
+    "loanHomeClubUnavailable": "Den valda moderföreningen är inte längre tillgänglig. Välj en annan förening."
   }
 }

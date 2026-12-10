@@ -305,12 +305,10 @@
     "teamStatsChartConceded": "Conceded",
     "teamStatsRosterHint": "Select a player from the roster to see their points by game.",
     "noRoster": "No roster assignments.",
-    "ownPlayer": "Own player",
+    "rosterPlayer": "Player",
     "jerseyNumber": "Jersey number",
     "position": "Position",
-    "addOwnPlayer": "Assign own player",
-    "otherClubPlayerHelp": "Players from other clubs require home-club approval. Enter the player ID.",
-    "externalPlayerId": "External player ID",
+    "addRosterPlayer": "Add player",
     "requestApproval": "Request approval",
     "pendingRosterApprovals": "Pending roster approvals",
     "approve": "Approve",
@@ -392,6 +390,10 @@
     "activeAgeGroups": "Active age groups",
     "inactiveAgeGroups": "Inactive age groups",
     "ageGroupInactive": "Inactive",
-    "openExistingAgeGroup": "Open existing age group"
+    "openExistingAgeGroup": "Open existing age group",
+    "loanPlayer": "On-loan player",
+    "loanHomeClub": "Home club",
+    "noLoanHomeClubs": "Add the home club as an external club under Clubs and teams first.",
+    "loanHomeClubUnavailable": "The selected home club is no longer available. Choose another club."
   }
 }

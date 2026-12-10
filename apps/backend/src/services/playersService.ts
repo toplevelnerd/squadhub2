@@ -16,6 +16,7 @@ export interface PlayerDraft {
   phone: string | null;
   biography: string | null;
   published: boolean;
+  loanHomeClubId?: string | null | undefined;
 }
 export interface MembershipDraft {
   playerId: string;
@@ -57,14 +58,22 @@ export function createPlayerService(pool: Pool, memberships: MembershipLookup) {
     await requireAction(actor, 'club.update', { type: 'club', id: clubId }, memberships);
   }
   async function currentHome(client: PoolClient, playerId: string) {
-    const result = await client.query<{ club_id: string; valid_from: string }>(
-      'SELECT club_id, valid_from::text FROM player_home_club_periods ' +
+    const result = await client.query<{ club_id: string; valid_from: string; loan_home_opponent_id: string | null }>(
+      'SELECT club_id, valid_from::text, loan_home_opponent_id FROM player_home_club_periods ' +
       'WHERE player_id=$1 AND valid_from<=CURRENT_DATE ' +
       'AND (valid_to IS NULL OR valid_to>CURRENT_DATE) ' +
       'ORDER BY valid_from DESC LIMIT 1', [playerId],
     );
     if (!result.rows[0]) throw new RosterError('PLAYER_HOME_CLUB_REQUIRED');
     return result.rows[0];
+  }
+  async function requireLoanHomeClub(client: PoolClient, clubId: string, opponentId: string | null) {
+    if (opponentId === null) return;
+    const result = await client.query(
+      'SELECT 1 FROM opponent_clubs WHERE owner_club_id=$1 AND id=$2 AND is_active FOR SHARE',
+      [clubId, opponentId],
+    );
+    if (!result.rowCount) throw new RosterError('LOAN_HOME_CLUB_NOT_FOUND');
   }
   async function lockPlayer(client: PoolClient, id: string) {
     const r = await client.query('SELECT id FROM players WHERE id=$1 FOR UPDATE', [id]);
@@ -99,6 +108,8 @@ export function createPlayerService(pool: Pool, memberships: MembershipLookup) {
     async createPlayer(actor: Actor, homeClubId: string, input: PlayerDraft) {
       const id = await transaction(async (client) => {
         await assertManager(actor, homeClubId);
+        const loanHomeClubId = input.loanHomeClubId ?? null;
+        await requireLoanHomeClub(client, homeClubId, loanHomeClubId);
         const r = await client.query<{ id: string }>(
           'INSERT INTO players (first_name,last_name,birth_date,nationality,' +
           'portrait_url,email,phone,biography,is_published) ' +
@@ -108,8 +119,8 @@ export function createPlayerService(pool: Pool, memberships: MembershipLookup) {
         );
         const playerId = r.rows[0].id;
         await client.query(
-          'INSERT INTO player_home_club_periods (player_id,club_id,valid_from) ' +
-          'VALUES ($1,$2,CURRENT_DATE)', [playerId, homeClubId],
+          'INSERT INTO player_home_club_periods (player_id,club_id,valid_from,loan_home_opponent_id) ' +
+          'VALUES ($1,$2,CURRENT_DATE,$3)', [playerId, homeClubId, loanHomeClubId],
         );
         await audit(client, actor, homeClubId, 'player.create', 'player',
           playerId, null, input);
@@ -122,6 +133,13 @@ export function createPlayerService(pool: Pool, memberships: MembershipLookup) {
         await lockPlayer(client, id);
         const home = await currentHome(client, id);
         await assertManager(actor, home.club_id);
+        if (input.loanHomeClubId !== undefined && input.loanHomeClubId !== home.loan_home_opponent_id) {
+          await requireLoanHomeClub(client, home.club_id, input.loanHomeClubId);
+          await client.query(
+            'UPDATE player_home_club_periods SET loan_home_opponent_id=$3 WHERE player_id=$1 AND valid_from=$2',
+            [id, home.valid_from, input.loanHomeClubId],
+          );
+        }
         const previous = await client.query(
           'SELECT first_name,last_name,birth_date,nationality,portrait_url,' +
           'email,phone,biography,is_published FROM players WHERE id=$1', [id],
@@ -134,7 +152,8 @@ export function createPlayerService(pool: Pool, memberships: MembershipLookup) {
             input.portraitUrl, input.email, input.phone, input.biography, input.published],
         );
         await audit(client, actor, home.club_id, 'player.update', 'player', id,
-          previous.rows[0], input);
+          { ...previous.rows[0], loanHomeClubId: home.loan_home_opponent_id },
+          { ...input, loanHomeClubId: input.loanHomeClubId === undefined ? home.loan_home_opponent_id : input.loanHomeClubId });
         return true;
       });
       return exists ? reader.getPrivate(id) : null;

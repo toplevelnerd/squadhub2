@@ -8,6 +8,7 @@ export interface Player {
   portraitUrl: string | null;
   biography: string | null;
   homeClubId: string;
+  loanHomeClubId: string | null;
   birthDate: string | null;
   nationality: string | null;
   email: string | null;
@@ -75,9 +76,21 @@ export interface TransferRequest {
 }
 const enc = encodeURIComponent;
 
+const list = (clubId: string, offset = 0) =>
+  request<Page<Player>>('/api/v1/admin/clubs/' + enc(clubId) + '/players?limit=100&offset=' + offset);
+
 export const playersApi = {
-  list: (clubId: string) =>
-    request<Page<Player>>('/api/v1/admin/clubs/' + enc(clubId) + '/players?limit=100'),
+  list,
+  async listAll(clubId: string) {
+    const items: Player[] = [];
+    let offset: number | null = 0;
+    while (offset !== null) {
+      const result: Page<Player> = await list(clubId, offset);
+      items.push(...result.items);
+      offset = result.page.nextOffset;
+    }
+    return items;
+  },
   teamHistory: (clubId: string, filters: { seasonId: string; query: string; offset: number }) => {
     const params = new URLSearchParams({ limit: '50', offset: String(filters.offset) });
     if (filters.seasonId) params.set('seasonId', filters.seasonId);

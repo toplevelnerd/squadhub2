@@ -141,11 +141,6 @@ ion-button::part(native):focus-visible, ion-item::part(native):focus-visible, su
 .account-popover ion-item ion-icon { color: var(--sh-orange-ink); }
 
 .player-list-actions { justify-content: flex-end; }
-.roster-forms { display: grid; gap: 12px; margin-top: 16px; }
-.roster-forms ion-list { padding: 0; }
-@media (min-width: 1000px) {
-  .roster-forms { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
 
 .history-filters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(180px, 270px); align-items: center; gap: 12px; margin-bottom: 16px; }
 .history-filters ion-searchbar { padding: 0; }

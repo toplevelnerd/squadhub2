@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import {
-  IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonInput, IonItem, IonLabel,
-  IonList, IonModal, IonNote, IonSelect, IonSelectOption, IonTitle, IonToggle, IonToolbar,
+  IonButton, IonContent, IonHeader, IonIcon, IonInput, IonItem, IonLabel,
+  IonList, IonModal, IonNote, IonSelect, IonSelectOption, IonToggle,
 } from '@ionic/vue';
-import { addOutline, arrowBackOutline, checkmarkOutline, closeOutline, pencilOutline } from 'ionicons/icons';
+import { addOutline, checkmarkOutline, closeOutline } from 'ionicons/icons';
 import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { AgeGroup } from '../services/catalogApi.js';
 import { opponentsApi, type OpponentClub } from '../services/opponentsApi.js';
+import DetailHeader from './DetailHeader.vue';
 
 const { t } = useI18n({ useScope: 'global' });
 const props = defineProps<{
@@ -21,6 +22,7 @@ const newClub = computed(() => props.teamId === 'new-club');
 const newTeam = computed(() => props.teamId === 'new');
 const editorOpen = computed(() => Boolean(newClub.value || (club.value && (newTeam.value || team.value))));
 const editClub = ref(false);
+const editTeam = ref(false);
 const clubName = ref('');
 const clubInput = ref<{ $el: { setFocus(): Promise<void> } } | null>(null);
 const name = ref('');
@@ -37,10 +39,12 @@ const busy = ref(false);
 const error = ref('');
 const editorTitle = computed(() => newClub.value ? t('ui.opponentAdd')
   : newTeam.value ? t('ui.opponentTeamAdd') : team.value?.name ?? t('ui.team'));
+const canChangeTeam = computed(() => props.canManage && (newClub.value || newTeam.value || editTeam.value));
 
 watch(() => props.ageGroups, () => { federationId.value = props.ageGroups.find((g) => g.id === ageGroupId.value)?.federationId ?? ''; });
 watch(() => [props.clubId, props.opponentId], () => { editClub.value = false; error.value = ''; });
 watch(() => props.teamId, () => {
+  editTeam.value = false;
   name.value = team.value?.name ?? '';
   ageGroupId.value = team.value?.ageGroupId ?? '';
   federationId.value = props.ageGroups.find((g) => g.id === ageGroupId.value)?.federationId ?? '';
@@ -73,7 +77,7 @@ function closeEditor() {
 }
 async function saveEditor() {
   const owner = club.value;
-  if (!props.canManage || busy.value || !validClassification.value || !name.value.trim() || (!newClub.value && !owner)) return;
+  if (!canChangeTeam.value || busy.value || !validClassification.value || !name.value.trim() || (!newClub.value && !owner)) return;
   busy.value = true;
   error.value = '';
   try {
@@ -92,25 +96,21 @@ async function saveEditor() {
 
 <template>
   <section>
+    <Teleport v-if="opponentId" to="#workspace-header">
+      <DetailHeader :title="club?.name ?? t('ui.clubsTeams')"
+        :edit-label="club && canManage && !editClub ? t('ui.editClubName') : undefined"
+        :disabled="busy" @back="emit('select-opponent', '')" @edit="beginClubEdit" />
+    </Teleport>
     <template v-if="club">
-      <IonButton fill="clear" size="small" :disabled="busy" @click="emit('select-opponent', '')">
-        <IonIcon :icon="arrowBackOutline" slot="start" aria-hidden="true" /> {{ t('ui.clubsTeams') }}
-      </IonButton>
-      <div class="opponent-title-row">
-        <IonInput v-if="editClub" ref="clubInput" class="opponent-name-input" :aria-label="t('ui.clubName')"
+      <div v-if="editClub" class="opponent-title-row">
+        <IonInput ref="clubInput" class="opponent-name-input" :aria-label="t('ui.clubName')"
           :value="clubName" :maxlength="200" :readonly="busy" @ionInput="clubName = String($event.detail.value ?? '')"
           @keydown.enter.prevent="saveClub()" @keydown.esc.prevent="editClub = false" />
-        <h2 v-else>{{ club.name }}</h2>
-        <template v-if="editClub">
-          <IonButton fill="clear" :aria-label="t('ui.save')" :disabled="busy || !clubName.trim()" @click="saveClub()">
-            <IonIcon :icon="checkmarkOutline" slot="icon-only" />
-          </IonButton>
-          <IonButton fill="clear" :aria-label="t('ui.cancel')" :disabled="busy" @click="editClub = false">
-            <IonIcon :icon="closeOutline" slot="icon-only" />
-          </IonButton>
-        </template>
-        <IonButton v-else-if="canManage" fill="clear" :aria-label="t('ui.editClubName')" @click="beginClubEdit">
-          <IonIcon :icon="pencilOutline" slot="icon-only" />
+        <IonButton fill="clear" :aria-label="t('ui.save')" :disabled="busy || !clubName.trim()" @click="saveClub()">
+          <IonIcon :icon="checkmarkOutline" slot="icon-only" />
+        </IonButton>
+        <IonButton fill="clear" :aria-label="t('ui.cancel')" :disabled="busy" @click="editClub = false">
+          <IonIcon :icon="closeOutline" slot="icon-only" />
         </IonButton>
       </div>
       <IonButton v-if="editClub" fill="clear" size="small" :disabled="busy" @click="saveClub(true)">
@@ -149,17 +149,12 @@ async function saveEditor() {
     <IonModal class="opponent-fullscreen-editor" :is-open="editorOpen" :can-dismiss="!busy"
       @didDismiss="closeEditor">
       <IonHeader>
-        <IonToolbar>
-          <IonButtons slot="start">
-            <IonButton :disabled="busy" :aria-label="t(newClub ? 'ui.clubsTeams' : 'ui.backToClub')" @click="closeEditor">
-              <IonIcon :icon="arrowBackOutline" slot="icon-only" />
-            </IonButton>
-          </IonButtons>
-          <IonTitle>{{ editorTitle }}</IonTitle>
-          <IonButtons v-if="canManage" slot="end">
+        <DetailHeader :title="editorTitle" :edit-label="team && canManage && !editTeam ? t('ui.teamEdit') : undefined"
+          :disabled="busy" @back="closeEditor" @edit="editTeam = true">
+          <template v-if="canChangeTeam" #actions>
             <IonButton :disabled="busy || !name.trim() || !validClassification" @click="saveEditor">{{ t('ui.save') }}</IonButton>
-          </IonButtons>
-        </IonToolbar>
+          </template>
+        </DetailHeader>
       </IonHeader>
       <IonContent class="ion-padding">
         <p v-if="error" class="notice danger" role="alert">{{ error }}</p>
@@ -169,22 +164,22 @@ async function saveEditor() {
           <IonList>
             <IonItem v-if="!newClub">
               <IonSelect :label="t('ui.federation')" label-placement="stacked" :value="federationId"
-                :disabled="!canManage || busy || Boolean(team?.federationId)" @ionChange="chooseFederation(String($event.detail.value ?? ''))">
+                :disabled="!canChangeTeam || busy || Boolean(team?.federationId)" @ionChange="chooseFederation(String($event.detail.value ?? ''))">
                 <IonSelectOption v-for="f in federationOptions" :key="f.id" :value="f.id">{{ f.name }}</IonSelectOption>
               </IonSelect>
             </IonItem>
             <IonItem>
               <IonInput :label="t(newClub ? 'ui.clubName' : 'ui.teamName')" label-placement="stacked"
-                :value="name" :maxlength="200" :readonly="!canManage || busy" @ionInput="name = String($event.detail.value ?? '')" />
+                :value="name" :maxlength="200" :readonly="!canChangeTeam || busy" @ionInput="name = String($event.detail.value ?? '')" />
             </IonItem>
             <IonItem v-if="!newClub">
               <IonSelect :label="t('ui.ageGroup')" label-placement="stacked" :value="ageGroupId" interface="alert"
-                :disabled="!canManage || busy || Boolean(ageGroupsError)" @ionChange="ageGroupId = String($event.detail.value ?? '')">
+                :disabled="!canChangeTeam || busy || Boolean(ageGroupsError)" @ionChange="ageGroupId = String($event.detail.value ?? '')">
                 <IonSelectOption v-for="group in selectableGroups" :key="group.id" :value="group.id">{{ group.label }}</IonSelectOption>
               </IonSelect>
             </IonItem>
             <IonItem v-if="team">
-              <IonToggle :checked="active" :disabled="!canManage || busy" @ionChange="active = $event.detail.checked">
+              <IonToggle :checked="active" :disabled="!canChangeTeam || busy" @ionChange="active = $event.detail.checked">
                 {{ t('ui.opponentActive') }}
               </IonToggle>
             </IonItem>
@@ -198,7 +193,6 @@ async function saveEditor() {
 
 <style scoped>
 .opponent-title-row, .opponent-section-heading { display: flex; align-items: center; gap: 6px; }
-.opponent-title-row h2 { margin: 12px 0; font-size: 1.5rem; font-weight: 700; }
 .opponent-section-heading h3 { margin: 16px 0; }
 .opponent-name-input { flex: 1; min-width: 0; font-size: 1.5rem; font-weight: 700; --padding-start: 0; --padding-end: 0; --background: transparent; }
 </style>

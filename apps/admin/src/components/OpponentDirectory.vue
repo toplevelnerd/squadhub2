@@ -52,7 +52,8 @@ watch(() => props.clubId, () => { items.value = []; loaded.value = false; void l
   <section :aria-busy="loading">
     <p v-if="error" class="notice danger" role="alert">{{ error }}</p>
     <IonSpinner v-if="loading && !loaded" name="crescent" />
-    <OpponentsManager v-else :club-id="clubId" :items="items" :can-manage="canManage"
+    <OpponentsManager v-if="loaded || opponentId || !loading" v-show="loaded || !loading"
+      :club-id="clubId" :items="items" :can-manage="canManage"
       :opponent-id="opponentId" :team-id="teamId" :age-groups="ageGroups" :age-groups-error="ageGroupsError"
       @select-team="emit('select-team', $event)" @select-opponent="emit('select-opponent', $event)" @changed="load" />
   </section>

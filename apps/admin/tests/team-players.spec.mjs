@@ -7,6 +7,7 @@ const field = (editor, name) => editor.getByRole(name === 'Trikotnummer' ? 'spin
 const assignmentEditor = (page) => page.locator('ion-modal.roster-assignment-editor');
 const openAssignment = (page) => page.getByRole('button', { name: 'Spieler zum Saisonkader hinzufügen', exact: true }).click();
 const save = (page) => playerEditor(page).getByRole('button', { name: 'Spieler speichern', exact: true });
+const editProfile = (page) => playerEditor(page).getByRole('button', { name: 'Spieler bearbeiten', exact: true });
 
 async function setup(page, { failAssignment = false, role = 'manager', empty = false, failAgeRules = false, tab = 'players' } = {}) {
   const players = [profile('existing'), profile('candidate', 'Ben')];
@@ -122,7 +123,13 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 1000
     await expect(page.getByRole('button', { name: 'Primary', exact: true })).toHaveCount(0);
     await item.click();
     await expect(playerEditor(page)).toBeVisible();
+    const header = playerEditor(page).locator('ion-header .detail-toolbar');
+    await expect(header.getByRole('heading', { name: 'Anna Muster', level: 1 })).toBeVisible();
+    await expect(header.getByRole('button', { name: 'Zurück', exact: true })).toBeVisible();
+    await expect(header.getByRole('button', { name: 'Schließen', exact: true })).toHaveCount(0);
     await expect(field(playerEditor(page), 'Vorname')).toHaveValue('Anna');
+    await expect(field(playerEditor(page), 'Vorname')).toHaveAttribute('readonly', '');
+    await editProfile(page).click();
     await field(playerEditor(page), 'Vorname').fill('Anne');
     await save(page).click();
     await expect(playerEditor(page)).not.toBeVisible();
@@ -178,6 +185,7 @@ test('loan player switch controls the home club and saves the link in the profil
   const calls = await setup(page);
   const editor = playerEditor(page);
   await page.getByText('Anna Muster', { exact: true }).click();
+  await editProfile(page).click();
   const loanSwitch = editor.locator('ion-toggle').filter({ hasText: 'Leihspieler' });
   const homeClub = editor.locator('ion-select');
   await expect(homeClub).toHaveCount(0);
@@ -204,6 +212,7 @@ test('read-only club editors can open a profile but cannot create or edit player
   await page.getByText('Anna Muster', { exact: true }).click();
   await expect(field(playerEditor(page), 'Vorname')).toHaveAttribute('readonly', '');
   await expect(save(page)).toHaveCount(0);
+  await expect(editProfile(page)).toHaveCount(0);
   expect(calls.some((c) => c.method !== 'GET')).toBe(false);
 });
 

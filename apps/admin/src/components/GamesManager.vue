@@ -13,6 +13,7 @@ import { gamesApi, type Game, type Competition, type CompetitionEntry, type Comp
   type GameDraft, type GameStatus, type Season } from '../services/gamesApi.js';
 import { opponentsApi, type OpponentClub } from '../services/opponentsApi.js';
 import { authProfile } from '../services/auth.js';
+import type { CompetitionPhase } from '../services/statisticsScope.js';
 
 const { t, d } = useI18n({ useScope: 'global' });
 
@@ -24,6 +25,8 @@ const editions = ref<Competition[]>([]);
 const entries = ref<CompetitionEntry[]>([]);
 const opponentEntries = ref<CompetitionOpponentEntry[]>([]);
 const entriesReady = ref(false);
+const gamePhases = ref<CompetitionPhase[]>([]);
+const phaseLoadFailed = ref(false);
 let entryRequest = 0;
 const games = ref<Game[]>([]);
 const opponents = ref<OpponentClub[]>([]);
@@ -59,7 +62,7 @@ const loading = ref(false);
 const error = ref('');
 const localDate = ref('');
 const draft = reactive<GameDraft>({
-  competitionSeasonId: '', homeTeamId: null, awayTeamId: null,
+  competitionSeasonId: '', phaseId: null, homeTeamId: null, awayTeamId: null,
   startsAt: '', venue: null, status: 'scheduled', homeScore: null,
   awayScore: null, wentOvertime: false, notes: null, published: false, periods: [],
 });
@@ -162,15 +165,30 @@ function chooseEdition(value: unknown) {
   if (id === draft.competitionSeasonId) return;
   chooseParticipant('home', '');
   chooseParticipant('away', '');
+  draft.phaseId = null;
   draft.competitionSeasonId = id;
 }
 watch(() => [draft.competitionSeasonId, props.clubId], () => void loadEntries(), { flush: 'sync' });
+watch(() => [draft.competitionSeasonId, editorOpen.value] as const, async ([id, open], _old, onCleanup) => {
+  let current = true;
+  onCleanup(() => { current = false; });
+  gamePhases.value = [];
+  phaseLoadFailed.value = false;
+  if (!id || !open) return;
+  try {
+    const { items } = await gamesApi.listCompetitionPhases(id);
+    if (current) gamePhases.value = items;
+  } catch {
+    if (current) phaseLoadFailed.value = true;
+  }
+});
 watch(() => [props.clubId, props.sportCode], () => { opponents.value = []; statsGame.value = null; editorOpen.value = false; editing.value = null; void load(); void loadOpponents(); });
 onMounted(() => { void load(); void loadOpponents(); });
 
 function resetDraft() {
   Object.assign(draft, {
     competitionSeasonId: gameEditions.value[0]?.competitionSeasonId ?? '',
+    phaseId: null,
     homeTeamId: null, awayTeamId: null, homeOpponentTeamId: undefined, awayOpponentTeamId: undefined, startsAt: '', venue: null,
     status: 'scheduled', homeScore: null, awayScore: null,
     wentOvertime: false, notes: null, published: false, periods: [],
@@ -206,6 +224,7 @@ async function editGame(id: string, section: GameSection) {
     selectGameSection(section);
     Object.assign(draft, {
       competitionSeasonId: details.competitionSeasonId,
+      phaseId: details.phaseId ?? null,
       homeTeamId: details.homeTeam.id, awayTeamId: details.awayTeam.id,
       homeOpponentTeamId: details.homeOpponentTeamId, awayOpponentTeamId: details.awayOpponentTeamId,
       startsAt: details.startsAt, venue: details.venue,
@@ -307,7 +326,8 @@ async function deleteGame() {
         <IonCardTitle>{{ game.homeTeam.name }} – {{ game.awayTeam.name }}</IonCardTitle>
       </IonCardHeader>
       <IonCardContent>
-        <p>{{ d(new Date(game.startsAt), 'short') }} · {{ game.competitionName }} · {{ game.seasonLabel }}</p>
+        <p>{{ d(new Date(game.startsAt), 'short') }} · {{ game.competitionName }} · {{ game.seasonLabel }}<template
+          v-if="game.phaseName"> · {{ game.phaseName }}</template></p>
         <IonChip>{{ statusLabels[game.status] }}</IonChip>
         <strong v-if="game.homeScore !== null && game.awayScore !== null">
           {{ game.homeScore }} : {{ game.awayScore }}
@@ -355,6 +375,16 @@ async function deleteGame() {
                 {{ edition.editionName }} · {{ seasons.find((s) => s.id === edition.seasonId)?.label }}
               </IonSelectOption>
             </IonSelect>
+          </IonItem>
+          <IonItem v-if="gamePhases.length">
+            <IonSelect :label="t('ui.phase')" label-placement="stacked" :value="draft.phaseId ?? ''"
+              @ionChange="draft.phaseId = String($event.detail.value ?? '') || null">
+              <IonSelectOption value="">{{ t('ui.competitionPhaseUnassigned') }}</IonSelectOption>
+              <IonSelectOption v-for="phase in gamePhases" :key="phase.id" :value="phase.id">{{ phase.name }}</IonSelectOption>
+            </IonSelect>
+          </IonItem>
+          <IonItem v-else-if="phaseLoadFailed">
+            <IonNote role="alert">{{ t('ui.competitionPhasesLoadFailed') }}</IonNote>
           </IonItem>
           <IonItem>
             <IonSelect :label="t('ui.homeTeam')" label-placement="stacked" :value="homeSelection"

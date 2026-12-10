@@ -4,8 +4,9 @@ import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { gameStatsApi, type TeamPlayerStats } from '../services/gameStatsApi.js';
 import type { RosterEntry } from '../services/playersApi.js';
+import type { StatisticsScope } from '../services/statisticsScope.js';
 
-const props = defineProps<{ teamId: string; seasonId: string; roster: RosterEntry[]; activePlayerId: string }>();
+const props = defineProps<{ teamId: string; seasonId: string; roster: RosterEntry[]; activePlayerId: string; scope: StatisticsScope }>();
 const emit = defineEmits<{ 'select-player': [id: string] }>();
 const { t, locale } = useI18n({ useScope: 'global' });
 const stats = ref<TeamPlayerStats | null>(null);
@@ -42,7 +43,7 @@ const sorted = computed(() => [...props.roster].sort((a, b) => {
   if (right === null) return -1;
   return (left - right) * sign || names;
 }));
-watch(() => [props.teamId, props.seasonId] as const, async ([team, season], _old, onCleanup) => {
+watch(() => [props.teamId, props.seasonId, props.scope] as const, async ([team, season, scope], _old, onCleanup) => {
   let current = true;
   onCleanup(() => { current = false; });
   stats.value = null;
@@ -51,7 +52,7 @@ watch(() => [props.teamId, props.seasonId] as const, async ([team, season], _old
   sortKey.value = 'player';
   ascending.value = true;
   try {
-    const result = await gameStatsApi.teamPlayers(team, season);
+    const result = await gameStatsApi.teamPlayers(team, season, scope);
     if (current) stats.value = result;
   } catch {
     if (current) failed.value = true;

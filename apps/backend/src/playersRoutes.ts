@@ -7,6 +7,7 @@ import { createPlayerStatisticsRepository } from './repositories/playerStatistic
 import { createPlayersRepository } from './repositories/playersRepository.js';
 import { createPlayerService } from './services/playersService.js';
 import { mcpTool } from './mcp/tools.js';
+import { statisticsQuery } from './statisticsQuery.js';
 
 const uuid = z.uuid();
 const date = z.iso.date();
@@ -35,7 +36,7 @@ const memberDraft = z.strictObject({
 });
 const fromClub = z.strictObject({ clubId: uuid });
 const season = z.strictObject({ seasonId: uuid });
-const statsQuery = fromClub.extend({ seasonId: uuid.optional() });
+const statsQuery = statisticsQuery.extend({ clubId: uuid, seasonId: uuid.optional() });
 const historyPage = page.extend({
   seasonId: uuid.optional(),
   q: z.string().trim().max(120).optional(),
@@ -154,14 +155,14 @@ export function registerPlayerRoutes(app: FastifyInstance, pool: Pool, auth: Adm
   ), async (request, reply) => {
     const actor = await authenticateRequest(auth, request);
     const id = uuid.parse(request.params.id);
-    const { clubId, seasonId } = statsQuery.parse(request.query);
+    const { clubId, seasonId, ...scope } = statsQuery.parse(request.query);
     await requireAction(actor, 'club.read', { type: 'club', id: clubId }, auth.memberships);
     const player = await reader.getPrivate(id);
     if (!player || player.homeClubId !== clubId) {
       return reply.status(404).send({ error: { code: 'PLAYER_NOT_FOUND' } });
     }
     reply.header('Cache-Control', 'private, no-store');
-    return statistics.getSummary(clubId, id, seasonId);
+    return statistics.getSummary(clubId, id, seasonId, scope);
   });
   app.get<{ Params: { id: string } }>('/api/v1/admin/players/:id/team-history', mcpTool(
     'get_player_team_history', 'Read a managed player’s saved team and season assignments in the selected club.', { query: fromClub },

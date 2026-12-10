@@ -8,7 +8,7 @@ const assignmentEditor = (page) => page.locator('ion-modal.roster-assignment-edi
 const openAssignment = (page) => page.getByRole('button', { name: 'Spieler zum Saisonkader hinzufügen', exact: true }).click();
 const save = (page) => playerEditor(page).getByRole('button', { name: 'Spieler speichern', exact: true });
 
-async function setup(page, { failAssignment = false, role = 'manager', empty = false, failAgeRules = false } = {}) {
+async function setup(page, { failAssignment = false, role = 'manager', empty = false, failAgeRules = false, tab = 'players' } = {}) {
   const players = [profile('existing'), profile('candidate', 'Ben')];
   const roster = empty ? [] : [{ playerId: 'existing', firstName: 'Anna', lastName: 'Muster',
     jerseyNumber: 7, position: 'Guard', portraitUrl: null, primary: false }];
@@ -30,6 +30,19 @@ async function setup(page, { failAssignment = false, role = 'manager', empty = f
       { id: 'loan-club', name: 'Gastverein', active: true, teams: [] },
     ] });
     if (url.pathname.endsWith('/roster')) return respond({ items: roster });
+    if (url.pathname === '/api/v1/competitions') return respond({ items: [
+      { competitionSeasonId: 'league', sportCode: 'basketball', kind: 'league', name: 'Liga' },
+    ] });
+    if (url.pathname === '/api/v1/competition-seasons/league/phases') return respond({ items: [
+      { id: 'playoff', name: 'Finalserie', kind: 'playoff' },
+    ] });
+    if (url.pathname.endsWith('/results/summary')) return respond({ playerMetric: 'points', playerSeries: [] });
+    if (url.pathname.endsWith('/player-statistics')) {
+      const points = url.searchParams.get('phaseId') === 'playoff' ? 12 :
+        url.searchParams.get('matchScope') === 'friendly' ? 30 : 40;
+      return respond({ metrics: [{ code: 'points', label: 'Punkte', unit: 'count' }],
+        values: [{ playerId: 'existing', code: 'points', games: 1, total: points, average: points }] });
+    }
     if (url.pathname.endsWith('/team-history')) return respond({ items: [
       { teamId: 'team', teamName: 'Testverein U16 Pride', seasonId: 'season', seasonLabel: 'Laufende Saison', primary: false, past: false },
     ] });
@@ -65,11 +78,38 @@ async function setup(page, { failAssignment = false, role = 'manager', empty = f
     }
     return respond({ error: { code: 'NOT_FOUND' } }, 404);
   });
-  await page.goto('/tests/team-players.html?role=' + role);
-  await expect(page.getByRole('heading', { name: 'Saison-Kader', exact: true })).toBeVisible();
+  await page.goto('/tests/team-players.html?' + new URLSearchParams({ role, tab }));
+  if (tab === 'players') await expect(page.getByRole('heading', { name: 'Saison-Kader', exact: true })).toBeVisible();
   await expect(page.locator('ion-spinner')).toHaveCount(0);
   return calls;
 }
+
+test('team player statistics use the selected edition phase and keep test games separate', async ({ page }) => {
+  const calls = await setup(page, { tab: 'playerStats' });
+  const filters = page.locator('.statistics-filters ion-select');
+  const cell = page.getByRole('row').filter({ hasText: 'Anna Muster' }).getByRole('cell');
+  await expect(cell).toHaveText('40');
+  await filters.nth(1).click();
+  await page.getByRole('radio', { name: 'Liga', exact: true }).click();
+  await page.getByRole('button', { name: 'OK', exact: true }).click();
+  await expect(filters.first().locator('ion-select-option').filter({ hasText: 'Finalserie' })).toHaveCount(1);
+  await filters.first().click();
+  await page.getByRole('radio', { name: 'Finalserie', exact: true }).click();
+  await page.getByRole('button', { name: 'OK', exact: true }).click();
+  await expect(cell).toHaveText('12');
+  const phaseCall = calls.filter(({ path }) => path.endsWith('/player-statistics')).at(-1);
+  expect(new URLSearchParams(phaseCall.query).get('competitionSeasonId')).toBe('league');
+  expect(new URLSearchParams(phaseCall.query).get('phaseId')).toBe('playoff');
+
+  await filters.first().click();
+  await page.getByRole('radio', { name: 'Testspiele', exact: true }).click();
+  await page.getByRole('button', { name: 'OK', exact: true }).click();
+  await expect(cell).toHaveText('30');
+  const friendlyCall = new URLSearchParams(calls.filter(({ path }) => path.endsWith('/player-statistics')).at(-1).query);
+  expect(friendlyCall.get('matchScope')).toBe('friendly');
+  expect(friendlyCall.has('phaseId')).toBe(false);
+  expect(friendlyCall.has('competitionSeasonId')).toBe(false);
+});
 
 for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 1000 }]) {
   test(`Players is an Ionic list with number and chevron; profile editing works at ${viewport.width}px`, async ({ page }) => {

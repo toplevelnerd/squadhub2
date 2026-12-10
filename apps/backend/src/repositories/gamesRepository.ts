@@ -1,6 +1,8 @@
 import type { Pool, QueryResultRow } from 'pg';
 import { defaultResultFormat, type ResultFormat, type ResultRuling } from '../domain/scoreRules.js';
 import { aggregateTeamResults, type CompletedGame } from '../domain/teamResults.js';
+import type { CompetitionPhaseInput, StatisticsScope } from '../statisticsQuery.js';
+import { STATISTICS_COMPETITION_JOINS, statisticsConditions } from './statisticsScope.js';
 
 export interface GamesFilter {
   limit: number;
@@ -20,6 +22,8 @@ export interface GamesFilter {
 interface GameRow extends QueryResultRow {
   id: string;
   competition_season_id: string;
+  competition_phase_id: string | null;
+  competition_phase_name: string | null;
   season_id: string;
   season_label: string;
   competition_id: string;
@@ -61,7 +65,7 @@ const PUBLIC_GAME = [
 ].join(' AND ');
 
 const GAME_QUERY = [
-  "SELECT g.id, g.competition_season_id, cs.season_id,",
+  "SELECT g.id, g.competition_season_id, g.competition_phase_id, cp.name AS competition_phase_name, cs.season_id,",
   "s.label AS season_label, c.id AS competition_id, c.name AS competition_name,",
   "sp.code AS sport_code, g.home_team_id, g.away_team_id, g.organizer_club_id,",
   "ht.club_id AS home_club_id, at.club_id AS away_club_id,",
@@ -80,6 +84,7 @@ const GAME_QUERY = [
   "g.went_overtime, g.notes, g.is_published, g.result_format, g.result_ruling, g.shootout_home_score, g.shootout_away_score",
   "FROM games g JOIN competition_seasons cs ON cs.id = g.competition_season_id",
   "JOIN competitions c ON c.id = cs.competition_id",
+  "LEFT JOIN competition_phases cp ON cp.id = g.competition_phase_id",
   "JOIN seasons s ON s.id = cs.season_id",
   "JOIN sport_types sp ON sp.id = c.sport_type_id",
 
@@ -95,6 +100,8 @@ export function mapGame(row: GameRow, includePrivateOpponentIds = false) {
   return {
     id: row.id,
     competitionSeasonId: row.competition_season_id,
+    phaseId: row.competition_phase_id,
+    phaseName: row.competition_phase_name,
     seasonId: row.season_id,
     seasonLabel: row.season_label,
     competitionId: row.competition_id,
@@ -124,6 +131,14 @@ export function mapGame(row: GameRow, includePrivateOpponentIds = false) {
 
 export function createGamesRepository(pool: Pick<Pool, 'query'>) {
   return {
+    async listCompetitionPhases(editionId: string) {
+      const result = await pool.query<CompetitionPhaseInput & { id: string }>(
+        'SELECT id, name, kind FROM competition_phases WHERE competition_season_id=$1 ' +
+        "ORDER BY array_position(ARRAY['regular','intermediate','playoff','playout','other'], kind), lower(name), id",
+        [editionId],
+      );
+      return result.rows;
+    },
     async listSeasons(sportCode?: string, asOf?: string) {
       const args: unknown[] = [];
       let where = 'TRUE';
@@ -264,27 +279,32 @@ export function createGamesRepository(pool: Pick<Pool, 'query'>) {
         homeScore: r.home_score, awayScore: r.away_score,
       }));
     },
-    async getRosterPlayerScoring(teamId: string, clubId: string, seasonId: string, playerId: string, metric: 'points' | 'goals') {
+    async getRosterPlayerScoring(teamId: string, clubId: string, seasonId: string, playerId: string,
+      metric: 'points' | 'goals', scope: StatisticsScope = {}) {
+      const args: unknown[] = [teamId, clubId, seasonId, playerId, metric];
+      const where = statisticsConditions(scope, args);
       const result = await pool.query<{ points: Record<string, number> }>(`
         SELECT coalesce((
           SELECT jsonb_object_agg(v.game_id, v.value)
           FROM game_stat_values v
           JOIN games g ON g.id=v.game_id
           JOIN competition_seasons cs ON cs.id=g.competition_season_id
+          ${STATISTICS_COMPETITION_JOINS}
           WHERE v.team_id=$1 AND v.club_id=$2 AND cs.season_id=$3
-            AND v.player_id=$4 AND v.metric_code=$5
+            AND v.player_id=$4 AND v.metric_code=$5 AND ${where}
         ), '{}'::jsonb) AS points
         FROM player_team_memberships m JOIN teams t ON t.id=m.team_id
         WHERE m.team_id=$1 AND t.club_id=$2 AND m.season_id=$3 AND m.player_id=$4
-      `, [teamId, clubId, seasonId, playerId, metric]);
+      `, args);
       return result.rows[0]?.points ?? null;
     },
-    async getTeamStats(teamId: string, seasonId?: string, managedClubId?: string) {
-      const args = [teamId];
+    async getTeamStats(teamId: string, seasonId?: string, managedClubId?: string, scope: StatisticsScope = {}) {
+      const args: unknown[] = [teamId];
       const visibility = managedClubId
         ? '(g.organizer_club_id = $' + args.push(managedClubId) + ' OR (' + PUBLIC_GAME + '))'
         : PUBLIC_GAME;
       const seasonSql = seasonId ? ' AND cs.season_id = $' + args.push(seasonId) : '';
+      const where = statisticsConditions(scope, args);
       const result = await pool.query<{
         id: string; starts_at: Date; status: CompletedGame['status'];
         home_team_id: string | null; away_team_id: string | null;
@@ -294,9 +314,10 @@ export function createGamesRepository(pool: Pick<Pool, 'query'>) {
           " g.home_score, g.away_score, g.went_overtime, g.shootout_home_score, g.shootout_away_score" +
           ' FROM games g ' + GAME_PARTICIPANTS +
           ' JOIN competition_seasons cs ON cs.id = g.competition_season_id' +
+          STATISTICS_COMPETITION_JOINS +
           ' WHERE ' + visibility + " AND g.status = 'completed'" +
           " AND (g.home_team_id = $1 OR g.away_team_id = $1)" +
-          seasonSql + ' ORDER BY g.starts_at DESC, g.id DESC', args);
+          seasonSql + ' AND ' + where + ' ORDER BY g.starts_at DESC, g.id DESC', args);
       return aggregateTeamResults(result.rows.map((r) => ({
         id: r.id, startsAt: r.starts_at.toISOString(), status: r.status,
         homeTeamId: r.home_team_id, awayTeamId: r.away_team_id,

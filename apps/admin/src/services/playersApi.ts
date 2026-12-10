@@ -1,5 +1,6 @@
 import type { StatMetric } from './gameStatsApi.js';
 import { request, type Page } from './catalogApi.js';
+import { statisticsParams, type StatisticsScope } from './statisticsScope.js';
 
 export interface Player {
   id: string;
@@ -101,9 +102,9 @@ export const playersApi = {
   },
   playerTeamAssignments: (id: string, clubId: string) =>
     request<{ items: PlayerTeamAssignment[] }>('/api/v1/admin/players/' + enc(id) + '/team-history?clubId=' + enc(clubId)),
-  statistics: (id: string, clubId: string, seasonId?: string) => {
-    const params = new URLSearchParams({ clubId });
-    if (seasonId) params.set('seasonId', seasonId);
+  statistics: (id: string, clubId: string, seasonId?: string, scope: StatisticsScope = {}) => {
+    const params = statisticsParams(scope, seasonId);
+    params.set('clubId', clubId);
     return request<PlayerStatistics>('/api/v1/admin/players/' + enc(id) + '/statistics?' + params);
   },
   get: (id: string) =>

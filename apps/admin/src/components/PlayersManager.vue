@@ -368,7 +368,7 @@ async function save() {
           @click="save">{{ saving ? t('ui.saving') : t('ui.playerSave') }}</IonButton>
         </section>
         <PlayerStatistics v-if="edited && detailTab === 'statistics'" :key="clubId + ':' + edited"
-          :player-id="edited" :club-id="clubId" />
+          :player-id="edited" :club-id="clubId" :sport-code="sportCode" />
         <section v-if="edited && detailTab === 'teams'" :aria-busy="assignmentsBusy">
           <div class="records-toolbar team-toolbar">
             <p>{{ t('ui.visiblePlayerTeams') }}</p>

@@ -6,6 +6,7 @@ import { requireAction } from './authorization/policy.js';
 import { mcpTool } from './mcp/tools.js';
 import { createPlayerStatisticsRepository } from './repositories/playerStatisticsRepository.js';
 import { createGameStatsRepository } from './repositories/gameStatsRepository.js';
+import { statisticsQuery } from './statisticsQuery.js';
 
 const code = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/);
 const metric = z.strictObject({
@@ -18,7 +19,7 @@ const summary = z.strictObject({
   })).min(1).max(500),
 });
 const team = z.strictObject({ teamId: z.uuid() });
-const teamSeason = z.strictObject({ seasonId: z.uuid() });
+const teamSeason = statisticsQuery.extend({ seasonId: z.uuid() });
 export function registerGameStatsRoutes(app: FastifyInstance, pool: Pool, auth: AdminAuthentication) {
   const stats = createGameStatsRepository(pool);
   const playerStats = createPlayerStatisticsRepository(pool);
@@ -51,14 +52,14 @@ export function registerGameStatsRoutes(app: FastifyInstance, pool: Pool, auth: 
   ), async (request, reply) => {
     const principal = await actor(request);
     const id = z.uuid().parse(request.params.id);
-    const { seasonId } = teamSeason.parse(request.query);
+    const { seasonId, ...scope } = teamSeason.parse(request.query);
     const context = (await pool.query<{ clubId: string; sportCode: string }>(
       'SELECT t.club_id AS "clubId", s.code AS "sportCode" FROM teams t JOIN clubs c ON c.id=t.club_id ' +
       'JOIN sport_types s ON s.id=c.sport_type_id WHERE t.id=$1', [id])).rows[0];
     if (!context) return reply.status(404).send({ error: { code: 'TEAM_NOT_FOUND' } });
     await requireAction(principal, 'team.read', { type: 'team', id, clubId: context.clubId }, auth.memberships);
     reply.header('Cache-Control', 'private, no-store');
-    return playerStats.getTeamSummary(id, context.clubId, seasonId, context.sportCode);
+    return playerStats.getTeamSummary(id, context.clubId, seasonId, context.sportCode, scope);
   });
   app.get<{ Params: { id: string } }>('/api/v1/admin/games/:id/statistics', mcpTool(
     'get_game_statistics', 'Read recorded statistics and candidates for your team at a game.', { query: team },

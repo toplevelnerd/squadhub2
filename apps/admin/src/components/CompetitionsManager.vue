@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
+import CompetitionPhases from './CompetitionPhases.vue';
 import {
   IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle,
   IonList, IonItem, IonInput, IonSelect, IonSelectOption, IonSpinner,
@@ -78,7 +79,7 @@ function chooseSeason(id: string) {
   void loadEntries();
 }
 function chooseTab(value: unknown) {
-  if (value === 'games' || value === 'entries') emit('select-tab', value);
+  if (value === 'games' || value === 'entries' || value === 'phases') emit('select-tab', value);
 }
 watch(() => props.seasonFilter, (id) => {
   if (selection.value === id) return;
@@ -318,8 +319,16 @@ function setParticipant(kind: 'own' | 'opponent', teamId: string, selected: bool
       <IonSegmentButton id="competition-entries-tab" value="entries" aria-controls="competition-entries-panel">
         <IonLabel>{{ t('ui.teamEntries') }}</IonLabel>
       </IonSegmentButton>
+      <IonSegmentButton id="competition-phases-tab" value="phases" aria-controls="competition-phases-panel">
+        <IonLabel>{{ t('ui.competitionPhases') }}</IonLabel>
+      </IonSegmentButton>
     </IonSegment>
 
+    <section v-if="activeEdition?.competitionSeasonId && openedTab === 'phases'" id="competition-phases-panel"
+      role="tabpanel" aria-labelledby="competition-phases-tab">
+      <CompetitionPhases :key="activeEdition.competitionSeasonId" :edition-id="activeEdition.competitionSeasonId"
+        :can-manage="canManageGlobal" />
+    </section>
     <section v-if="activeEdition && openedTab === 'entries'" id="competition-entries-panel"
       role="tabpanel" aria-labelledby="competition-entries-tab" :aria-busy="loadingEntries">
         <IonSpinner v-if="loadingEntries" name="crescent" />
@@ -366,7 +375,7 @@ function setParticipant(kind: 'own' | 'opponent', teamId: string, selected: bool
           <IonItem v-for="game in games" :key="game.id">
             <IonLabel>
               <h3>{{ game.homeTeam.name }} · {{ game.awayTeam.name }}</h3>
-              <p>{{ d(new Date(game.startsAt), 'short') }} · {{ t(game.status === 'in_progress' ? 'ui.inProgress' : 'ui.' + game.status) }}</p>
+              <p>{{ d(new Date(game.startsAt), 'short') }} · {{ t(game.status === 'in_progress' ? 'ui.inProgress' : 'ui.' + game.status) }}<template v-if="game.phaseName"> · {{ game.phaseName }}</template></p>
             </IonLabel>
             <strong v-if="game.homeScore !== null && game.awayScore !== null" slot="end">
               {{ game.homeScore }} : {{ game.awayScore }}

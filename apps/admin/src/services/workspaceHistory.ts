@@ -1,5 +1,5 @@
 export type Section = 'dashboard' | 'teams' | 'players' | 'playerHistory' | 'coaches' | 'competitions' | 'games' | 'opponents' | 'seasons' | 'settings';
-export type SettingsView = 'menu' | 'club' | 'seasons' | 'requests' | 'federations' | 'statFields';
+export type SettingsView = 'menu' | 'app' | 'club' | 'seasons' | 'requests' | 'federations' | 'statFields';
 export type GameSection = 'details' | 'result' | 'statistics';
 export type TeamTab = 'dashboard' | 'playerStats' | 'players';
 export type CompetitionTab = 'games' | 'entries';
@@ -38,7 +38,7 @@ interface BrowserHistory {
   back(): void;
 }
 const sections = new Set<Section>(['dashboard', 'teams', 'players', 'playerHistory', 'coaches', 'competitions', 'games', 'opponents', 'seasons', 'settings']);
-const settingsViews = new Set<SettingsView>(['menu', 'club', 'seasons', 'requests', 'federations', 'statFields']);
+const settingsViews = new Set<SettingsView>(['menu', 'app', 'club', 'seasons', 'requests', 'federations', 'statFields']);
 const teamTabs = new Set<TeamTab>(['dashboard', 'playerStats', 'players']);
 function isView(value: unknown): value is WorkspaceView {
   if (!value || typeof value !== 'object') return false;

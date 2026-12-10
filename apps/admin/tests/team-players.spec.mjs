@@ -199,6 +199,7 @@ test('loan player switch controls the home club and saves the link in the profil
   await expect(editor).not.toBeVisible();
   await page.getByText('Anna Muster', { exact: true }).click();
   await expect(homeClub).toHaveJSProperty('value', 'loan-club');
+  await editProfile(page).click();
   await loanSwitch.click();
   await expect(homeClub).toHaveCount(0);
   await save(page).click();

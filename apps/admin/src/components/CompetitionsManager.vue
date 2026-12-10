@@ -324,10 +324,22 @@ function setParticipant(kind: 'own' | 'opponent', teamId: string, selected: bool
       </IonSegmentButton>
     </IonSegment>
 
-    <section v-if="activeEdition?.competitionSeasonId && openedTab === 'phases'" id="competition-phases-panel"
-      role="tabpanel" aria-labelledby="competition-phases-tab">
-      <CompetitionPhases :key="activeEdition.competitionSeasonId" :edition-id="activeEdition.competitionSeasonId"
-        :can-manage="canManageGlobal" />
+    <section v-if="activeCompetition && openedTab === 'phases'" id="competition-phases-panel"
+      class="competition-stack" role="tabpanel" aria-labelledby="competition-phases-tab">
+      <IonCard>
+        <IonCardHeader><IonCardTitle>{{ t('ui.competitionPhaseTemplates') }}</IonCardTitle></IonCardHeader>
+        <IonCardContent>
+          <CompetitionPhases :key="activeCompetition.id" :owner-id="activeCompetition.id" target="competition"
+            :can-manage="canManageGlobal" />
+        </IonCardContent>
+      </IonCard>
+      <IonCard v-if="activeEdition?.competitionSeasonId">
+        <IonCardHeader><IonCardTitle>{{ t('ui.competitionEditionPhases', { season: activeSeason?.label ?? '' }) }}</IonCardTitle></IonCardHeader>
+        <IonCardContent>
+          <CompetitionPhases :key="activeEdition.competitionSeasonId" :owner-id="activeEdition.competitionSeasonId"
+            target="edition" :can-manage="canManageGlobal" />
+        </IonCardContent>
+      </IonCard>
     </section>
     <section v-if="activeEdition && openedTab === 'entries'" id="competition-entries-panel"
       role="tabpanel" aria-labelledby="competition-entries-tab" :aria-busy="loadingEntries">

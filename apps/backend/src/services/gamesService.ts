@@ -1,7 +1,7 @@
 import type { Pool, PoolClient } from 'pg';
 import { AuthorizationError, requireAction, type Actor, type MembershipLookup } from '../authorization/policy.js';
 import { GameScoreError, validateGameScore, type GameScore } from '../domain/scoreRules.js';
-import { createGamesRepository } from '../repositories/gamesRepository.js';
+import { competitionPhaseTargets, createGamesRepository, type CompetitionPhaseTarget } from '../repositories/gamesRepository.js';
 import type { CompetitionPhaseInput } from '../statisticsQuery.js';
 
 export interface GameDraft extends GameScore {
@@ -92,30 +92,42 @@ export function createGameMutationService(pool: Pool, memberships: MembershipLoo
   }
 
   return {
-    async createCompetitionPhase(actor: Actor, editionId: string, input: CompetitionPhaseInput) {
+    async createCompetitionPhase(actor: Actor, ownerId: string, input: CompetitionPhaseInput, target: CompetitionPhaseTarget) {
       if (!actor.systemAdmin) throw new AuthorizationError(403, 'ACCESS_DENIED');
+      const { table, ownerColumn } = competitionPhaseTargets[target];
       const result = await pool.query<CompetitionPhaseInput & { id: string }>(
-        'INSERT INTO competition_phases (competition_season_id,name,kind) VALUES ($1,$2,$3) RETURNING id,name,kind',
-        [editionId, input.name, input.kind],
+        'INSERT INTO ' + table + ' (' + ownerColumn + ',name,kind) VALUES ($1,$2,$3) RETURNING id,name,kind',
+        [ownerId, input.name, input.kind],
       );
       return result.rows[0];
     },
 
-    async updateCompetitionPhase(actor: Actor, editionId: string, id: string, input: CompetitionPhaseInput) {
+    async updateCompetitionPhase(actor: Actor, ownerId: string, id: string, input: CompetitionPhaseInput,
+      target: CompetitionPhaseTarget) {
       if (!actor.systemAdmin) throw new AuthorizationError(403, 'ACCESS_DENIED');
+      const { table, ownerColumn } = competitionPhaseTargets[target];
       const result = await pool.query<CompetitionPhaseInput & { id: string }>(
-        'UPDATE competition_phases SET name=$3,kind=$4 WHERE competition_season_id=$1 AND id=$2 RETURNING id,name,kind',
-        [editionId, id, input.name, input.kind],
+        'UPDATE ' + table + ' SET name=$3,kind=$4 WHERE ' + ownerColumn + '=$1 AND id=$2 RETURNING id,name,kind',
+        [ownerId, id, input.name, input.kind],
       );
       return result.rows[0] ?? null;
     },
 
-    async deleteCompetitionPhase(actor: Actor, editionId: string, id: string) {
+    async deleteCompetitionPhase(actor: Actor, ownerId: string, id: string, target: CompetitionPhaseTarget) {
       if (!actor.systemAdmin) throw new AuthorizationError(403, 'ACCESS_DENIED');
+      const { table, ownerColumn } = competitionPhaseTargets[target];
       return Boolean((await pool.query(
-        'DELETE FROM competition_phases WHERE competition_season_id=$1 AND id=$2',
-        [editionId, id],
+        'DELETE FROM ' + table + ' WHERE ' + ownerColumn + '=$1 AND id=$2',
+        [ownerId, id],
       )).rowCount);
+    },
+
+    async copyCompetitionPhaseTemplates(actor: Actor, editionId: string) {
+      if (!actor.systemAdmin) throw new AuthorizationError(403, 'ACCESS_DENIED');
+      const result = await pool.query<{ added: number | null }>(
+        'SELECT copy_competition_phase_templates($1) AS added', [editionId],
+      );
+      return result.rows[0].added;
     },
 
     async createGame(actor: Actor, input: GameDraft) {

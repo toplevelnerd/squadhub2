@@ -1,5 +1,6 @@
 export const competitionPhaseKinds = ['regular', 'intermediate', 'playoff', 'playout', 'other'] as const;
 export type PhaseKind = (typeof competitionPhaseKinds)[number];
+export type CompetitionPhaseTarget = 'competition' | 'edition';
 
 export interface CompetitionPhase {
   id: string;

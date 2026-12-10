@@ -4,6 +4,12 @@ import { aggregateTeamResults, type CompletedGame } from '../domain/teamResults.
 import type { CompetitionPhaseInput, StatisticsScope } from '../statisticsQuery.js';
 import { STATISTICS_COMPETITION_JOINS, statisticsConditions } from './statisticsScope.js';
 
+export const competitionPhaseTargets = {
+  edition: { table: 'competition_phases', ownerColumn: 'competition_season_id' },
+  competition: { table: 'competition_phase_templates', ownerColumn: 'competition_id' },
+} as const;
+export type CompetitionPhaseTarget = keyof typeof competitionPhaseTargets;
+
 export interface GamesFilter {
   limit: number;
   offset: number;
@@ -131,11 +137,12 @@ export function mapGame(row: GameRow, includePrivateOpponentIds = false) {
 
 export function createGamesRepository(pool: Pick<Pool, 'query'>) {
   return {
-    async listCompetitionPhases(editionId: string) {
+    async listCompetitionPhases(ownerId: string, target: CompetitionPhaseTarget = 'edition') {
+      const { table, ownerColumn } = competitionPhaseTargets[target];
       const result = await pool.query<CompetitionPhaseInput & { id: string }>(
-        'SELECT id, name, kind FROM competition_phases WHERE competition_season_id=$1 ' +
+        'SELECT id, name, kind FROM ' + table + ' WHERE ' + ownerColumn + '=$1 ' +
         "ORDER BY array_position(ARRAY['regular','intermediate','playoff','playout','other'], kind), lower(name), id",
-        [editionId],
+        [ownerId],
       );
       return result.rows;
     },

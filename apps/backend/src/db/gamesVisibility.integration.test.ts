@@ -258,6 +258,33 @@ describe('competition and game publication boundaries', () => {
         .rejects.toMatchObject({ code: '23503', constraint: 'game_competition_phase' });
       await client.query('ROLLBACK TO SAVEPOINT statistics_phases');
 
+      await client.query('SAVEPOINT competition_phase_templates');
+      const template = (await client.query<{ id: string }>(
+        "INSERT INTO competition_phase_templates (competition_id,name,kind) VALUES ($1,'Hauptrunde','regular') RETURNING id",
+        [compId])).rows[0].id;
+      const existingPhase = (await client.query<{ id: string }>(
+        "INSERT INTO competition_phases (competition_season_id,name,kind) VALUES ($1,'Hauptrunde','regular') RETURNING id",
+        [editionId])).rows[0].id;
+      await client.query('UPDATE games SET competition_phase_id=$1 WHERE id=$2', [existingPhase, fixtureId]);
+      expect((await client.query('SELECT copy_competition_phase_templates($1) AS added', [editionId])).rows[0])
+        .toEqual({ added: 0 });
+      expect((await client.query('SELECT copy_competition_phase_templates($1) AS added', [futureEdition])).rows[0])
+        .toEqual({ added: 1 });
+      await client.query("UPDATE competition_phase_templates SET name='Grunddurchgang' WHERE id=$1", [template]);
+      expect((await client.query('SELECT copy_competition_phase_templates($1) AS added', [editionId])).rows[0])
+        .toEqual({ added: 0 });
+      expect(await reader.getGame(fixtureId)).toMatchObject({ phaseId: existingPhase, phaseName: 'Hauptrunde' });
+      expect(await reader.listCompetitionPhases(editionId)).toEqual([{ id: existingPhase, kind: 'regular', name: 'Hauptrunde' }]);
+      const newSeasonId = (await client.query<{ id: string }>(
+        'INSERT INTO seasons (sport_type_id,code,label,starts_on,ends_on) VALUES ($1,$2,$3,$4,$5) RETURNING id',
+        [sport, crypto.randomUUID(), '2028/29', '2028-07-01', '2029-07-01'])).rows[0].id;
+      const newEdition = await createEdition(compId, newSeasonId);
+      expect(await reader.listCompetitionPhases(newEdition)).toMatchObject([{ kind: 'regular', name: 'Grunddurchgang' }]);
+      expect(await reader.listCompetitionPhases(otherEdition)).toEqual([]);
+      await client.query('DELETE FROM competition_phase_templates WHERE id=$1', [template]);
+      expect(await reader.getGame(fixtureId)).toMatchObject({ phaseId: existingPhase, phaseName: 'Hauptrunde' });
+      await client.query('ROLLBACK TO SAVEPOINT competition_phase_templates');
+
       const app = Fastify();
       app.setErrorHandler((error, _request, reply) => {
         if (error instanceof AuthorizationError) return reply.status(error.status).send({ code: error.code });

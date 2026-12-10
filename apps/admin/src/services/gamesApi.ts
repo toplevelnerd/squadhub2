@@ -1,5 +1,5 @@
 import { request, type Page } from './catalogApi.js';
-import { statisticsParams, type CompetitionPhase, type StatisticsScope } from './statisticsScope.js';
+import { statisticsParams, type CompetitionPhase, type CompetitionPhaseTarget, type StatisticsScope } from './statisticsScope.js';
 
 export interface Season {
   id: string;
@@ -111,6 +111,10 @@ export interface TeamResultsSummary {
   playerSeries?: { gameId: string; startsAt: string; value: number | null }[];
 }
 function enc(value: string) { return encodeURIComponent(value); }
+function competitionPhasePath(ownerId: string, target: CompetitionPhaseTarget) {
+  const collection = target === 'competition' ? '/competitions/' : '/competition-seasons/';
+  return collection + enc(ownerId) + '/phases';
+}
 
 export const gamesApi = {
   listSeasons: (sportCode: string) =>
@@ -135,13 +139,16 @@ export const gamesApi = {
   addEdition: (competitionId: string, seasonId: string, name: string | null) =>
     request<{ id: string }>('/api/v1/admin/competitions/' + enc(competitionId) + '/seasons',
       'POST', { seasonId, name }),
-  listCompetitionPhases: (editionId: string) =>
-    request<{ items: CompetitionPhase[] }>('/api/v1/competition-seasons/' + enc(editionId) + '/phases'),
-  saveCompetitionPhase: (editionId: string, phaseId: string | null, phase: Omit<CompetitionPhase, 'id'>) =>
-    request<CompetitionPhase>('/api/v1/admin/competition-seasons/' + enc(editionId) + '/phases' +
+  listCompetitionPhases: (ownerId: string, target: CompetitionPhaseTarget = 'edition') =>
+    request<{ items: CompetitionPhase[] }>('/api/v1' + competitionPhasePath(ownerId, target)),
+  saveCompetitionPhase: (ownerId: string, phaseId: string | null, phase: Omit<CompetitionPhase, 'id'>,
+    target: CompetitionPhaseTarget) =>
+    request<CompetitionPhase>('/api/v1/admin' + competitionPhasePath(ownerId, target) +
       (phaseId ? '/' + enc(phaseId) : ''), phaseId ? 'PUT' : 'POST', phase),
-  deleteCompetitionPhase: (editionId: string, phaseId: string) =>
-    request<void>('/api/v1/admin/competition-seasons/' + enc(editionId) + '/phases/' + enc(phaseId), 'DELETE'),
+  deleteCompetitionPhase: (ownerId: string, phaseId: string, target: CompetitionPhaseTarget) =>
+    request<void>('/api/v1/admin' + competitionPhasePath(ownerId, target) + '/' + enc(phaseId), 'DELETE'),
+  copyCompetitionPhaseTemplates: (editionId: string) =>
+    request<{ added: number }>('/api/v1/admin' + competitionPhasePath(editionId, 'edition') + '/from-template', 'POST'),
   listEntries: (editionId: string, clubId: string) =>
     request<{ items: CompetitionEntry[]; opponentEntries: CompetitionOpponentEntry[] }>(
       '/api/v1/admin/competition-seasons/' + enc(editionId) + '/entries?clubId=' +

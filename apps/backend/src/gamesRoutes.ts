@@ -7,6 +7,7 @@ import { createGamesRepository } from './repositories/gamesRepository.js';
 import { registerOpponentRoutes } from './opponentRoutes.js';
 import { createGameMutationService } from './services/gamesService.js';
 import { mcpTool } from './mcp/tools.js';
+import { competitionPhaseInput, statisticsQuery } from './statisticsQuery.js';
 
 const uuid = z.uuid();
 const date = z.iso.date();
@@ -28,6 +29,7 @@ const officialScoreSchema = z.strictObject({
 });
 const gameSchema = z.strictObject({
   competitionSeasonId: uuid,
+  phaseId: uuid.nullable().optional(),
   homeTeamId: uuid.nullable(),
   awayTeamId: uuid.nullable(),
   homeOpponentTeamId: uuid.optional(),
@@ -99,6 +101,7 @@ const seasonsQuery = z.strictObject({
   asOf: date.optional(),
 });
 const seasonFilter = z.strictObject({ seasonId: uuid.optional() });
+const resultsQuery = statisticsQuery.extend(seasonFilter.shape);
 const clubQuery = z.strictObject({ clubId: uuid });
 const competitionSeasonInput = z.strictObject({
   seasonId: uuid, name: z.string().trim().min(1).max(200).nullable(),
@@ -135,6 +138,11 @@ export function registerGamesRoutes(app: FastifyInstance, pool: Pool, auth: Admi
   ), async (request) => ({
     items: await reader.listEntries(uuid.parse(request.params.id)),
   }));
+  app.get<{ Params: { id: string } }>('/api/v1/competition-seasons/:id/phases', mcpTool(
+    'list_competition_phases', 'List the configured phases of a competition season.',
+  ), async (request) => ({
+    items: await reader.listCompetitionPhases(uuid.parse(request.params.id)),
+  }));
   app.get<{ Params: { id: string } }>(
     '/api/v1/admin/competition-seasons/:id/entries',
     mcpTool('list_managed_competition_entries', 'List real team entries and private opponent entries for an accessible club and competition season.', { query: clubQuery }),
@@ -164,20 +172,20 @@ export function registerGamesRoutes(app: FastifyInstance, pool: Pool, auth: Admi
     return { ...game, periods: await reader.getPeriods(id) };
   });
   app.get<{ Params: { id: string } }>('/api/v1/teams/:id/results/summary', mcpTool(
-    'get_team_results_summary', 'Read a public results summary by team UUID.', { query: seasonFilter },
+    'get_team_results_summary', 'Read a public results summary by team UUID.', { query: resultsQuery },
   ), async (request, reply) => {
     const id = uuid.parse(request.params.id);
-    const { seasonId } = seasonFilter.parse(request.query);
+    const { seasonId, ...scope } = resultsQuery.parse(request.query);
     const visible = await pool.query(
       'SELECT 1 FROM teams t JOIN clubs c ON c.id=t.club_id ' +
       'WHERE t.id=$1 AND c.is_published AND t.is_active',
       [id],
     );
     if (!visible.rowCount) return reply.status(404).send({ error: { code: 'TEAM_NOT_FOUND' } });
-    return reader.getTeamStats(id, seasonId);
+    return reader.getTeamStats(id, seasonId, undefined, scope);
   });
 
-  const teamDashboardQuery = seasonFilter.extend({ playerId: uuid.optional() })
+  const teamDashboardQuery = resultsQuery.extend({ playerId: uuid.optional() })
     .refine((query) => !query.playerId || !!query.seasonId, { path: ['seasonId'], message: 'Player series requires a season' });
   app.get<{ Params: { id: string } }>('/api/v1/admin/teams/:id/results/summary', mcpTool(
     'get_managed_team_results_summary',
@@ -186,7 +194,7 @@ export function registerGamesRoutes(app: FastifyInstance, pool: Pool, auth: Admi
   ), async (request, reply) => {
     const actor = await authenticateRequest(auth, request);
     const id = uuid.parse(request.params.id);
-    const { seasonId, playerId } = teamDashboardQuery.parse(request.query);
+    const { seasonId, playerId, ...scope } = teamDashboardQuery.parse(request.query);
     const team = (await pool.query<{ club_id: string; sport_code: string }>(
       'SELECT t.club_id, s.code AS sport_code FROM teams t JOIN clubs c ON c.id=t.club_id ' +
       'JOIN sport_types s ON s.id=c.sport_type_id WHERE t.id=$1', [id])).rows[0];
@@ -194,11 +202,11 @@ export function registerGamesRoutes(app: FastifyInstance, pool: Pool, auth: Admi
     const clubId = team.club_id;
     await requireAction(actor, 'team.read', { type: 'team', id, clubId }, auth.memberships);
     reply.header('Cache-Control', 'private, no-store');
-    const summary = await reader.getTeamStats(id, seasonId, clubId);
+    const summary = await reader.getTeamStats(id, seasonId, clubId, scope);
     if (!playerId || !seasonId) return summary;
     const playerMetric = ['football', 'soccer', 'hockey', 'ice_hockey', 'ice-hockey', 'icehockey']
       .includes(team.sport_code.toLowerCase()) ? 'goals' : 'points';
-    const values = await reader.getRosterPlayerScoring(id, clubId, seasonId, playerId, playerMetric);
+    const values = await reader.getRosterPlayerScoring(id, clubId, seasonId, playerId, playerMetric, scope);
     if (!values) return reply.status(404).send({ error: { code: 'ROSTER_PLAYER_NOT_FOUND' } });
     return { ...summary, playerMetric, playerSeries: (summary.series ?? []).map((game) => ({
       gameId: game.gameId, startsAt: game.startsAt, value: values[game.gameId] ?? null,
@@ -291,6 +299,37 @@ export function registerGamesRoutes(app: FastifyInstance, pool: Pool, auth: Admi
     const input = competitionSeasonInput.parse(request.body);
     const id = await service.addCompetitionSeason(actor, uuid.parse(request.params.id), input);
     return reply.status(201).send({ id });
+  });
+  const phaseCollection = '/api/v1/admin/competition-seasons/:id/phases';
+  app.post<{ Params: { id: string } }>(phaseCollection, mcpTool(
+    'create_competition_phase', 'Add a named phase to a competition season (system administrator).', { body: competitionPhaseInput },
+  ), async (request, reply) => {
+    const actor = await authenticateRequest(auth, request);
+    const phase = await service.createCompetitionPhase(actor, uuid.parse(request.params.id), competitionPhaseInput.parse(request.body));
+    return reply.status(201).send(phase);
+  });
+  app.put<{ Params: { id: string; phaseId: string } }>(phaseCollection + '/:phaseId', mcpTool(
+    'update_competition_phase', 'Update a phase name or type in a competition season (system administrator).', { body: competitionPhaseInput },
+  ), async (request, reply) => {
+    const actor = await authenticateRequest(auth, request);
+    const phase = await service.updateCompetitionPhase(actor, uuid.parse(request.params.id),
+      uuid.parse(request.params.phaseId), competitionPhaseInput.parse(request.body));
+    return phase ?? reply.status(404).send({ error: { code: 'COMPETITION_PHASE_NOT_FOUND' } });
+  });
+  app.delete<{ Params: { id: string; phaseId: string } }>(phaseCollection + '/:phaseId', mcpTool(
+    'delete_competition_phase', 'Remove a phase without assigned games (system administrator).',
+  ), async (request, reply) => {
+    const actor = await authenticateRequest(auth, request);
+    try {
+      const removed = await service.deleteCompetitionPhase(actor, uuid.parse(request.params.id), uuid.parse(request.params.phaseId));
+      return removed ? reply.status(204).send() :
+        reply.status(404).send({ error: { code: 'COMPETITION_PHASE_NOT_FOUND' } });
+    } catch (error) {
+      if ((error as { constraint?: string }).constraint === 'game_competition_phase') {
+        return reply.status(409).send({ error: { code: 'COMPETITION_PHASE_IN_USE' } });
+      }
+      throw error;
+    }
   });
   app.put<{ Params: { id: string } }>('/api/v1/admin/competition-seasons/:id/entries', mcpTool(
     'set_competition_participant', 'Add or remove an own team or a private opponent team in a competition season.', { body: competitionParticipantInput },

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import TeamStatistics from './TeamStatistics.vue';
 import TeamPlayerStatsGrid from './TeamPlayerStatsGrid.vue';
+import StatisticsFilters from './StatisticsFilters.vue';
 import PlayersManager from './PlayersManager.vue';
 import { addOutline, arrowBackOutline } from 'ionicons/icons';
 import type { TeamRecord } from '../services/catalogApi.js';
@@ -15,6 +16,7 @@ import { gamesApi, type Season } from '../services/gamesApi.js';
 import { federationsApi, type FederationRule } from '../services/federationsApi.js';
 import { isCurrentSeason } from '../services/seasonInterval.js';
 import { playersApi, type Player, type RosterEntry } from '../services/playersApi.js';
+import type { StatisticsScope } from '../services/statisticsScope.js';
 
 const props = defineProps<{ clubId: string; teamId: string; sportCode: string; teams: TeamRecord[];
   tab: 'dashboard' | 'playerStats' | 'players'; profilePlayerId: string | null }>();
@@ -26,6 +28,7 @@ const roster = ref<RosterEntry[]>([]);
 const selectedPlayerId = ref('');
 const selectedPlayer = computed(() => roster.value.find((entry) => entry.playerId === selectedPlayerId.value));
 const selectedSeason = ref('');
+const statisticsScope = ref<StatisticsScope>({});
 const metadataBusy = ref(false);
 const rosterBusy = ref(false);
 const saving = ref(false);
@@ -76,6 +79,7 @@ async function loadMetadata() {
   seasons.value = [];
   players.value = [];
   selectedSeason.value = '';
+  statisticsScope.value = {};
   selectedPlayerId.value = '';
   assignmentOpen.value = false;
   resetAssignment();
@@ -130,6 +134,7 @@ function chooseSeason(seasonId: string) {
   if (saving.value || selectedSeason.value === seasonId) return;
   assignmentOpen.value = false;
   selectedSeason.value = seasonId;
+  statisticsScope.value = {};
   selectedPlayerId.value = '';
   error.value = '';
   resetAssignment();
@@ -194,13 +199,17 @@ function openAssignment() {
           </IonSelect>
         </IonItem>
         <p v-if="!selectedSeason" class="empty">{{ seasons.length ? t('ui.selectRosterSeason') : t('ui.noSeasons') }}</p>
-        <TeamStatistics v-else-if="tab === 'dashboard'" :key="teamId + ':' + selectedSeason + ':dashboard'"
-          mode="dashboard" :team-id="teamId" :season-id="selectedSeason" />
-        <template v-else-if="tab === 'playerStats'">
-          <TeamStatistics :key="teamId + ':' + selectedSeason + ':players'" mode="players"
-            :team-id="teamId" :season-id="selectedSeason" :player="selectedPlayer" :roster-busy="rosterBusy" />
-          <TeamPlayerStatsGrid :team-id="teamId" :season-id="selectedSeason" :roster="roster"
-            :active-player-id="selectedPlayerId" @select-player="selectedPlayerId = $event" />
+        <template v-else-if="tab !== 'players'">
+          <StatisticsFilters v-model="statisticsScope" :season-id="selectedSeason" :sport-code="sportCode" />
+          <TeamStatistics v-if="tab === 'dashboard'" :key="teamId + ':' + selectedSeason + ':dashboard'"
+            mode="dashboard" :team-id="teamId" :season-id="selectedSeason" :scope="statisticsScope" />
+          <template v-else>
+            <TeamStatistics :key="teamId + ':' + selectedSeason + ':players'" mode="players"
+              :team-id="teamId" :season-id="selectedSeason" :scope="statisticsScope"
+              :player="selectedPlayer" :roster-busy="rosterBusy" />
+            <TeamPlayerStatsGrid :team-id="teamId" :season-id="selectedSeason" :roster="roster"
+              :scope="statisticsScope" :active-player-id="selectedPlayerId" @select-player="selectedPlayerId = $event" />
+          </template>
         </template>
         <template v-else>
           <PlayersManager embedded :open-player-id="profilePlayerId" :club-id="clubId" :sport-code="sportCode"

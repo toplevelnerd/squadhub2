@@ -1,4 +1,5 @@
 import { request, type Page } from './catalogApi.js';
+import { statisticsParams, type CompetitionPhase, type StatisticsScope } from './statisticsScope.js';
 
 export interface Season {
   id: string;
@@ -46,6 +47,7 @@ export interface ResultRuling {
 }
 export interface GameDraft {
   competitionSeasonId: string;
+  phaseId?: string | null;
   homeTeamId: string | null;
   awayTeamId: string | null;
   homeOpponentTeamId?: string;
@@ -68,6 +70,8 @@ export interface Game {
   seasonId: string;
   seasonLabel: string;
   competitionSeasonId: string;
+  phaseId?: string | null;
+  phaseName?: string | null;
   competitionId: string;
   competitionName: string;
   sportCode: string;
@@ -131,6 +135,13 @@ export const gamesApi = {
   addEdition: (competitionId: string, seasonId: string, name: string | null) =>
     request<{ id: string }>('/api/v1/admin/competitions/' + enc(competitionId) + '/seasons',
       'POST', { seasonId, name }),
+  listCompetitionPhases: (editionId: string) =>
+    request<{ items: CompetitionPhase[] }>('/api/v1/competition-seasons/' + enc(editionId) + '/phases'),
+  saveCompetitionPhase: (editionId: string, phaseId: string | null, phase: Omit<CompetitionPhase, 'id'>) =>
+    request<CompetitionPhase>('/api/v1/admin/competition-seasons/' + enc(editionId) + '/phases' +
+      (phaseId ? '/' + enc(phaseId) : ''), phaseId ? 'PUT' : 'POST', phase),
+  deleteCompetitionPhase: (editionId: string, phaseId: string) =>
+    request<void>('/api/v1/admin/competition-seasons/' + enc(editionId) + '/phases/' + enc(phaseId), 'DELETE'),
   listEntries: (editionId: string, clubId: string) =>
     request<{ items: CompetitionEntry[]; opponentEntries: CompetitionOpponentEntry[] }>(
       '/api/v1/admin/competition-seasons/' + enc(editionId) + '/entries?clubId=' +
@@ -151,8 +162,11 @@ export const gamesApi = {
     if (options?.offset) query.set('offset', String(options.offset));
     return request<Page<Game>>('/api/v1/admin/games?' + query);
   },
-  teamResults: (teamId: string, seasonId: string, playerId?: string) =>
-    request<TeamResultsSummary>('/api/v1/admin/teams/' + enc(teamId) + '/results/summary?seasonId=' + enc(seasonId) + (playerId ? '&playerId=' + enc(playerId) : '')),
+  teamResults: (teamId: string, seasonId: string, playerId?: string, scope: StatisticsScope = {}) => {
+    const query = statisticsParams(scope, seasonId);
+    if (playerId) query.set('playerId', playerId);
+    return request<TeamResultsSummary>('/api/v1/admin/teams/' + enc(teamId) + '/results/summary?' + query);
+  },
   getGame: (gameId: string) =>
     request<Game>('/api/v1/admin/games/' + enc(gameId)),
   createGame: (draft: GameDraft) =>

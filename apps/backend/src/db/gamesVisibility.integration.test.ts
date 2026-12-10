@@ -211,6 +211,53 @@ describe('competition and game publication boundaries', () => {
         played: 1, wins: 1, scored: 66, conceded: 52,
       });
 
+      await client.query('SAVEPOINT statistics_phases');
+      const friendlyCompetitionId = (await client.query<{ id: string }>(
+        "INSERT INTO competitions (sport_type_id,name,kind) VALUES ($1,'Testspiele','friendly') RETURNING id",
+        [sport])).rows[0].id;
+      const friendlyEdition = await createEdition(friendlyCompetitionId, seasonId);
+      const phase = (await client.query<{ id: string }>(
+        "INSERT INTO competition_phases (competition_season_id,name,kind) VALUES ($1,'Finalserie','playoff') RETURNING id",
+        [editionId])).rows[0].id;
+      const createPlayedGame = async (edition: string, phaseId: string | null, date: string, points: number) => {
+        const gameId = (await client.query<{ id: string }>(
+          'INSERT INTO games (competition_season_id,competition_phase_id,home_team_id,away_team_id,' +
+          'organizer_club_id,starts_at,status,home_score,away_score,is_published) ' +
+          "VALUES ($1,$2,$3,$4,$5,$6,'completed',60,40,true) RETURNING id",
+          [edition, phaseId, homeTeamId, awayTeamId, homeId, date])).rows[0].id;
+        await client.query(
+          "INSERT INTO game_stat_values (game_id,team_id,club_id,player_id,metric_code,value) VALUES ($1,$2,$3,$4,'points',$5)",
+          [gameId, homeTeamId, homeId, player, points]);
+        return gameId;
+      };
+      const playoffGame = await createPlayedGame(editionId, phase, '2027-04-19T15:00:00Z', 30);
+      await createPlayedGame(otherEdition, null, '2026-08-18T15:00:00Z', 18);
+      const friendlyGame = await createPlayedGame(friendlyEdition, null, '2027-04-18T15:00:00Z', 90);
+      expect(await reader.listCompetitionPhases(editionId)).toEqual([{ id: phase, kind: 'playoff', name: 'Finalserie' }]);
+      expect(await reader.getGame(playoffGame)).toMatchObject({ phaseId: phase, phaseName: 'Finalserie' });
+      expect((await reader.getTeamStats(homeTeamId, seasonId, homeId)).overall.played).toBe(3);
+      expect((await reader.getTeamStats(homeTeamId, seasonId, homeId, { matchScope: 'friendly' })).recent)
+        .toMatchObject([{ gameId: friendlyGame }]);
+      expect((await reader.getTeamStats(homeTeamId, seasonId, homeId, { phaseKind: 'playoff' })).recent)
+        .toMatchObject([{ gameId: playoffGame }]);
+      expect((await reader.getTeamStats(homeTeamId, seasonId, homeId, { competitionSeasonId: editionId })).overall.played)
+        .toBe(2);
+      expect((await playerStatistics.getTeamSummary(homeTeamId, homeId, seasonId, 'basketball')).values)
+        .toMatchObject([{ playerId: player, code: 'points', games: 3, total: 48, average: 16 }]);
+      expect((await playerStatistics.getTeamSummary(homeTeamId, homeId, seasonId, 'basketball', { phaseId: phase })).values)
+        .toMatchObject([{ playerId: player, code: 'points', games: 1, total: 30 }]);
+      expect((await playerStatistics.getSummary(homeId, player, seasonId, { matchScope: 'friendly' })).metrics
+        .find(({ code }) => code === 'points')).toMatchObject({ games: 1, total: 90 });
+      expect(await reader.getRosterPlayerScoring(homeTeamId, homeId, seasonId, player, 'points', { phaseId: phase }))
+        .toEqual({ [playoffGame]: 30 });
+      await client.query('SAVEPOINT mismatched_competition_phase');
+      await expect(client.query('UPDATE games SET competition_phase_id=$1 WHERE id=$2', [phase, friendlyGame]))
+        .rejects.toMatchObject({ code: '23503', constraint: 'game_competition_phase' });
+      await client.query('ROLLBACK TO SAVEPOINT mismatched_competition_phase');
+      await expect(client.query('DELETE FROM competition_phases WHERE id=$1', [phase]))
+        .rejects.toMatchObject({ code: '23503', constraint: 'game_competition_phase' });
+      await client.query('ROLLBACK TO SAVEPOINT statistics_phases');
+
       const app = Fastify();
       app.setErrorHandler((error, _request, reply) => {
         if (error instanceof AuthorizationError) return reply.status(error.status).send({ code: error.code });

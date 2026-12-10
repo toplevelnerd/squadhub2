@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { IonItem, IonSelect, IonSelectOption, IonSpinner } from '@ionic/vue';
+import StatisticsFilters from './StatisticsFilters.vue';
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { playersApi, type PlayerStatistics } from '../services/playersApi.js';
+import type { StatisticsScope } from '../services/statisticsScope.js';
 
-const props = defineProps<{ playerId: string; clubId: string }>();
+const props = defineProps<{ playerId: string; clubId: string; sportCode: string }>();
 const { t, locale } = useI18n({ useScope: 'global' });
 const seasonId = ref('');
+const statisticsScope = ref<StatisticsScope>({});
 const statistics = ref<PlayerStatistics | null>(null);
 const seasons = ref<PlayerStatistics['seasons']>([]);
 const loading = ref(false);
@@ -19,14 +22,20 @@ function shown(value: number | null, percent = false) {
   }
   return number.value.format(value);
 }
-watch(() => [props.playerId, props.clubId, seasonId.value] as const, async ([playerId, clubId, season], _old, onCleanup) => {
+function chooseSeason(season: string) {
+  if (season === seasonId.value) return;
+  seasonId.value = season;
+  statisticsScope.value = {};
+}
+watch(() => [props.playerId, props.clubId, seasonId.value, statisticsScope.value] as const,
+  async ([playerId, clubId, season, scope], _old, onCleanup) => {
   let current = true;
   onCleanup(() => { current = false; });
   loading.value = true;
   statistics.value = null;
   error.value = '';
   try {
-    const response = await playersApi.statistics(playerId, clubId, season || undefined);
+    const response = await playersApi.statistics(playerId, clubId, season || undefined, scope);
     if (!current) return;
     seasons.value = response.seasons;
     statistics.value = response;
@@ -40,13 +49,14 @@ watch(() => [props.playerId, props.clubId, seasonId.value] as const, async ([pla
   <section :aria-busy="loading">
     <IonItem v-if="seasons.length">
       <IonSelect :label="t('ui.season')" :value="seasonId"
-        @ionChange="seasonId = String($event.detail.value ?? '')">
+        @ionChange="chooseSeason(String($event.detail.value ?? ''))">
         <IonSelectOption value="">{{ t('ui.allSeasons') }}</IonSelectOption>
         <IonSelectOption v-for="season in seasons" :key="season.id" :value="season.id">
           {{ season.label }}
         </IonSelectOption>
       </IonSelect>
     </IonItem>
+    <StatisticsFilters v-model="statisticsScope" :season-id="seasonId" :sport-code="sportCode" />
     <IonSpinner v-if="loading" />
     <p v-if="error" class="notice danger" role="alert">{{ error }}</p>
     <template v-if="statistics">

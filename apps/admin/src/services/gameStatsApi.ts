@@ -1,4 +1,5 @@
 import { request } from './catalogApi.js';
+import { statisticsParams, type StatisticsScope } from './statisticsScope.js';
 
 export interface StatMetric {
   code: string;
@@ -21,8 +22,8 @@ const e = encodeURIComponent;
 const metricPath = (clubId: string) => '/api/v1/admin/clubs/' + e(clubId) + '/stat-metrics';
 const gamePath = (gameId: string, teamId: string) => '/api/v1/admin/games/' + e(gameId) + '/statistics?teamId=' + e(teamId);
 export const gameStatsApi = {
-  teamPlayers: (teamId: string, seasonId: string) => request<TeamPlayerStats>(
-    '/api/v1/admin/teams/' + e(teamId) + '/player-statistics?seasonId=' + e(seasonId)),
+  teamPlayers: (teamId: string, seasonId: string, scope: StatisticsScope = {}) => request<TeamPlayerStats>(
+    '/api/v1/admin/teams/' + e(teamId) + '/player-statistics?' + statisticsParams(scope, seasonId)),
 
   metrics: (clubId: string) => request<{ items: StatMetric[] }>(metricPath(clubId)),
   configure: (clubId: string, metric: StatMetric) =>

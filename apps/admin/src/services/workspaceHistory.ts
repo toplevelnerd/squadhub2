@@ -2,7 +2,7 @@ export type Section = 'dashboard' | 'teams' | 'players' | 'playerHistory' | 'coa
 export type SettingsView = 'menu' | 'app' | 'club' | 'seasons' | 'requests' | 'federations' | 'statFields';
 export type GameSection = 'details' | 'result' | 'statistics';
 export type TeamTab = 'dashboard' | 'playerStats' | 'players';
-export type CompetitionTab = 'games' | 'entries';
+export type CompetitionTab = 'games' | 'entries' | 'phases';
 
 export interface WorkspaceView {
   clubId: string | null;
@@ -47,7 +47,7 @@ function isView(value: unknown): value is WorkspaceView {
   return sections.has(view.section) && settingsViews.has(view.settings) && teamTabs.has(view.teamTab) &&
     nullableString(view.clubId) && nullableString(view.teamId) && nullableString(view.playerId) &&
     (view.opponentTeamId === undefined || nullableString(view.opponentTeamId)) &&
-    (view.competitionTab === undefined || view.competitionTab === 'games' || view.competitionTab === 'entries') &&
+    (view.competitionTab === undefined || view.competitionTab === 'games' || view.competitionTab === 'entries' || view.competitionTab === 'phases') &&
     (view.competitionSeasonFilter === undefined || typeof view.competitionSeasonFilter === 'string') &&
     typeof view.competitionId === 'string' && typeof view.opponents === 'boolean' && typeof view.opponentId === 'string' && nullableString(view.gameId) &&
     (view.gameSection === 'details' || view.gameSection === 'result' || view.gameSection === 'statistics');

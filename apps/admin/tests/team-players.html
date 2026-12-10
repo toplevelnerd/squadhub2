@@ -18,7 +18,7 @@ const playerId = ref(null);
 createApp({ render: () => h(IonApp, null, { default: () => h(IonPage, null, {
   default: () => h(IonContent, null, { default: () => h(TeamRoster, {
     clubId: 'club', teamId: 'team', sportCode: 'basketball', teams: [],
-    tab: 'players', profilePlayerId: playerId.value,
+    tab: params.get('tab') === 'playerStats' ? 'playerStats' : 'players', profilePlayerId: playerId.value,
     'onSelect-profile': (id) => { playerId.value = id; }
   }) })
 }) }) }).use(IonicVue, { mode: 'md', animated: false }).use(i18n).mount('#app');

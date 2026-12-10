@@ -3,9 +3,11 @@ import { IonChip, IonSpinner } from '@ionic/vue';
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { gamesApi, type TeamMatchOutcome, type TeamResultsSummary } from '../services/gamesApi.js';
+import type { StatisticsScope } from '../services/statisticsScope.js';
 
 const props = defineProps<{
   teamId: string; seasonId: string; mode: 'dashboard' | 'players'; rosterBusy?: boolean;
+  scope: StatisticsScope;
   player?: { playerId: string; firstName: string; lastName: string };
 }>();
 const { t, locale, d } = useI18n({ useScope: 'global' });
@@ -38,7 +40,7 @@ function format(value: number | null) {
 function tone(outcome: TeamMatchOutcome) {
   return outcome === 'win' ? 'success' : outcome === 'loss' ? 'danger' : 'medium';
 }
-watch(() => [props.teamId, props.seasonId, props.mode] as const, async ([team, season, mode], _old, onCleanup) => {
+watch(() => [props.teamId, props.seasonId, props.mode, props.scope] as const, async ([team, season, mode, scope], _old, onCleanup) => {
   if (mode !== 'dashboard') return;
   let valid = true;
   onCleanup(() => { valid = false; });
@@ -46,7 +48,7 @@ watch(() => [props.teamId, props.seasonId, props.mode] as const, async ([team, s
   failed.value = false;
   data.value = null;
   try {
-    const summary = await gamesApi.teamResults(team, season);
+    const summary = await gamesApi.teamResults(team, season, undefined, scope);
     if (valid) data.value = summary;
   } catch {
     if (valid) failed.value = true;
@@ -54,8 +56,8 @@ watch(() => [props.teamId, props.seasonId, props.mode] as const, async ([team, s
     if (valid) busy.value = false;
   }
 }, { immediate: true });
-watch(() => [props.teamId, props.seasonId, props.player?.playerId] as const,
-  async ([team, season, id], _old, onCleanup) => {
+watch(() => [props.teamId, props.seasonId, props.player?.playerId, props.scope] as const,
+  async ([team, season, id, scope], _old, onCleanup) => {
   let valid = true;
   onCleanup(() => { valid = false; });
   playerBusy.value = !!id;
@@ -64,7 +66,7 @@ watch(() => [props.teamId, props.seasonId, props.player?.playerId] as const,
   playerMetric.value = undefined;
   if (!id) return;
   try {
-    const result = await gamesApi.teamResults(team, season, id);
+    const result = await gamesApi.teamResults(team, season, id, scope);
     if (valid) {
       playerSeries.value = result.playerSeries ?? [];
       playerMetric.value = result.playerMetric;

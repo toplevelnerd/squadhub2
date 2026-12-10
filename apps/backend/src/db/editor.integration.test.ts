@@ -187,7 +187,7 @@ describe('secured catalog maintenance', () => {
     try {
       const url = `/api/v1/admin/clubs/${clubId}`;
       const body = {
-        name: 'Pirates 2026', shortName: 'PIR', logoUrl: null,
+        name: 'Pirates 2026', shortName: 'PIR', logoUrl: 'data:image/webp;base64,' + 'AAAA'.repeat(700),
         primaryColor: '#0000FF', secondaryColor: null,
       };
       const unauthorized = await app.inject({
@@ -198,7 +198,7 @@ describe('secured catalog maintenance', () => {
         method: 'PUT', url, headers: { authorization: 'Bearer manager' }, payload: body,
       });
       expect(accepted.statusCode).toBe(200);
-      expect(accepted.json().name).toBe('Pirates 2026');
+      expect(accepted.json()).toMatchObject({ name: body.name, logoUrl: body.logoUrl });
       const invalid = await app.inject({
         method: 'PUT', url, headers: { authorization: 'Bearer manager' }, payload: { ...body, name: '' },
       });

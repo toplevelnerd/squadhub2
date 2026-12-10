@@ -1,9 +1,10 @@
 import { test, expect } from '@playwright/test';
 
-test('the team row opens its titled detail and the fullscreen editor can save a suffix alone', async ({ page }) => {
+test('the team row opens its titled detail and team and club branding are edited in their own scope', async ({ page }) => {
   const club = {
     id: 'club', name: 'Dornbirn Lions', slug: 'lions', sportCode: 'basketball',
-    actions: [], teamActions: ['team.create'],
+    actions: ['club.update'], teamActions: ['team.create'],
+    logoUrl: '/club-logo.png', primaryColor: '#123456', secondaryColor: '#654321',
   };
   let team = {
     id: 'team', clubId: club.id, name: 'Dornbirn Lions MU16', shortName: 'Lions MU16',
@@ -28,14 +29,17 @@ test('the team row opens its titled detail and the fullscreen editor can save a 
       userId: 'manager', systemAdmin: false,
       clubRoles: [{ clubId: club.id, clubName: club.name, role: 'manager' }],
     });
-    if (path === '/api/v1/admin/clubs/club') return respond(club);
+    if (path === '/api/v1/admin/clubs/club') {
+      if (request.method() === 'PUT') Object.assign(club, request.postDataJSON());
+      return respond(club);
+    }
     if (path === '/api/v1/admin/clubs/club/teams') return respond({ items: [team] });
     if (path === '/api/v1/sport-types') return respond({ items: [{ id: 'basketball', code: 'basketball' }] });
     if (path === '/api/v1/age-groups') return respond({ items: [group] });
     if (path === '/api/v1/admin/teams/team') {
       if (request.method() === 'GET') return respond(draft);
       const change = request.postDataJSON();
-      team = { ...team, name: [club.name, group.label, change.teamName, change.titleSuffix].filter(Boolean).join(' ') };
+      team = { ...team, name: change.titleOverride, shortName: change.shortNameOverride };
       return respond(team);
     }
     return respond({ items: [] });
@@ -51,12 +55,65 @@ test('the team row opens its titled detail and the fullscreen editor can save a 
 
   const editor = page.locator('ion-modal.team-editor');
   await expect(editor).toBeVisible();
-  await editor.getByRole('textbox', { name: 'Suffix', exact: true }).fill('Roar');
-  await expect(editor.getByText('Dornbirn Lions MU16 Roar', { exact: true })).toBeVisible();
+  const teamName = editor.getByRole('textbox', { name: 'Teamname', exact: true });
+  await expect(teamName).toHaveValue('Dornbirn Lions MU16');
+  await expect(editor.locator('ion-input')).toHaveCount(2);
+  await expect(editor.getByText('Vorschau des Anzeigenamens')).toHaveCount(0);
+  await expect(editor.getByRole('img', { name: 'Logo' })).toHaveAttribute('src', club.logoUrl);
+  await expect(editor.locator('input[type="color"]').first()).toHaveValue(club.primaryColor);
+  await teamName.fill('Dornbirn Lions MU16 Roar');
+  await editor.getByRole('textbox', { name: 'Kurzname', exact: true }).fill('Lions Roar');
+  await editor.locator('input[type="color"]').first().fill('#224466');
+  const png = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 1;
+    canvas.getContext('2d').fillRect(0, 0, 1, 1);
+    return canvas.toDataURL().split(',')[1];
+  });
+  await editor.locator('input[type="file"]').setInputFiles({
+    name: 'roar.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64'),
+  });
+  await expect(editor.getByRole('img', { name: 'Logo' })).toHaveAttribute('src', /^data:image\/(png|webp);base64,/);
   const saved = page.waitForRequest((request) =>
     new URL(request.url()).pathname === '/api/v1/admin/teams/team' && request.method() === 'PUT');
   await editor.getByRole('button', { name: 'Speichern', exact: true }).click();
-  expect((await saved).postDataJSON()).toMatchObject({ teamName: '', titleOverride: null, titleSuffix: 'Roar' });
+  expect((await saved).postDataJSON()).toMatchObject({
+    teamName: 'Dornbirn Lions MU16 Roar', titleOverride: 'Dornbirn Lions MU16 Roar',
+    shortNameOverride: 'Lions Roar', titlePrefix: null, titleSuffix: null,
+    branding: {
+      logoMode: 'override', logoUrl: expect.stringMatching(/^data:image\/(png|webp);base64,/),
+      primaryColorMode: 'override', primaryColor: '#224466',
+      secondaryColorMode: 'inherit', secondaryColor: null,
+    },
+  });
   await expect(editor).not.toBeVisible();
   await expect(page.getByRole('heading', { name: 'Dornbirn Lions MU16 Roar', level: 1 })).toBeVisible();
+  await page.getByRole('button', { name: 'Teams', exact: true }).click();
+  await page.getByRole('button', { name: 'Team', exact: true }).click();
+  await expect(editor.getByRole('textbox', { name: 'Teamname', exact: true })).toHaveValue(club.name);
+  await editor.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+  await expect(editor).not.toBeVisible();
+
+  await page.getByText('Einstellungen', { exact: true }).click();
+  await page.getByText('Verein', { exact: true }).click();
+  await page.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
+  const clubEditor = page.locator('ion-modal.club-editor');
+  await expect(clubEditor.getByRole('img', { name: 'Logo' })).toHaveAttribute('src', '/club-logo.png');
+  const clubColors = clubEditor.locator('input[type="color"]');
+  await expect(clubColors.first()).toHaveValue('#123456');
+  await expect(clubColors.last()).toHaveValue('#654321');
+  await clubColors.first().fill('#336699');
+  await clubColors.last().fill('#663399');
+  await clubEditor.locator('input[type="file"]').setInputFiles({
+    name: 'club.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64'),
+  });
+  await expect(clubEditor.getByRole('img', { name: 'Logo' })).toHaveAttribute('src', /^data:image\/(png|webp);base64,/);
+  const clubSaved = page.waitForRequest((request) =>
+    new URL(request.url()).pathname === '/api/v1/admin/clubs/club' && request.method() === 'PUT');
+  await clubEditor.getByRole('button', { name: 'Speichern', exact: true }).click();
+  expect((await clubSaved).postDataJSON()).toMatchObject({
+    logoUrl: expect.stringMatching(/^data:image\/(png|webp);base64,/),
+    primaryColor: '#336699', secondaryColor: '#663399',
+  });
+  await expect(clubEditor).not.toBeVisible();
 });

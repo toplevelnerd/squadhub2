@@ -97,7 +97,7 @@ test('the team row opens its titled detail and team and club branding are edited
   await page.getByText('Einstellungen', { exact: true }).click();
   await page.getByText('Verein', { exact: true }).click();
   await page.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
-  const clubEditor = page.getByRole('dialog');
+  const clubEditor = page.locator('ion-modal.club-editor');
   await expect(clubEditor.getByRole('img', { name: 'Logo' })).toHaveAttribute('src', '/club-logo.png');
   const clubColors = clubEditor.locator('input[type="color"]');
   await expect(clubColors.first()).toHaveValue('#123456');

@@ -46,7 +46,7 @@ function save() {
 </script>
 
 <template>
-  <IonModal :is-open="isOpen" @didDismiss="emit('dismiss')">
+  <IonModal class="club-editor" :is-open="isOpen" @didDismiss="emit('dismiss')">
     <IonHeader>
       <IonToolbar>
         <IonTitle>{{ club ? t('ui.clubEdit') : t('ui.clubAdd') }}</IonTitle>

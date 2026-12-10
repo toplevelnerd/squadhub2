@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import GameStatsPanel from './GameStatsPanel.vue';
+import DetailHeader from './DetailHeader.vue';
 import type { GameSection } from '../services/workspaceHistory.js';
 import { useI18n } from 'vue-i18n';
 import {
   IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle,
-  IonContent, IonModal, IonHeader, IonToolbar, IonTitle, IonButtons,
+  IonContent, IonModal, IonHeader,
   IonList, IonItem, IonInput, IonSelect, IonSelectOption, IonToggle,
   IonTextarea, IonNote, IonChip, IonSpinner, IonSegment, IonSegmentButton, IonLabel,
 } from '@ionic/vue';
@@ -346,12 +347,8 @@ async function deleteGame() {
     <IonModal class="game-editor" :is-open="editorOpen"
       @didDismiss="closeGame(); statsGame = null; visitedStats = false">
       <IonHeader>
-        <IonToolbar>
-          <IonTitle>{{ editing ? t('ui.gameEdit') : t('ui.gameSchedule') }}</IonTitle>
-          <IonButtons slot="end">
-            <IonButton @click="closeGame()">{{ t('ui.close') }}</IonButton>
-          </IonButtons>
-        </IonToolbar>
+        <DetailHeader :title="statsGame ? statsGame.homeTeam.name + ' – ' + statsGame.awayTeam.name : t('ui.gameSchedule')"
+          :disabled="saving" @back="closeGame()" />
       </IonHeader>
       <IonContent class="ion-padding">
         <p v-if="error" class="notice danger" role="alert">{{ error }}</p>

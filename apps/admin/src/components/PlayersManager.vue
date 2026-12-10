@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import PlayerStatistics from './PlayerStatistics.vue';
-import { addOutline, arrowBackOutline } from 'ionicons/icons';
+import DetailHeader from './DetailHeader.vue';
+import { addOutline } from 'ionicons/icons';
 import { useI18n } from 'vue-i18n';
 import {
   IonButton,
   IonInput, IonItem, IonList, IonModal, IonContent, IonHeader,
-  IonToolbar, IonTitle, IonButtons, IonToggle, IonLabel,
+  IonToggle, IonLabel,
   IonSpinner, IonTextarea, IonSegment, IonSegmentButton, IonBadge, IonIcon, IonSelect, IonSelectOption,
 } from '@ionic/vue';
 import { computed, onMounted, reactive, ref, watch } from 'vue';
@@ -29,6 +30,8 @@ const editorOpen = ref(false);
 const edited = ref<string | null>(null);
 const profileLoading = ref(false);
 const profileError = ref('');
+const profileName = ref('');
+const profileEditing = ref(false);
 const homeClubId = ref<string | null>(null);
 const onLoan = ref(false);
 const loanClubs = ref<OpponentClub[]>([]);
@@ -69,6 +72,8 @@ function resetDetail() {
   detailTab.value = 'profile';
   profileError.value = '';
   profileLoading.value = false;
+  profileName.value = '';
+  profileEditing.value = false;
   homeClubId.value = null;
   assignments.value = [];
   assignmentsBusy.value = false;
@@ -111,6 +116,12 @@ const canManage = computed(() => authProfile.value?.systemAdmin || clubRole.valu
 const canEditProfile = computed(() => Boolean(authProfile.value?.systemAdmin ||
   (edited.value ? authProfile.value?.clubRoles.some((role) =>
     role.clubId === homeClubId.value && role.role === 'manager') : canManage.value)));
+const canChangeProfile = computed(() => canEditProfile.value && profileEditing.value && !saving.value);
+function startProfileEdit() {
+  if (!canEditProfile.value) return;
+  selectDetailTab('profile');
+  profileEditing.value = true;
+}
 const availableTeams = computed(() => props.teams.filter((team) =>
   team.clubId === props.clubId && !assignments.value.some((row) =>
     row.teamId === team.id && row.seasonId === addSeason.value)));
@@ -163,7 +174,7 @@ const draft = reactive<PlayerDraft>({
 });
 const availableLoanClubs = computed(() =>
   loanClubs.value.filter((club) => club.active || club.id === draft.loanHomeClubId));
-const canSaveProfile = computed(() => canEditProfile.value && !saving.value &&
+const canSaveProfile = computed(() => canChangeProfile.value &&
   Boolean(draft.firstName.trim() && draft.lastName.trim()) && (!onLoan.value || draft.loanHomeClubId !== null));
 async function loadLoanClubs() {
   const session = detailSession;
@@ -201,12 +212,14 @@ function openCreate() {
   resetDetail();
   edited.value = null;
   clearDraft();
+  startProfileEdit();
   editorOpen.value = true;
 }
 function openPlayer(player: Player) {
   resetDetail();
   edited.value = player.id;
   homeClubId.value = player.homeClubId;
+  profileName.value = label(player);
   Object.assign(draft, {
     firstName: player.firstName, lastName: player.lastName, birthDate: player.birthDate,
     nationality: player.nationality, portraitUrl: player.portraitUrl,
@@ -307,15 +320,13 @@ async function save() {
     </IonList>
     <p v-else class="empty">{{ t('ui.noPlayers') }}</p>
     </template>
-    <IonModal :class="{ 'fullscreen-player-profile': embedded }" :is-open="editorOpen"
+    <IonModal :class="{ 'fullscreen-player-profile': embedded || edited }" :is-open="editorOpen"
       :can-dismiss="canDismiss" @didDismiss.stop="closeDetail()">
-      <IonHeader><IonToolbar>
-        <IonButtons slot="start"><IonButton :disabled="saving || addSaving" :aria-label="t('ui.close')"
-          @click="closeDetail()"><IonIcon slot="icon-only" :icon="arrowBackOutline" /></IonButton></IonButtons>
-        <IonTitle>{{ profileLoading || (edited && !homeClubId) ? t('ui.playerProfileTab') :
-          edited ? draft.firstName + ' ' + draft.lastName : t('ui.playerCreate') }}</IonTitle>
-        <IonButtons slot="end"><IonButton :disabled="saving || addSaving" @click="closeDetail()">{{ t('ui.close') }}</IonButton></IonButtons>
-      </IonToolbar></IonHeader>
+      <IonHeader>
+        <DetailHeader :title="edited ? profileName || t('ui.playerProfileTab') : t('ui.playerCreate')"
+          :edit-label="edited && profileName && canEditProfile && (!profileEditing || detailTab !== 'profile') ? t('ui.playerEdit') : undefined"
+          :disabled="saving || addSaving" @back="closeDetail()" @edit="startProfileEdit" />
+      </IonHeader>
       <IonContent class="ion-padding">
         <p v-if="profileError" class="notice danger" role="alert">{{ profileError }}</p>
         <IonSpinner v-if="profileLoading" />
@@ -327,15 +338,15 @@ async function save() {
         </IonSegment>
         <section v-show="detailTab === 'profile'">
         <IonList>
-          <IonItem><IonInput :readonly="!canEditProfile || saving" :label="t('ui.firstName')" label-placement="stacked" :value="draft.firstName"
+          <IonItem><IonInput :readonly="!canChangeProfile" :label="t('ui.firstName')" label-placement="stacked" :value="draft.firstName"
             @ionInput="draft.firstName = String($event.detail.value ?? '')" /></IonItem>
-          <IonItem><IonInput :readonly="!canEditProfile || saving" :label="t('ui.lastName')" label-placement="stacked" :value="draft.lastName"
+          <IonItem><IonInput :readonly="!canChangeProfile" :label="t('ui.lastName')" label-placement="stacked" :value="draft.lastName"
             @ionInput="draft.lastName = String($event.detail.value ?? '')" /></IonItem>
-          <IonItem><IonToggle :disabled="!canEditProfile || saving" :checked="onLoan"
+          <IonItem><IonToggle :disabled="!canChangeProfile" :checked="onLoan"
             @ionChange="setOnLoan(Boolean($event.detail.checked))">{{ t('ui.loanPlayer') }}</IonToggle></IonItem>
           <template v-if="onLoan">
             <IonItem>
-              <IonSelect :disabled="!canEditProfile || saving || loanClubsBusy || !availableLoanClubs.length"
+              <IonSelect :disabled="!canChangeProfile || loanClubsBusy || !availableLoanClubs.length"
                 :label="t('ui.loanHomeClub')" label-placement="stacked" :value="draft.loanHomeClubId"
                 @ionChange="draft.loanHomeClubId = $event.detail.value ?? null">
                 <IonSelectOption v-for="club in availableLoanClubs" :key="club.id" :value="club.id">
@@ -347,24 +358,24 @@ async function save() {
             <p v-if="loanClubsError" class="notice danger" role="alert">{{ loanClubsError }}</p>
             <p v-else-if="!loanClubsBusy && !availableLoanClubs.length" class="empty">{{ t('ui.noLoanHomeClubs') }}</p>
           </template>
-          <IonItem><IonInput :readonly="!canEditProfile || saving" :label="t('ui.birthDatePrivate')" type="date" label-placement="stacked"
+          <IonItem><IonInput :readonly="!canChangeProfile" :label="t('ui.birthDatePrivate')" type="date" label-placement="stacked"
             :value="draft.birthDate" @ionInput="draft.birthDate = String($event.detail.value ?? '') || null" /></IonItem>
-          <IonItem><IonInput :readonly="!canEditProfile || saving" :label="t('ui.nationalityPrivate')" label-placement="stacked"
+          <IonItem><IonInput :readonly="!canChangeProfile" :label="t('ui.nationalityPrivate')" label-placement="stacked"
             :value="draft.nationality" @ionInput="draft.nationality = String($event.detail.value ?? '') || null" /></IonItem>
-          <IonItem><IonInput :readonly="!canEditProfile || saving" :label="t('ui.emailPrivate')" type="email" label-placement="stacked"
+          <IonItem><IonInput :readonly="!canChangeProfile" :label="t('ui.emailPrivate')" type="email" label-placement="stacked"
             :value="draft.email" @ionInput="draft.email = String($event.detail.value ?? '') || null" /></IonItem>
-          <IonItem><IonInput :readonly="!canEditProfile || saving" :label="t('ui.phonePrivate')" label-placement="stacked"
+          <IonItem><IonInput :readonly="!canChangeProfile" :label="t('ui.phonePrivate')" label-placement="stacked"
             :value="draft.phone" @ionInput="draft.phone = String($event.detail.value ?? '') || null" /></IonItem>
-          <IonItem><IonInput :readonly="!canEditProfile || saving" :label="t('ui.imageUrl')" type="url" label-placement="stacked"
+          <IonItem><IonInput :readonly="!canChangeProfile" :label="t('ui.imageUrl')" type="url" label-placement="stacked"
             :value="draft.portraitUrl" @ionInput="draft.portraitUrl = String($event.detail.value ?? '') || null" /></IonItem>
-          <IonItem><IonTextarea :readonly="!canEditProfile || saving" :label="t('ui.publicDescription')" label-placement="stacked"
+          <IonItem><IonTextarea :readonly="!canChangeProfile" :label="t('ui.publicDescription')" label-placement="stacked"
             :value="draft.biography" @ionInput="draft.biography = String($event.detail.value ?? '') || null" /></IonItem>
-          <IonItem><IonToggle :disabled="!canEditProfile || saving" :checked="draft.published"
+          <IonItem><IonToggle :disabled="!canChangeProfile" :checked="draft.published"
             @ionChange="draft.published = Boolean($event.detail.checked)">
             {{ t('ui.publicShow') }}
           </IonToggle></IonItem>
         </IonList>
-        <IonButton v-if="canEditProfile" expand="block" :disabled="!canSaveProfile"
+        <IonButton v-if="canEditProfile && profileEditing" expand="block" :disabled="!canSaveProfile"
           @click="save">{{ saving ? t('ui.saving') : t('ui.playerSave') }}</IonButton>
         </section>
         <PlayerStatistics v-if="edited && detailTab === 'statistics'" :key="clubId + ':' + edited"

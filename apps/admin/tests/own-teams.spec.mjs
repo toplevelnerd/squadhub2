@@ -18,6 +18,13 @@ test('the team row opens its titled detail and team and club branding are edited
     titleOverride: null, shortNameOverride: null,
     branding: { logoMode: 'inherit', primaryColorMode: 'inherit', secondaryColorMode: 'inherit' },
   };
+  const game = {
+    id: 'game', seasonId: 'season', seasonLabel: '2026/27', competitionSeasonId: 'edition',
+    competitionName: 'Jugendliga', startsAt: '2026-12-10T18:00:00Z', status: 'scheduled',
+    homeTeam: { id: 'team', clubId: 'club', name: 'Dornbirn Lions' },
+    awayTeam: { id: 'visitor', clubId: null, name: 'Feldkirch' },
+    homeScore: null, awayScore: null,
+  };
 
   await page.addInitScript(() => localStorage.setItem('squadhub2.locale', 'de'));
   await page.route('**/api/v1/**', async (route) => {
@@ -36,6 +43,17 @@ test('the team row opens its titled detail and team and club branding are edited
     if (path === '/api/v1/admin/clubs/club/teams') return respond({ items: [team] });
     if (path === '/api/v1/sport-types') return respond({ items: [{ id: 'basketball', code: 'basketball' }] });
     if (path === '/api/v1/age-groups') return respond({ items: [group] });
+    if (path === '/api/v1/admin/games') return respond({ items: [game] });
+    if (path === '/api/v1/admin/games/game') return respond(game);
+    if (path === '/api/v1/admin/competition-seasons/edition/entries') return respond({ items: [], opponentEntries: [] });
+    if (path === '/api/v1/competitions') return respond({ items: [
+      { id: 'league', name: 'Jugendliga', kind: 'league', sportCode: 'basketball' },
+    ] });
+    if (path === '/api/v1/admin/clubs/club/opponents') return respond({ items: [
+      { id: 'opponent', name: 'Feldkirch', active: true, teams: [
+        { id: 'visitor', name: 'Feldkirch MU16', active: true },
+      ] },
+    ] });
     if (path === '/api/v1/admin/teams/team') {
       if (request.method() === 'GET') return respond(draft);
       const change = request.postDataJSON();
@@ -52,7 +70,9 @@ test('the team row opens its titled detail and team and club branding are edited
   const row = page.locator('ion-item').filter({ hasText: 'Dornbirn Lions MU16' });
   await expect(row.locator('ion-button')).toHaveCount(0);
   await row.locator('.club-mark').click();
-  await expect(page.getByRole('heading', { name: team.name, level: 1 })).toBeVisible();
+  const workspaceHeader = page.locator('#workspace-header');
+  await expect(workspaceHeader.getByRole('heading', { name: team.name, level: 1 })).toBeVisible();
+  await expect(workspaceHeader.getByRole('heading')).toHaveCount(1);
   await expect(page.locator('ion-segment-button').filter({ hasText: 'Kader' })).toBeVisible();
   await page.getByRole('button', { name: 'Team bearbeiten', exact: true }).click();
 
@@ -96,7 +116,7 @@ test('the team row opens its titled detail and team and club branding are edited
   });
   await expect(editor).not.toBeVisible();
   await expect(page.getByRole('heading', { name: 'Dornbirn Lions MU16 Roar', level: 1 })).toBeVisible();
-  await page.getByRole('button', { name: 'Teams', exact: true }).click();
+  await workspaceHeader.getByRole('button', { name: 'Zurück', exact: true }).click();
   await page.getByRole('button', { name: 'Team', exact: true }).click();
   await expect(editor.getByRole('textbox', { name: 'Teamname', exact: true })).toHaveValue(club.name);
   await editor.getByRole('button', { name: 'Abbrechen', exact: true }).click();
@@ -124,4 +144,30 @@ test('the team row opens its titled detail and team and club branding are edited
     primaryColor: '#336699', secondaryColor: '#663399',
   });
   await expect(clubEditor).not.toBeVisible();
+
+  await page.getByText('Wettbewerbe', { exact: true }).click();
+  await page.locator('main ion-item').filter({ hasText: 'Jugendliga' }).click();
+  await expect(workspaceHeader.getByRole('heading', { name: 'Jugendliga', level: 1 })).toBeVisible();
+  await workspaceHeader.getByRole('button', { name: 'Zurück', exact: true }).click();
+  await expect(workspaceHeader.getByRole('heading', { name: 'Wettbewerbe', level: 1 })).toBeVisible();
+
+  await page.getByText('Vereine / Teams', { exact: true }).click();
+  await page.getByText('Feldkirch', { exact: true }).click();
+  await expect(workspaceHeader.getByRole('heading', { name: 'Feldkirch', level: 1 })).toBeVisible();
+  await page.locator('main ion-item').filter({ hasText: 'Feldkirch MU16' }).click();
+  const opponentEditor = page.locator('ion-modal.opponent-fullscreen-editor');
+  await expect(opponentEditor.getByRole('heading', { name: 'Feldkirch MU16', level: 1 })).toBeVisible();
+  await opponentEditor.getByRole('button', { name: 'Team bearbeiten', exact: true }).click();
+  await expect(opponentEditor.getByRole('button', { name: 'Speichern', exact: true })).toBeVisible();
+  await opponentEditor.getByRole('button', { name: 'Zurück', exact: true }).click();
+  await expect(opponentEditor).not.toBeVisible();
+
+  await page.getByText('Spiele', { exact: true }).click();
+  await page.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
+  const gameEditor = page.locator('ion-modal.game-editor');
+  await expect(gameEditor.getByRole('heading', { name: 'Dornbirn Lions – Feldkirch', level: 1 })).toBeVisible();
+  await expect(gameEditor.locator('ion-header').getByRole('button')).toHaveCount(1);
+  await gameEditor.getByRole('button', { name: 'Zurück', exact: true }).click();
+  await expect(gameEditor).not.toBeVisible();
+  await expect(page.getByRole('button', { name: 'Bearbeiten', exact: true })).toBeVisible();
 });

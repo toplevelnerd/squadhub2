@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
 import CompetitionPhases from './CompetitionPhases.vue';
+import DetailHeader from './DetailHeader.vue';
 import {
   IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle,
   IonList, IonItem, IonInput, IonSelect, IonSelectOption, IonSpinner,
   IonChip, IonLabel, IonIcon, IonSegment, IonSegmentButton,
 } from '@ionic/vue';
-import { addOutline, arrowBackOutline, trophyOutline } from 'ionicons/icons';
+import { addOutline, trophyOutline } from 'ionicons/icons';
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { catalogApi, type AgeGroup, type Team } from '../services/catalogApi.js';
 import { opponentsApi, type OpponentClub } from '../services/opponentsApi.js';
@@ -235,12 +236,10 @@ function setParticipant(kind: 'own' | 'opponent', teamId: string, selected: bool
     <p v-if="error" class="notice danger" role="alert">{{ error }}</p>
     <IonSpinner v-if="loading" name="crescent" />
 
-    <div v-if="activeCompetition" class="section-card-title">
-      <IonButton fill="clear" :disabled="saving" @click="chooseCompetition('')">
-        <IonIcon :icon="arrowBackOutline" slot="start" aria-hidden="true" /> {{ t('ui.competitions') }}
-      </IonButton>
-      <h2>{{ activeCompetition.name }}</h2>
-    </div>
+    <Teleport v-if="competitionId" to="#workspace-header">
+      <DetailHeader :title="activeCompetition?.name ?? t('ui.competitions')"
+        :disabled="saving" @back="chooseCompetition('')" />
+    </Teleport>
 
     <IonCard v-if="activeCompetition">
       <IonCardHeader><IonCardTitle>{{ t('ui.season') }}</IonCardTitle></IonCardHeader>

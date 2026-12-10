@@ -92,7 +92,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 1000
 }
 
 async function choosePlayer(page, name) {
-  await assignmentEditor(page).getByRole('button', { name: /^Spieler(?:,|$)/ }).click();
+  await assignmentEditor(page).locator('ion-select').click();
   await page.getByRole('radio', { name, exact: true }).click();
   await page.getByRole('button', { name: 'OK', exact: true }).click();
 }
@@ -138,13 +138,13 @@ test('loan player switch controls the home club and saves the link in the profil
   const calls = await setup(page);
   const editor = playerEditor(page);
   await page.getByText('Anna Muster', { exact: true }).click();
-  const loanSwitch = editor.getByRole('switch', { name: 'Leihspieler', exact: true });
+  const loanSwitch = editor.locator('ion-toggle').filter({ hasText: 'Leihspieler' });
   const homeClub = editor.locator('ion-select');
   await expect(homeClub).toHaveCount(0);
   await loanSwitch.click();
   await expect(homeClub).toBeVisible();
   await expect(save(page)).toBeDisabled();
-  await editor.getByRole('button', { name: /^Stammclub(?:,|$)/ }).click();
+  await homeClub.click();
   await page.getByRole('radio', { name: 'Gastverein', exact: true }).click();
   await page.getByRole('button', { name: 'OK', exact: true }).click();
   await save(page).click();

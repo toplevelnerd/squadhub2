@@ -20,8 +20,8 @@ test('the team row opens its titled detail and team and club branding are edited
     competitionEntries: {
       canEdit: true,
       seasons: [
-        { id: 'current', label: '2026/27', startsOn: '2026-07-01', endsOn: '2027-07-01', timezone: 'Europe/Vienna' },
-        { id: 'past', label: '2025/26', startsOn: '2025-07-01', endsOn: '2026-07-01', timezone: 'Europe/Vienna' },
+        { id: 'current', label: 'Aktuelle Saison', startsOn: '2000-01-01', endsOn: '2100-01-01', timezone: 'Europe/Vienna' },
+        { id: 'past', label: 'Frühere Saison', startsOn: '1900-01-01', endsOn: '2000-01-01', timezone: 'Europe/Vienna' },
       ],
       options: [
         { competitionSeasonId: 'league', seasonId: 'current', federationId: 'oebb', name: 'Liga', selected: true },
@@ -33,7 +33,6 @@ test('the team row opens its titled detail and team and club branding are edited
     },
   };
 
-  await page.clock.setFixedTime(new Date('2026-12-10T12:00:00Z'));
   await page.addInitScript(() => localStorage.setItem('squadhub2.locale', 'de'));
   await page.route('**/api/v1/**', async (route) => {
     const request = route.request();

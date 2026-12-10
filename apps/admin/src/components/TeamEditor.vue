@@ -13,6 +13,7 @@ const props = defineProps<{
   isOpen: boolean;
   isNew: boolean;
   initial: TeamDraft | null;
+  clubName: string;
   ageGroups: AgeGroup[];
   saving: boolean;
 }>();
@@ -42,6 +43,13 @@ const draft = reactive<TeamDraft>({
     primaryColorMode: 'inherit', primaryColor: '',
     secondaryColorMode: 'inherit', secondaryColor: '',
   },
+});
+const displayName = computed(() => {
+  const ageGroup = props.ageGroups.find((group) => group.id === draft.ageGroupId);
+  if (!ageGroup) return '';
+  return draft.titleOverride.trim() ||
+    [draft.titlePrefix, props.clubName, ageGroup.label, draft.teamName, draft.titleSuffix]
+      .map((part) => part.trim()).filter(Boolean).join(' ');
 });
 
 watch(() => [props.isOpen, props.initial] as const, () => {
@@ -75,7 +83,7 @@ function save() {
 </script>
 
 <template>
-  <IonModal :is-open="isOpen" @didDismiss="emit('dismiss')">
+  <IonModal class="team-editor" :is-open="isOpen" @didDismiss="emit('dismiss')">
     <IonHeader>
       <IonToolbar>
         <IonTitle>{{ isNew ? t('ui.teamAdd') : t('ui.teamEdit') }}</IonTitle>
@@ -84,6 +92,9 @@ function save() {
     </IonHeader>
     <IonContent class="ion-padding">
       <p class="helper">{{ t('ui.teamNameHint') }}</p>
+      <p v-if="displayName" aria-live="polite">
+        {{ t('ui.teamNamePreview') }} <strong>{{ displayName }}</strong>
+      </p>
       <IonNote v-if="initial && !ageGroups.find((g) => g.id === initial?.ageGroupId)?.federationId">{{ t('ui.federationPending') }}</IonNote>
       <IonList>
         <IonItem>
@@ -155,5 +166,6 @@ function save() {
 </template>
 
 <style scoped>
+ion-modal.team-editor { --width: 100%; --height: 100%; --max-width: 100%; --max-height: 100%; --border-radius: 0; }
 .helper { color: var(--ion-color-medium); line-height: 1.5; }
 </style>

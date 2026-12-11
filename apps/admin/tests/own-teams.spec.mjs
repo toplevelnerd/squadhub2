@@ -133,6 +133,8 @@ test('the team row opens its titled detail and team and club branding are edited
   await editor.locator('input[type="file"]').setInputFiles({
     name: 'roar.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64'),
   });
+  await expect(editor.getByRole('button', { name: 'Speichern', exact: true })).toBeDisabled();
+  await editor.getByRole('button', { name: 'Ausschnitt übernehmen', exact: true }).click();
   await expect(editor.getByRole('img', { name: 'Logo' })).toHaveAttribute('src', /^data:image\/(png|webp);base64,/);
   const saved = page.waitForRequest((request) =>
     new URL(request.url()).pathname === '/api/v1/admin/teams/team' && request.method() === 'PUT');
@@ -167,6 +169,7 @@ test('the team row opens its titled detail and team and club branding are edited
   await clubEditor.locator('input[type="file"]').setInputFiles({
     name: 'club.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64'),
   });
+  await clubEditor.getByRole('button', { name: 'Ausschnitt übernehmen', exact: true }).click();
   await expect(clubEditor.getByRole('img', { name: 'Logo' })).toHaveAttribute('src', /^data:image\/(png|webp);base64,/);
   const clubSaved = page.waitForRequest((request) =>
     new URL(request.url()).pathname === '/api/v1/admin/clubs/club' && request.method() === 'PUT');

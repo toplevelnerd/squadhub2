@@ -201,6 +201,57 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 1000
   });
 }
 
+test('a player photo is cropped to portrait format and saved with the profile', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const calls = await setup(page);
+  await page.locator('ion-item').filter({ hasText: 'Anna Muster' }).click();
+  await editProfile(page).click();
+  const source = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 160;
+    canvas.height = 80;
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#ff0000';
+    context.fillRect(0, 0, 80, 80);
+    context.fillStyle = '#0000ff';
+    context.fillRect(80, 0, 80, 80);
+    return canvas.toDataURL().split(',')[1];
+  });
+  const editor = playerEditor(page);
+  const file = { name: 'anna.png', mimeType: 'image/png', buffer: Buffer.from(source, 'base64') };
+  await editor.locator('input[type="file"]').setInputFiles(file);
+  const preview = editor.locator('canvas[aria-label="Vorschau des Bildausschnitts"]');
+  await expect(preview).toBeVisible();
+  await expect(save(page)).toBeDisabled();
+  await editor.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+  await expect(editor.getByRole('img', { name: 'Spielerfoto' })).toHaveCount(0);
+  await editor.locator('input[type="file"]').setInputFiles(file);
+  for (let step = 0; step < 20; step += 1) await preview.press('ArrowRight');
+  await editor.getByRole('button', { name: 'Ausschnitt übernehmen', exact: true }).click();
+  const photo = editor.getByRole('img', { name: 'Spielerfoto' });
+  await expect(photo).toHaveAttribute('src', /^data:image\/(png|webp);base64,/);
+  const sourceUrl = await photo.getAttribute('src');
+  const [width, height, red, , blue] = await page.evaluate(async (url) => {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const context = canvas.getContext('2d');
+    context.drawImage(image, 0, 0);
+    return [canvas.width, canvas.height, ...context.getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data];
+  }, sourceUrl);
+  expect(width / height).toBe(4 / 5);
+  expect(red).toBeGreaterThan(200);
+  expect(blue).toBeLessThan(50);
+  await save(page).click();
+  await expect(editor).not.toBeVisible();
+  expect(calls.find((call) => call.method === 'PUT' && call.path.endsWith('/existing')).body.portraitUrl).toBe(sourceUrl);
+  await page.locator('ion-item').filter({ hasText: 'Anna Muster' }).click();
+  await expect(editor.getByRole('img', { name: 'Spielerfoto' })).toHaveAttribute('src', sourceUrl);
+});
+
 async function choosePlayer(page, name) {
   await assignmentEditor(page).locator('ion-select').click();
   await page.getByRole('radio', { name, exact: true }).click();

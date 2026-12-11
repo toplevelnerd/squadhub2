@@ -6,11 +6,12 @@ import { requireAction, type Action } from './authorization/policy.js';
 import { createOpponentService } from './services/opponentService.js';
 
 import { mcpTool } from './mcp/tools.js';
+import { imageReference } from './imageSchema.js';
 
 const uuid = z.uuid();
 const name = z.string().trim().min(1).max(200);
-const createBody = z.strictObject({ name });
-const updateBody = z.strictObject({ name, active: z.boolean() });
+const createBody = z.strictObject({ name, logoUrl: imageReference(2048).optional() });
+const updateBody = createBody.extend({ active: z.boolean() });
 const createTeamBody = createBody.extend({ ageGroupId: uuid });
 const updateTeamBody = updateBody.extend({ ageGroupId: uuid.nullable().optional() });
 const base = '/api/v1/admin/clubs/:clubId/opponents';
@@ -47,7 +48,7 @@ export function registerOpponentRoutes(app: FastifyInstance, pool: Pick<Pool, 'q
         const { owner, opponent } = await scope(request, 'opponent.create');
         const input = (team ? createTeamBody : createBody).parse(request.body);
         const ageGroupId = 'ageGroupId' in input ? input.ageGroupId as string | null | undefined : undefined;
-        const value = await service.create(owner, opponent, input.name, ageGroupId);
+        const value = await service.create(owner, opponent, input.name, ageGroupId, input.logoUrl);
         return value ? reply.status(201).send(value) : reply.status(404).send(missing);
       });
     app.put<{ Params: Params }>(item,

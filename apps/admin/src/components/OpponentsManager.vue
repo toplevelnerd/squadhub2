@@ -9,6 +9,7 @@ import { useI18n } from 'vue-i18n';
 import type { AgeGroup } from '../services/catalogApi.js';
 import { opponentsApi, type OpponentClub } from '../services/opponentsApi.js';
 import DetailHeader from './DetailHeader.vue';
+import ImageCropField from './ImageCropField.vue';
 
 const { t } = useI18n({ useScope: 'global' });
 const props = defineProps<{
@@ -24,6 +25,10 @@ const editorOpen = computed(() => Boolean(newClub.value || (club.value && (newTe
 const editClub = ref(false);
 const editTeam = ref(false);
 const clubName = ref('');
+const clubLogo = ref<string | null>(null);
+const editorLogo = ref<string | null>(null);
+const croppingClubLogo = ref(false);
+const croppingEditorLogo = ref(false);
 const clubInput = ref<{ $el: { setFocus(): Promise<void> } } | null>(null);
 const name = ref('');
 const ageGroupId = ref('');
@@ -43,9 +48,10 @@ const canChangeTeam = computed(() => props.canManage && (newClub.value || newTea
 
 watch(() => props.ageGroups, () => { federationId.value = props.ageGroups.find((g) => g.id === ageGroupId.value)?.federationId ?? ''; });
 watch(() => [props.clubId, props.opponentId], () => { editClub.value = false; error.value = ''; });
-watch(() => props.teamId, () => {
+watch(() => [props.teamId, team.value?.id] as const, () => {
   editTeam.value = false;
   name.value = team.value?.name ?? '';
+  editorLogo.value = team.value?.logoUrl ?? null;
   ageGroupId.value = team.value?.ageGroupId ?? '';
   federationId.value = props.ageGroups.find((g) => g.id === ageGroupId.value)?.federationId ?? '';
   active.value = team.value?.active ?? true;
@@ -55,6 +61,7 @@ watch(() => props.teamId, () => {
 async function beginClubEdit() {
   if (!props.canManage || busy.value || !club.value) return;
   clubName.value = club.value.name;
+  clubLogo.value = club.value.logoUrl;
   editClub.value = true;
   error.value = '';
   await nextTick();
@@ -62,11 +69,12 @@ async function beginClubEdit() {
 }
 async function saveClub(archived = false) {
   const record = club.value;
-  if (!props.canManage || !record || busy.value || !clubName.value.trim()) return;
+  if (!props.canManage || !record || busy.value || croppingClubLogo.value || !clubName.value.trim()) return;
   busy.value = true;
   error.value = '';
   try {
-    await opponentsApi.updateClub(props.clubId, record.id, clubName.value.trim(), archived ? !record.active : record.active);
+    await opponentsApi.updateClub(props.clubId, record.id, clubName.value.trim(), archived ? !record.active : record.active,
+      clubLogo.value);
     editClub.value = false;
     emit('changed');
   } catch (cause) { error.value = cause instanceof Error ? cause.message : t('ui.opponentsSaveFailed'); }
@@ -77,15 +85,16 @@ function closeEditor() {
 }
 async function saveEditor() {
   const owner = club.value;
-  if (!canChangeTeam.value || busy.value || !validClassification.value || !name.value.trim() || (!newClub.value && !owner)) return;
+  if (!canChangeTeam.value || busy.value || croppingEditorLogo.value || !validClassification.value || !name.value.trim() || (!newClub.value && !owner)) return;
   busy.value = true;
   error.value = '';
   try {
-    if (newClub.value) await opponentsApi.createClub(props.clubId, name.value.trim());
+    if (newClub.value) await opponentsApi.createClub(props.clubId, name.value.trim(), editorLogo.value);
     else if (owner && team.value) await opponentsApi.updateTeam(
-      props.clubId, owner.id, team.value.id, name.value.trim(), active.value, ageGroupId.value || null,
+      props.clubId, owner.id, team.value.id, name.value.trim(), active.value, ageGroupId.value || null, editorLogo.value,
     );
-    else if (owner) await opponentsApi.createTeam(props.clubId, owner.id, name.value.trim(), ageGroupId.value || null);
+    else if (owner) await opponentsApi.createTeam(props.clubId, owner.id, name.value.trim(),
+      ageGroupId.value || null, editorLogo.value);
     busy.value = false;
     emit('select-team', null);
     emit('changed');
@@ -98,7 +107,7 @@ async function saveEditor() {
   <section>
     <Teleport v-if="opponentId" to="#workspace-header">
       <DetailHeader :title="club?.name ?? t('ui.clubsTeams')"
-        :edit-label="club && canManage && !editClub ? t('ui.editClubName') : undefined"
+        :edit-label="club && canManage && !editClub ? t('ui.clubEdit') : undefined"
         :disabled="busy" @back="emit('select-opponent', '')" @edit="beginClubEdit" />
     </Teleport>
     <template v-if="club">
@@ -106,14 +115,17 @@ async function saveEditor() {
         <IonInput ref="clubInput" class="opponent-name-input" :aria-label="t('ui.clubName')"
           :value="clubName" :maxlength="200" :readonly="busy" @ionInput="clubName = String($event.detail.value ?? '')"
           @keydown.enter.prevent="saveClub()" @keydown.esc.prevent="editClub = false" />
-        <IonButton fill="clear" :aria-label="t('ui.save')" :disabled="busy || !clubName.trim()" @click="saveClub()">
+        <IonButton fill="clear" :aria-label="t('ui.save')" :disabled="busy || croppingClubLogo || !clubName.trim()" @click="saveClub()">
           <IonIcon :icon="checkmarkOutline" slot="icon-only" />
         </IonButton>
         <IonButton fill="clear" :aria-label="t('ui.cancel')" :disabled="busy" @click="editClub = false">
           <IonIcon :icon="closeOutline" slot="icon-only" />
         </IonButton>
       </div>
-      <IonButton v-if="editClub" fill="clear" size="small" :disabled="busy" @click="saveClub(true)">
+      <ImageCropField v-if="editClub || club.logoUrl" :key="club.id + ':' + editClub" v-model:busy="croppingClubLogo"
+        kind="logo" :value="editClub ? clubLogo : club.logoUrl" :readonly="!editClub" :disabled="busy"
+        @change="clubLogo = $event" />
+      <IonButton v-if="editClub" fill="clear" size="small" :disabled="busy || croppingClubLogo" @click="saveClub(true)">
         {{ t(club.active ? 'ui.opponentArchive' : 'ui.opponentRestore') }}
       </IonButton>
       <IonNote v-if="!club.active">{{ t('ui.opponentInactive') }}</IonNote>
@@ -126,6 +138,7 @@ async function saveEditor() {
       </div>
       <IonList v-if="club.teams.length" class="records-list">
         <IonItem v-for="item in club.teams" :key="item.id" button :detail="true" @click="emit('select-team', item.id)">
+          <img v-if="item.logoUrl" slot="start" class="opponent-list-logo" :src="item.logoUrl" alt="" />
           <IonLabel><h2>{{ item.name }}</h2><p v-if="item.ageGroupLabel">{{ item.ageGroupLabel }} · {{ item.federationName || t('ui.ageGroupUnassigned') }}</p></IonLabel>
           <IonNote v-if="!item.active" slot="end">{{ t('ui.opponentInactive') }}</IonNote>
         </IonItem>
@@ -139,6 +152,7 @@ async function saveEditor() {
       <p v-if="!items.length" class="empty">{{ t('ui.noOpponents') }}</p>
       <IonList v-else class="records-list">
         <IonItem v-for="item in items" :key="item.id" button :detail="true" @click="emit('select-opponent', item.id)">
+          <img v-if="item.logoUrl" slot="start" class="opponent-list-logo" :src="item.logoUrl" alt="" />
           <IonLabel>{{ item.name }}</IonLabel>
           <IonNote v-if="!item.active" slot="end">{{ t('ui.opponentInactive') }}</IonNote>
         </IonItem>
@@ -152,7 +166,7 @@ async function saveEditor() {
         <DetailHeader :title="editorTitle" :edit-label="team && canManage && !editTeam ? t('ui.teamEdit') : undefined"
           :disabled="busy" @back="closeEditor" @edit="editTeam = true">
           <template v-if="canChangeTeam" #actions>
-            <IonButton :disabled="busy || !name.trim() || !validClassification" @click="saveEditor">{{ t('ui.save') }}</IonButton>
+            <IonButton :disabled="busy || croppingEditorLogo || !name.trim() || !validClassification" @click="saveEditor">{{ t('ui.save') }}</IonButton>
           </template>
         </DetailHeader>
       </IonHeader>
@@ -178,6 +192,11 @@ async function saveEditor() {
                 <IonSelectOption v-for="group in selectableGroups" :key="group.id" :value="group.id">{{ group.label }}</IonSelectOption>
               </IonSelect>
             </IonItem>
+            <IonItem v-if="canChangeTeam || team?.logoUrl">
+              <ImageCropField :key="teamId ?? ''" v-model:busy="croppingEditorLogo" kind="logo"
+                :value="canChangeTeam ? editorLogo : team?.logoUrl ?? null" :readonly="!canChangeTeam"
+                :disabled="busy" @change="editorLogo = $event" />
+            </IonItem>
             <IonItem v-if="team">
               <IonToggle :checked="active" :disabled="!canChangeTeam || busy" @ionChange="active = $event.detail.checked">
                 {{ t('ui.opponentActive') }}
@@ -193,6 +212,7 @@ async function saveEditor() {
 
 <style scoped>
 .opponent-title-row, .opponent-section-heading { display: flex; align-items: center; gap: 6px; }
+.opponent-list-logo { width: 2rem; height: 2rem; object-fit: contain; }
 .opponent-section-heading h3 { margin: 16px 0; }
 .opponent-name-input { flex: 1; min-width: 0; font-size: 1.5rem; font-weight: 700; --padding-start: 0; --padding-end: 0; --background: transparent; }
 </style>

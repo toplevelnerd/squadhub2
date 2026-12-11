@@ -53,8 +53,15 @@ const scoreColumns = [
   { label: 'PAA', title: 'ui.teamStatsAgainst', help: 'ui.teamStatsAgainstHelp' },
 ];
 const formatter = computed(() => new Intl.NumberFormat(locale.value, { maximumFractionDigits: 2 }));
+const averageFormatter = computed(() => new Intl.NumberFormat(locale.value, {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+}));
 function format(value: number | null) {
   return value === null ? '—' : formatter.value.format(value);
+}
+function formatAverage(value: number | null) {
+  return value === null ? '—' : averageFormatter.value.format(value);
 }
 function tone(outcome: TeamMatchOutcome) {
   return outcome === 'win' ? 'success' : outcome === 'loss' ? 'danger' : 'medium';
@@ -205,8 +212,8 @@ function pathOf(values: (number | null)[]) {
           <tbody><tr v-for="{ key, label } in scoringRows" :key="key">
             <th scope="row">{{ label }}</th>
             <td>{{ data.scoring[key].played }}</td>
-            <td>{{ format(data.scoring[key].forPerGame) }}</td>
-            <td>{{ format(data.scoring[key].againstPerGame) }}</td>
+            <td>{{ formatAverage(data.scoring[key].forPerGame) }}</td>
+            <td>{{ formatAverage(data.scoring[key].againstPerGame) }}</td>
           </tr></tbody>
         </table>
       </div>
@@ -274,14 +281,13 @@ function pathOf(values: (number | null)[]) {
 .chart-legend { display: flex; flex-wrap: wrap; gap: .4rem 1rem; font-size: .82rem; padding-block-start: .45rem; }
 .chart-legend span { display: inline-flex; align-items: center; gap: .35rem; }
 .chart-legend span::before { content: ''; width: .95rem; border-top: 2px solid var(--series-color); }
-.chart-legend .line-against::before { border-top-style: dashed; }
 .grid-line { stroke: color-mix(in srgb, var(--sh-mauve) 48%, var(--sh-surface)); stroke-width: 1; }
 .axis-tick { fill: var(--sh-muted); font-size: 11px; text-anchor: end; }
 .result-graph path { fill: none; stroke: var(--series-color); stroke-width: 2.5; stroke-linecap: round; }
 .result-graph circle { fill: var(--series-color); }
-.line-for, .line-player { --series-color: var(--stats-accent); }
-.line-against { --series-color: var(--sh-indigo); }
-.line-against path { stroke-dasharray: 6 5; }
+.line-for { --series-color: #34846a; }
+.line-against { --series-color: #cd5b68; }
+.line-player { --series-color: var(--stats-accent); }
 .stats-table { overflow-x: auto; }
 table { width: 100%; table-layout: fixed; border-collapse: collapse; }
 th, td { border-bottom: 1px solid var(--sh-line); padding: .45rem .25rem; overflow-wrap: anywhere; }

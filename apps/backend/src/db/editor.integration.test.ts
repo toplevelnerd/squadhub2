@@ -514,7 +514,7 @@ describe('authenticated MCP in PostgreSQL', () => {
       const teamResults = () => call('get_managed_team_results_summary', { id: teamId });
       const statisticsOptionsPath = '/api/v1/admin/teams/' + teamId + '/statistics-options';
       expect((await app.inject({ url: statisticsOptionsPath })).statusCode).toBe(401);
-      const options = await app.inject({ url: statisticsOptionsPath, headers });
+      const options = await app.inject({ url: statisticsOptionsPath, cookies: { [sessionCookieName]: session! } });
       expect(options.statusCode).toBe(200);
       expect(options.headers['cache-control']).toBe('private, no-store');
       expect(options.json()).toEqual({ items: expect.any(Array) });

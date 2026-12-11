@@ -30,6 +30,7 @@ const selectedPlayer = computed(() => roster.value.find((entry) => entry.playerI
 const selectedSeason = ref('');
 const statisticsSeasons = ref<TeamStatisticsSeason[]>([]);
 const statisticsOptionsBusy = ref(false);
+const statisticsOptionsVersion = ref(0);
 const statisticsOptionsFailed = ref(false);
 const statisticsSeason = computed(() => statisticsSeasons.value.find(({ id }) => id === selectedSeason.value)
   ?? statisticsSeasons.value.find((season) => isCurrentSeason(season, new Date()))
@@ -153,12 +154,12 @@ function chooseSeason(seasonId: string) {
   resetAssignment();
 }
 watch(() => [props.clubId, props.teamId, props.sportCode, canManage.value], () => void loadMetadata(), { immediate: true });
-watch(() => props.teamId, async (id, _old, onCleanup) => {
+watch(() => [props.teamId, statisticsOptionsVersion.value] as const, async ([id], old, onCleanup) => {
   let current = true;
   onCleanup(() => { current = false; });
   statisticsOptionsBusy.value = true;
   statisticsOptionsFailed.value = false;
-  statisticsSeasons.value = [];
+  if (old?.[0] !== id) statisticsSeasons.value = [];
   try {
     const { items } = await gamesApi.teamStatisticsOptions(id);
     if (current) statisticsSeasons.value = items;
@@ -191,6 +192,7 @@ async function addPlayer() {
     if (teamId !== props.teamId || seasonId !== selectedSeason.value) return;
     resetAssignment();
     feedback.value = t('ui.rosterPlayerAdded');
+    if (!statisticsSeasons.value.some(({ id }) => id === seasonId)) statisticsOptionsVersion.value++;
     saving.value = false;
     assignmentOpen.value = false;
     await loadRoster();

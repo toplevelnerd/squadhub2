@@ -1,12 +1,14 @@
-/* Brand anchor: SquadHub Wix theme --wst-color-action (199, 81, 51). */
+/* SquadHub brand palette. */
 :root {
   font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --sh-orange: #c75133;
   --sh-orange-ink: #a6381c;
   --sh-orange-wash: #fdf7f5;
   --sh-orange-border: #f2d2c9;
-  --sh-stats-primary: var(--sh-orange-ink);
-  --sh-stats-secondary: #466399;
+  --sh-indigo: #4e598c;
+  --sh-turquoise: #5eb1bf;
+  --sh-yellow: #f9c846;
+  --sh-mauve: #baa7b0;
   --sh-ink: #232637;
   --sh-muted: #5e6074;
   --sh-line: #e4e3ea;
@@ -86,7 +88,7 @@ ion-card { border: 1px solid var(--sh-line); border-radius: 15px; box-shadow: va
 .busy { display: flex; align-items: center; gap: 9px; color: var(--sh-muted); padding: 12px; }
 .empty { margin: 12px 0; border: 1px dashed #c6c2d0; border-radius: 12px; padding: 25px; text-align: center; color: var(--sh-muted); }
 .stats-panel {
-  --stats-accent: var(--sh-stats-primary);
+  --stats-accent: var(--sh-orange);
   --stats-wash: color-mix(in srgb, var(--stats-accent) 7%, var(--sh-surface));
   --stats-border: color-mix(in srgb, var(--stats-accent) 21%, var(--sh-surface));
   min-inline-size: 0;
@@ -97,7 +99,7 @@ ion-card { border: 1px solid var(--sh-line); border-radius: 15px; box-shadow: va
   background: linear-gradient(155deg, var(--stats-wash), var(--sh-surface) 65%);
   box-shadow: var(--sh-shadow);
 }
-.stats-panel-secondary { --stats-accent: var(--sh-stats-secondary); }
+.stats-panel-secondary { --stats-accent: var(--sh-indigo); }
 .team-toolbar { display: flex; align-items: center; gap: 12px; margin: 16px 0; }
 .team-toolbar label { font-weight: 650; font-size: 13px; }
 .team-toolbar select { min-width: min(200px,100%); padding: 11px; border-radius: 8px; border: 1px solid var(--sh-line); background: var(--sh-surface); color: var(--sh-ink); }

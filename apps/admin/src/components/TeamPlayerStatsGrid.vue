@@ -112,8 +112,10 @@ table { width: 100%; border-spacing: 0; font-variant-numeric: tabular-nums; }
 th, td { border-bottom: 1px solid var(--sh-line); padding: .5rem .65rem; }
 td { text-align: right; }
 tbody tr { cursor: pointer; --row-surface: var(--sh-surface); }
-tbody tr.selected { --row-surface: var(--stats-wash); }
-tbody tr.selected th { box-shadow: inset .2rem 0 var(--stats-accent); }
+tbody tr.selected {
+  --row-surface: color-mix(in srgb, var(--sh-turquoise) 20%, var(--sh-surface));
+}
+tbody tr.selected th { box-shadow: inset .2rem 0 var(--sh-turquoise); }
 tbody tr:last-child > * { border-bottom: 0; }
 tbody th, tbody td { background: var(--row-surface); }
 thead th { min-width: 6rem; background: var(--stats-wash); }

@@ -63,7 +63,7 @@ watch(() => [props.teamId, props.seasonId, props.scope] as const, async ([team, 
 </script>
 
 <template>
-  <section :aria-busy="busy">
+  <section class="stats-panel stats-panel-secondary" :aria-busy="busy">
     <IonSpinner v-if="busy" name="crescent" />
     <p v-else-if="failed" class="notice danger" role="alert">{{ t('ui.teamStatsFailed') }}</p>
     <template v-else-if="stats && roster.length">
@@ -106,18 +106,20 @@ watch(() => [props.teamId, props.seasonId, props.scope] as const, async ([team, 
 </template>
 
 <style scoped>
-.grid-hint { font-size: .85rem; margin: 0 0 .45rem; }
-.stats-scroll { width: 100%; overflow: auto; border: 1px solid var(--sh-line); border-radius: .6rem; }
+.grid-hint { font-size: .85rem; margin: 0 0 .65rem; color: var(--sh-muted); }
+.stats-scroll { width: 100%; overflow: auto; border: 1px solid var(--stats-border); border-radius: .65rem; }
 table { width: 100%; border-spacing: 0; font-variant-numeric: tabular-nums; }
 th, td { border-bottom: 1px solid var(--sh-line); padding: .5rem .65rem; }
 td { text-align: right; }
-tbody tr { cursor: pointer; --row-surface: var(--ion-card-background, #fff); }
-tbody tr.selected { --row-surface: var(--ion-color-light, #f6f6fa); }
+tbody tr { cursor: pointer; --row-surface: var(--sh-surface); }
+tbody tr.selected { --row-surface: var(--stats-wash); }
+tbody tr.selected th { box-shadow: inset .2rem 0 var(--stats-accent); }
+tbody tr:last-child > * { border-bottom: 0; }
 tbody th, tbody td { background: var(--row-surface); }
-thead th { min-width: 6rem; background: var(--ion-color-light, #f6f6fa); }
+thead th { min-width: 6rem; background: var(--stats-wash); }
 th:first-child { position: sticky; inset-inline-start: 0; z-index: 1; min-width: min(10rem, 41vw);
   max-width: 13rem; border-inline-end: 1px solid var(--sh-line); }
 th button { width: 100%; background: transparent; color: inherit; font: inherit; text-align: start; padding: 0; }
-th button:focus-visible, .stats-scroll:focus-visible { outline: 2px solid var(--ion-color-primary); outline-offset: 2px; }
+th button:focus-visible, .stats-scroll:focus-visible { outline: 2px solid var(--stats-accent); outline-offset: 2px; }
 th small { display: block; font-weight: normal; margin-top: .18rem; }
 </style>

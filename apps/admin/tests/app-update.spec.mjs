@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
 
-test.use({ locale: 'de-DE' });
+test.use({ locale: 'de-DE', viewport: { width: 390, height: 844 } });
 
-test('offers a PWA update in the global header and reloads only on request', async ({ page }) => {
+test('keeps the PWA update at the bottom while scrolling and reloads only on request', async ({ page }) => {
   const oldSha = 'a'.repeat(40);
   const newSha = 'b'.repeat(40);
   let deployedSha = oldSha;
@@ -32,7 +32,18 @@ test('offers a PWA update in the global header and reloads only on request', asy
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     return update.isVisible();
   }).toBe(true);
-  await expect(page.locator('#workspace-header').getByRole('button', { name: 'App aktualisieren' })).toBeVisible();
+  const updatePosition = await update.boundingBox();
+  expect(updatePosition.y + updatePosition.height).toBeGreaterThan(800);
+
+  await page.locator('main.workspace').evaluate((workspace) => { workspace.style.minHeight = '200vh'; });
+  const scrollTop = await page.locator('ion-content.workspace-content').evaluate(async (content) => {
+    const scroll = await content.getScrollElement();
+    scroll.scrollTop = 600;
+    return scroll.scrollTop;
+  });
+  expect(scrollTop).toBeGreaterThan(0);
+  expect(await update.boundingBox()).toEqual(updatePosition);
+  await expect(update).toBeInViewport({ ratio: 1 });
   await expect(version).toHaveAttribute('content', oldSha);
   expect(opens).toBe(1);
 

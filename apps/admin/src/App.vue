@@ -475,12 +475,6 @@ onUnmounted(() => {
               </IonButton>
             </IonButtons>
           </IonToolbar>
-          <div v-if="updateAvailable" class="app-update">
-            <span role="status">{{ t('ui.appUpdateAvailable') }}</span>
-            <IonButton size="small" fill="solid" :disabled="offline" @click="updateApp">
-              {{ t('ui.appUpdate') }}
-            </IonButton>
-          </div>
         </IonHeader>
 
         <IonPopover v-if="authProfile" trigger="account-menu-trigger" side="bottom" alignment="end"
@@ -511,7 +505,8 @@ onUnmounted(() => {
         </IonPopover>
 
         <IonContent class="workspace-content">
-          <main :key="String(workspaceClubId) + ':' + refreshVersion" class="workspace">
+          <main :key="String(workspaceClubId) + ':' + refreshVersion" class="workspace"
+            :class="{ 'has-app-update': updateAvailable }">
             <div v-if="teamDetail" class="team-detail-tabs">
               <IonSegment :value="teamDetailTab" @ionChange="selectTeamDetailTab($event.detail.value)">
                 <IonSegmentButton value="dashboard"><IonLabel>{{ t('ui.teamDashboardTab') }}</IonLabel></IonSegmentButton>
@@ -769,10 +764,26 @@ onUnmounted(() => {
         <IonToast :is-open="!!toast" :message="toast" :duration="3000" @didDismiss="toast = ''" />
       </IonPage>
     </IonSplitPane>
+    <IonButton v-if="updateAvailable" class="app-update" :disabled="offline"
+      :aria-description="t('ui.appUpdateAvailable')" @click="updateApp">
+      {{ t('ui.appUpdate') }}
+    </IonButton>
   </IonApp>
 </template>
 
 <style scoped>
+.app-update {
+  position: fixed;
+  right: calc(16px + env(safe-area-inset-right, 0px));
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  z-index: 10;
+  min-height: 44px;
+  margin: 0;
+  --background: var(--sh-orange-ink);
+  --border-radius: 999px;
+  --box-shadow: 0 4px 16px rgba(35,38,55,.22);
+}
+.workspace.has-app-update { padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
 .team-detail-tabs {
   position: sticky;
   top: 0;

@@ -31,18 +31,6 @@ ion-toolbar { --background: var(--sh-surface); --color: var(--sh-ink); }
 .workspace-header ion-title { letter-spacing: -.02em; font-size: 1rem; }
 .workspace-header ion-buttons { gap: 7px; }
 .workspace-header ion-button { --color: var(--sh-orange-ink); }
-.app-update {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px 12px;
-  padding: 4px 16px;
-  background: var(--sh-orange-wash);
-  border-top: 1px solid var(--sh-orange-border);
-  font-size: .875rem;
-}
-.workspace-header .app-update ion-button { --color: var(--ion-color-primary-contrast); }
 .app-menu ion-content { --background: var(--sh-surface); }
 .app-menu .menu-title { --min-height: 76px; --padding-start: 21px; }
 .brand-lockup { display: flex; align-items: center; gap: 10px; font-size: 1.35rem; font-weight: 840; letter-spacing: -.055em; }

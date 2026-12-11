@@ -477,7 +477,7 @@ describe('authenticated MCP in PostgreSQL', () => {
       const list = await app.inject({
         method: 'POST', url: mcpPath, payload: { jsonrpc: '2.0', id: 1, method: 'tools/list' },
       });
-      expect(list.json().result.tools).toHaveLength(96);
+      expect(list.json().result.tools).toHaveLength(97);
       for (const name of ['create_opponent_team', 'update_opponent_team']) {
         expect(list.json().result.tools.find((tool: { name: string }) => tool.name === name))
           .toHaveProperty('inputSchema.properties.body.properties.ageGroupId');
@@ -502,6 +502,7 @@ describe('authenticated MCP in PostgreSQL', () => {
         expect.objectContaining({ name: 'create_federation' }),
         expect.objectContaining({ name: 'get_game_statistics' }),
         expect.objectContaining({ name: 'get_managed_team_results_summary' }),
+        expect.objectContaining({ name: 'list_team_statistics_options' }),
         expect.objectContaining({ name: 'get_player_statistics' }),
         expect.objectContaining({ name: 'get_team_player_statistics' }),
         expect.objectContaining({ name: 'configure_club_stat_metric' }),
@@ -511,6 +512,14 @@ describe('authenticated MCP in PostgreSQL', () => {
         payload: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } },
       });
       const teamResults = () => call('get_managed_team_results_summary', { id: teamId });
+      const statisticsOptionsPath = '/api/v1/admin/teams/' + teamId + '/statistics-options';
+      expect((await app.inject({ url: statisticsOptionsPath })).statusCode).toBe(401);
+      const options = await app.inject({ url: statisticsOptionsPath, headers });
+      expect(options.statusCode).toBe(200);
+      expect(options.headers['cache-control']).toBe('private, no-store');
+      expect(options.json()).toEqual({ items: expect.any(Array) });
+      expect((await call('list_team_statistics_options', { id: teamId })).json().result)
+        .toMatchObject({ structuredContent: options.json() });
       const rosterStats = () => call('get_team_player_statistics', { id: teamId, query: { seasonId: crypto.randomUUID() } });
       expect((await rosterStats()).json().result).toMatchObject({ structuredContent: { values: [] } });
       expect((await teamResults()).json().result).toMatchObject({

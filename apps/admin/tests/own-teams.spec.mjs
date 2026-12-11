@@ -73,7 +73,9 @@ test('the team row opens its titled detail and team and club branding are edited
   const workspaceHeader = page.locator('#workspace-header');
   await expect(workspaceHeader.getByRole('heading', { name: team.name, level: 1 })).toBeVisible();
   await expect(workspaceHeader.getByRole('heading')).toHaveCount(1);
-  await expect(page.locator('ion-segment-button').filter({ hasText: 'Kader' })).toBeVisible();
+  const tabs = page.locator('.team-detail-tabs');
+  await expect(tabs.getByText('Statistik', { exact: true })).toBeVisible();
+  await expect(tabs.getByText('Kader', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Team bearbeiten', exact: true }).click();
 
   const editor = page.locator('ion-modal.team-editor');

@@ -10,6 +10,13 @@ export const competitionPhaseTargets = {
 } as const;
 export type CompetitionPhaseTarget = keyof typeof competitionPhaseTargets;
 
+interface StatisticsEdition {
+  id: string;
+  name: string;
+  kind: string;
+  phases: (CompetitionPhaseInput & { id: string })[];
+}
+
 export interface GamesFilter {
   limit: number;
   offset: number;
@@ -169,6 +176,37 @@ export function createGamesRepository(pool: Pick<Pool, 'query'>) {
         id: r.id, code: r.code, label: r.label, sportCode: r.sport_code,
         startsOn: r.starts_on, endsOn: r.ends_on, timezone: r.timezone,
       }));
+    },
+    async listTeamStatisticsOptions(teamId: string) {
+      const result = await pool.query<{
+        id: string; label: string; startsOn: string; endsOn: string; timezone: string;
+        editions: StatisticsEdition[];
+      }>(`
+        WITH editions AS (
+          SELECT cs.season_id, cs.id, coalesce(cs.name, c.name) AS name, c.kind,
+            coalesce((
+              SELECT jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name, 'kind', p.kind)
+                ORDER BY array_position(ARRAY['regular','intermediate','playoff','playout','other'], p.kind),
+                  lower(p.name), p.id)
+              FROM competition_phases p WHERE p.competition_season_id = cs.id
+            ), '[]'::jsonb) AS phases
+          FROM team_entries te
+          JOIN competition_seasons cs ON cs.id = te.competition_season_id
+          JOIN competitions c ON c.id = cs.competition_id
+          WHERE te.team_id = $1
+        )
+        SELECT s.id, s.label, s.starts_on::text AS "startsOn", s.ends_on::text AS "endsOn", s.timezone,
+          coalesce(jsonb_agg(jsonb_build_object('id', e.id, 'name', e.name, 'kind', e.kind, 'phases', e.phases)
+            ORDER BY lower(e.name), e.id) FILTER (WHERE e.id IS NOT NULL), '[]'::jsonb) AS editions
+        FROM seasons s
+        LEFT JOIN editions e ON e.season_id = s.id
+        WHERE e.id IS NOT NULL OR EXISTS (
+          SELECT 1 FROM player_team_memberships m WHERE m.team_id = $1 AND m.season_id = s.id
+        )
+        GROUP BY s.id
+        ORDER BY s.starts_on DESC, s.id
+      `, [teamId]);
+      return result.rows;
     },
     async listPhases(seasonId: string) {
       const result = await pool.query<{

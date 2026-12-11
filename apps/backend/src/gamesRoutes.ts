@@ -208,6 +208,20 @@ export function registerGamesRoutes(app: FastifyInstance, pool: Pool, auth: Admi
     })) };
   });
 
+  app.get<{ Params: { id: string } }>('/api/v1/admin/teams/:id/statistics-options', mcpTool(
+    'list_team_statistics_options', 'List seasons, registered competitions and phases for an accessible team.',
+  ), async (request, reply) => {
+    const actor = await authenticateRequest(auth, request);
+    const id = uuid.parse(request.params.id);
+    const team = (await pool.query<{ club_id: string }>(
+      'SELECT club_id FROM teams WHERE id=$1', [id],
+    )).rows[0];
+    if (!team) return reply.status(404).send({ error: { code: 'TEAM_NOT_FOUND' } });
+    await requireAction(actor, 'team.read', { type: 'team', id, clubId: team.club_id }, auth.memberships);
+    reply.header('Cache-Control', 'private, no-store');
+    return { items: await reader.listTeamStatisticsOptions(id) };
+  });
+
   app.get('/api/v1/admin/games', mcpTool(
     'list_managed_games', 'List accessible games including unpublished games. Non-admin users must supply a club UUID.', { query: filters },
   ), async (request) => {

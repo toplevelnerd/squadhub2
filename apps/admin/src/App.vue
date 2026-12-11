@@ -14,6 +14,7 @@ import {
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 import { createWorkspaceHistory, workspaceView, type CompetitionTab, type GameSection, type Section, type SettingsView, type WorkspaceView } from './services/workspaceHistory.js';
 import { setAppLocale } from './i18n/index.js';
+import { useAppUpdate } from './services/appUpdate.js';
 import ClubEditor from './components/ClubEditor.vue';
 import TeamEditor from './components/TeamEditor.vue';
 import DetailHeader from './components/DetailHeader.vue';
@@ -35,6 +36,7 @@ import {
 } from './services/auth.js';
 
 const { t, locale } = useI18n({ useScope: 'global' });
+const { updateAvailable, updateApp } = useAppUpdate();
 
 const view = shallowRef(workspaceView(null));
 const browserHistory = createWorkspaceHistory(window.history);
@@ -473,6 +475,12 @@ onUnmounted(() => {
               </IonButton>
             </IonButtons>
           </IonToolbar>
+          <div v-if="updateAvailable" class="app-update">
+            <span role="status">{{ t('ui.appUpdateAvailable') }}</span>
+            <IonButton size="small" fill="solid" :disabled="offline" @click="updateApp">
+              {{ t('ui.appUpdate') }}
+            </IonButton>
+          </div>
         </IonHeader>
 
         <IonPopover v-if="authProfile" trigger="account-menu-trigger" side="bottom" alignment="end"

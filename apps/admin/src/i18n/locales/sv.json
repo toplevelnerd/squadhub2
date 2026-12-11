@@ -184,6 +184,8 @@
     "signOut": "Logga ut",
     "switchClub": "Byt förening",
     "reloadData": "Ladda om data",
+    "appUpdateAvailable": "Ny appversion tillgänglig",
+    "appUpdate": "Uppdatera appen",
     "offline": "Offline – ändringar är inte tillgängliga.",
     "authNotConfigured": "Inloggning för föreningsadministration är ännu inte konfigurerad.",
     "loadingData": "Läser in data …",

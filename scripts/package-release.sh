@@ -29,6 +29,8 @@ cp -a node_modules "$stage/"
 
 printf '%s\n' "$sha" > "$stage/release.sha"
 printf '{"sha":"%s"}\n' "$sha" > "$stage/apps/admin/dist/deployment.json"
+sed -i "s/__SQUADHUB_RELEASE_SHA__/$sha/" "$stage/apps/admin/dist/index.html"
+grep -Fq "name=\"squadhub-release\" content=\"$sha\"" "$stage/apps/admin/dist/index.html"
 
 # Staging is created under umask 077. Ensure the published runtime is
 # traversable/readable by the DynamicUser backend and the nginx www-data user.

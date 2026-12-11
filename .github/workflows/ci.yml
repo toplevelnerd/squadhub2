@@ -207,6 +207,8 @@ jobs:
               "https://app.squadhub.cloud/deployment.json?release=$request_id" |
               jq -r '.sha // empty')" || return 1
             [[ "$deployed" == "$GITHUB_SHA" ]] || return 1
+            curl -fsS --max-time 10 "https://app.squadhub.cloud/?release=$request_id" |
+              grep -F "name=\"squadhub-release\" content=\"$GITHUB_SHA\"" >/dev/null || return 1
             curl -fsS --max-time 10 "https://app.squadhub.cloud/api/v1/clubs?limit=1" |
               jq -e '.items | type == "array"' >/dev/null || return 1
             verify_mcp

@@ -216,9 +216,28 @@ describe('competition and game publication boundaries', () => {
         "INSERT INTO competitions (sport_type_id,name,kind) VALUES ($1,'Testspiele','friendly') RETURNING id",
         [sport])).rows[0].id;
       const friendlyEdition = await createEdition(friendlyCompetitionId, seasonId);
+      const unrelatedTeam = await createTeam(homeId, 'Other division');
+      const unregisteredSeason = (await client.query<{ id: string }>(
+        'INSERT INTO seasons (sport_type_id,code,label,starts_on,ends_on) VALUES ($1,$2,$3,$4,$5) RETURNING id',
+        [sport, crypto.randomUUID(), '2028/29', '2028-07-01', '2029-07-01'])).rows[0].id;
+      const unrelatedEditions = (await client.query<{ id: string }>(
+        'INSERT INTO competition_seasons (competition_id,season_id) VALUES ($1,$2),($1,$3) RETURNING id',
+        [friendlyCompetitionId, nextSeasonId, unregisteredSeason])).rows.map(({ id }) => id);
+      await client.query('INSERT INTO team_entries (competition_season_id,team_id) VALUES ($1,$3),($2,$3)',
+        [...unrelatedEditions, unrelatedTeam]);
       const phase = (await client.query<{ id: string }>(
         "INSERT INTO competition_phases (competition_season_id,name,kind) VALUES ($1,'Finalserie','playoff') RETURNING id",
         [editionId])).rows[0].id;
+      expect(await reader.listTeamStatisticsOptions(homeTeamId)).toEqual([
+        { id: nextSeasonId, label: '2027/28', startsOn: '2027-07-01', endsOn: '2028-07-01', timezone: expect.any(String),
+          editions: [{ id: futureEdition, name: 'League', kind: 'league', phases: [] }] },
+        { id: seasonId, label: '2026/27', startsOn: '2026-07-01', endsOn: '2027-07-01', timezone: expect.any(String),
+          editions: [
+            { id: otherEdition, name: 'Cup', kind: 'cup', phases: [] },
+            { id: editionId, name: 'League', kind: 'league', phases: [{ id: phase, name: 'Finalserie', kind: 'playoff' }] },
+            { id: friendlyEdition, name: 'Testspiele', kind: 'friendly', phases: [] },
+          ] },
+      ]);
       const createPlayedGame = async (edition: string, phaseId: string | null, date: string, points: number) => {
         const gameId = (await client.query<{ id: string }>(
           'INSERT INTO games (competition_season_id,competition_phase_id,home_team_id,away_team_id,' +

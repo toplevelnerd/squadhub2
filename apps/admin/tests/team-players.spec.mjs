@@ -21,9 +21,16 @@ async function setup(page, { failAssignment = false, role = 'manager', empty = f
     const body = req.method() === 'GET' ? null : req.postDataJSON();
     calls.push({ method: req.method(), path: url.pathname, query: url.search, body });
     const respond = (json, status = 200) => route.fulfill({ status, json });
-    if (url.pathname === '/api/v1/seasons') return respond({ items: [
-      { id: 'season', label: 'Laufende Saison', startsOn: '2020-01-01', endsOn: '2100-01-01', timezone: 'Europe/Zurich' },
-      { id: 'past', label: 'Vergangene Saison', startsOn: '2019-01-01', endsOn: '2020-01-01', timezone: 'Europe/Zurich' },
+    const current = { id: 'season', label: 'Laufende Saison', startsOn: '2020-01-01', endsOn: '2100-01-01', timezone: 'Europe/Zurich' };
+    const past = { id: 'past', label: 'Vergangene Saison', startsOn: '2019-01-01', endsOn: '2020-01-01', timezone: 'Europe/Zurich' };
+    const unrelated = { ...past, id: 'unrelated', label: 'Andere Saison' };
+    if (url.pathname === '/api/v1/seasons') return respond({ items: [current, past, unrelated] });
+    if (url.pathname.endsWith('/statistics-options')) return respond({ items: [
+      { ...current, editions: [
+        { id: 'league', name: 'Liga', kind: 'league', phases: [{ id: 'playoff', name: 'Finalserie', kind: 'playoff' }] },
+        { id: 'friendly', name: 'Testserie', kind: 'friendly', phases: [] },
+      ] },
+      { ...past, editions: [{ id: 'cup', name: 'Pokal', kind: 'cup', phases: [] }] },
     ] });
     if (url.pathname.endsWith('/roster-age-rules')) return failAgeRules
       ? respond({ error: { code: 'TEMPORARY_FAILURE' } }, 503) : respond({ items: [] });
@@ -32,10 +39,7 @@ async function setup(page, { failAssignment = false, role = 'manager', empty = f
     ] });
     if (url.pathname.endsWith('/roster')) return respond({ items: roster });
     if (url.pathname === '/api/v1/competitions') return respond({ items: [
-      { competitionSeasonId: 'league', sportCode: 'basketball', kind: 'league', name: 'Liga' },
-    ] });
-    if (url.pathname === '/api/v1/competition-seasons/league/phases') return respond({ items: [
-      { id: 'playoff', name: 'Finalserie', kind: 'playoff' },
+      { competitionSeasonId: 'unrelated-league', sportCode: 'basketball', kind: 'league', name: 'Fremde Liga' },
     ] });
     if (url.pathname.endsWith('/results/summary')) return respond({ playerMetric: 'points', playerSeries: [] });
     if (url.pathname.endsWith('/player-statistics')) {
@@ -85,31 +89,60 @@ async function setup(page, { failAssignment = false, role = 'manager', empty = f
   return calls;
 }
 
-test('team player statistics use the selected edition phase and keep test games separate', async ({ page }) => {
+test('team player statistics disclose only team filters and reset them when the season changes', async ({ page }) => {
   const calls = await setup(page, { tab: 'playerStats' });
+  const filterButton = page.getByRole('button', { name: 'Statistikfilter', exact: true });
+  const summary = page.locator('.filter-summary p');
   const filters = page.locator('.statistics-filters ion-select');
+  const season = filters.nth(0);
+  const scope = filters.nth(1);
+  const competition = filters.nth(2);
   const cell = page.getByRole('row').filter({ hasText: 'Anna Muster' }).getByRole('cell');
   await expect(cell).toHaveText('40');
-  await filters.nth(1).click();
+  await expect(summary).toHaveText('Laufende Saison · Alle Wettbewerbe · Pflichtspiele');
+  expect(await summary.evaluate((element) =>
+    Boolean(element.compareDocumentPosition(document.querySelector('table')) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
+  await expect(season).not.toBeVisible();
+  await filterButton.click();
+  await expect(season).toBeVisible();
+  await expect(season.locator('ion-select-option')).toHaveText(['Laufende Saison', 'Vergangene Saison']);
+  await expect(scope.locator('ion-select-option')).toHaveText(['Pflichtspiele', 'Testspiele', 'Playoffs']);
+  await expect(competition.locator('ion-select-option')).toHaveText(['Alle Wettbewerbe', 'Liga']);
+  await competition.click();
   await page.getByRole('radio', { name: 'Liga', exact: true }).click();
   await page.getByRole('button', { name: 'OK', exact: true }).click();
-  await expect(filters.first().locator('ion-select-option').filter({ hasText: 'Finalserie' })).toHaveCount(1);
-  await filters.first().click();
+  await expect(scope.locator('ion-select-option')).toHaveText(['Pflichtspiele', 'Testspiele', 'Finalserie']);
+  await scope.click();
   await page.getByRole('radio', { name: 'Finalserie', exact: true }).click();
   await page.getByRole('button', { name: 'OK', exact: true }).click();
   await expect(cell).toHaveText('12');
+  await expect(summary).toHaveText('Laufende Saison · Liga · Finalserie');
   const phaseCall = calls.filter(({ path }) => path.endsWith('/player-statistics')).at(-1);
   expect(new URLSearchParams(phaseCall.query).get('competitionSeasonId')).toBe('league');
   expect(new URLSearchParams(phaseCall.query).get('phaseId')).toBe('playoff');
+  await filterButton.click();
+  await expect(season).not.toBeVisible();
+  await expect(summary).toHaveText('Laufende Saison · Liga · Finalserie');
+  await filterButton.click();
 
-  await filters.first().click();
+  await scope.click();
   await page.getByRole('radio', { name: 'Testspiele', exact: true }).click();
   await page.getByRole('button', { name: 'OK', exact: true }).click();
   await expect(cell).toHaveText('30');
+  await expect(competition.locator('ion-select-option')).toHaveText(['Alle Wettbewerbe', 'Testserie']);
   const friendlyCall = new URLSearchParams(calls.filter(({ path }) => path.endsWith('/player-statistics')).at(-1).query);
   expect(friendlyCall.get('matchScope')).toBe('friendly');
   expect(friendlyCall.has('phaseId')).toBe(false);
   expect(friendlyCall.has('competitionSeasonId')).toBe(false);
+
+  await season.click();
+  await page.getByRole('radio', { name: 'Vergangene Saison', exact: true }).click();
+  await page.getByRole('button', { name: 'OK', exact: true }).click();
+  await expect(summary).toHaveText('Vergangene Saison · Alle Wettbewerbe · Pflichtspiele');
+  await expect(competition.locator('ion-select-option')).toHaveText(['Alle Wettbewerbe', 'Pokal']);
+  await expect(scope.locator('ion-select-option')).toHaveText(['Pflichtspiele']);
+  await expect(cell).toHaveText('40');
+  expect(calls.some(({ path }) => path === '/api/v1/competitions')).toBe(false);
 });
 
 for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 1000 }]) {

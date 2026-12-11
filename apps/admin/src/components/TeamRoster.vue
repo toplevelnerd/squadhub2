@@ -12,7 +12,7 @@ import {
 } from '@ionic/vue';
 import { computed, ref, watch } from 'vue';
 import { authProfile } from '../services/auth.js';
-import { gamesApi, type Season } from '../services/gamesApi.js';
+import { gamesApi, type Season, type TeamStatisticsSeason } from '../services/gamesApi.js';
 import { federationsApi, type FederationRule } from '../services/federationsApi.js';
 import { isCurrentSeason } from '../services/seasonInterval.js';
 import { playersApi, type Player, type RosterEntry } from '../services/playersApi.js';
@@ -28,7 +28,24 @@ const roster = ref<RosterEntry[]>([]);
 const selectedPlayerId = ref('');
 const selectedPlayer = computed(() => roster.value.find((entry) => entry.playerId === selectedPlayerId.value));
 const selectedSeason = ref('');
-const statisticsScope = ref<StatisticsScope>({});
+const statisticsSeasons = ref<TeamStatisticsSeason[]>([]);
+const statisticsOptionsBusy = ref(false);
+const statisticsOptionsVersion = ref(0);
+const statisticsOptionsFailed = ref(false);
+const statisticsSeason = computed(() => statisticsSeasons.value.find(({ id }) => id === selectedSeason.value)
+  ?? statisticsSeasons.value.find((season) => isCurrentSeason(season, new Date()))
+  ?? statisticsSeasons.value[0]);
+const activeSeason = computed(() => props.tab === 'players' ? selectedSeason.value : statisticsSeason.value?.id ?? '');
+const chosenScope = ref<StatisticsScope>({});
+const friendlyScope: StatisticsScope = { matchScope: 'friendly' };
+const statisticsScope = computed<StatisticsScope>({
+  get() {
+    const editions = statisticsSeason.value?.editions;
+    return !chosenScope.value.matchScope && editions?.length && editions.every(({ kind }) => kind === 'friendly')
+      ? friendlyScope : chosenScope.value;
+  },
+  set(scope) { chosenScope.value = scope; },
+});
 const metadataBusy = ref(false);
 const rosterBusy = ref(false);
 const saving = ref(false);
@@ -79,7 +96,6 @@ async function loadMetadata() {
   seasons.value = [];
   players.value = [];
   selectedSeason.value = '';
-  statisticsScope.value = {};
   selectedPlayerId.value = '';
   assignmentOpen.value = false;
   resetAssignment();
@@ -93,7 +109,6 @@ async function loadMetadata() {
     players.value = clubPlayers;
     const now = new Date();
     selectedSeason.value = seasons.value.find((season) => isCurrentSeason(season, now))?.id ?? '';
-    await loadRoster();
   } catch (cause) {
     if (request === metadataRequest) error.value = describe(cause);
   } finally {
@@ -103,7 +118,7 @@ async function loadMetadata() {
 async function loadRoster() {
   const request = ++rosterRequest;
   const teamId = props.teamId;
-  const seasonId = selectedSeason.value;
+  const seasonId = activeSeason.value;
   roster.value = [];
   ageRules.value = [];
   activeRule.value = '';
@@ -115,7 +130,7 @@ async function loadRoster() {
       playersApi.roster(teamId, seasonId),
       canManage.value ? federationsApi.rosterRules(teamId, seasonId).catch(() => null) : Promise.resolve({ items: [] }),
     ]);
-    if (request === rosterRequest && teamId === props.teamId && seasonId === selectedSeason.value) {
+    if (request === rosterRequest && teamId === props.teamId && seasonId === activeSeason.value) {
       roster.value = result.items;
       if (!result.items.some((entry) => entry.playerId === selectedPlayerId.value)) {
         selectedPlayerId.value = result.items[0]?.playerId ?? '';
@@ -134,13 +149,33 @@ function chooseSeason(seasonId: string) {
   if (saving.value || selectedSeason.value === seasonId) return;
   assignmentOpen.value = false;
   selectedSeason.value = seasonId;
-  statisticsScope.value = {};
   selectedPlayerId.value = '';
   error.value = '';
   resetAssignment();
-  void loadRoster();
 }
 watch(() => [props.clubId, props.teamId, props.sportCode, canManage.value], () => void loadMetadata(), { immediate: true });
+watch(() => [props.teamId, statisticsOptionsVersion.value] as const, async ([id], old, onCleanup) => {
+  let current = true;
+  onCleanup(() => { current = false; });
+  statisticsOptionsBusy.value = true;
+  statisticsOptionsFailed.value = false;
+  if (old?.[0] !== id) statisticsSeasons.value = [];
+  try {
+    const { items } = await gamesApi.teamStatisticsOptions(id);
+    if (current) statisticsSeasons.value = items;
+  } catch {
+    if (current) statisticsOptionsFailed.value = true;
+  } finally {
+    if (current) statisticsOptionsBusy.value = false;
+  }
+}, { immediate: true });
+watch(activeSeason, () => {
+  chosenScope.value = {};
+  selectedPlayerId.value = '';
+});
+watch(() => metadataBusy.value ? '' : activeSeason.value, () => {
+  if (!metadataBusy.value) void loadRoster();
+});
 
 async function addPlayer() {
   const teamId = props.teamId;
@@ -157,6 +192,7 @@ async function addPlayer() {
     if (teamId !== props.teamId || seasonId !== selectedSeason.value) return;
     resetAssignment();
     feedback.value = t('ui.rosterPlayerAdded');
+    if (!statisticsSeasons.value.some(({ id }) => id === seasonId)) statisticsOptionsVersion.value++;
     saving.value = false;
     assignmentOpen.value = false;
     await loadRoster();
@@ -185,33 +221,52 @@ function openAssignment() {
 </script>
 
 <template>
-  <section :aria-busy="metadataBusy || rosterBusy">
+  <section :aria-busy="metadataBusy || rosterBusy || (tab !== 'players' && statisticsOptionsBusy)">
       <p v-if="error && !assignmentOpen" class="notice danger" role="alert">{{ error }}</p>
       <p v-if="feedback" class="notice" role="status">{{ feedback }}</p>
       <IonSpinner v-if="metadataBusy" name="crescent" />
       <template v-else>
-        <IonItem v-if="seasons.length">
-          <IonSelect :label="t('ui.season')" label-placement="stacked" :value="selectedSeason"
-            :disabled="saving" @ionChange="chooseSeason(String($event.detail.value ?? ''))">
-            <IonSelectOption v-for="season in seasons" :key="season.id" :value="season.id">
-              {{ season.label }}
-            </IonSelectOption>
-          </IonSelect>
-        </IonItem>
-        <p v-if="!selectedSeason" class="empty">{{ seasons.length ? t('ui.selectRosterSeason') : t('ui.noSeasons') }}</p>
-        <template v-else-if="tab !== 'players'">
-          <StatisticsFilters v-model="statisticsScope" :season-id="selectedSeason" :sport-code="sportCode" />
-          <TeamStatistics v-if="tab === 'dashboard'" :key="teamId + ':' + selectedSeason + ':dashboard'"
-            mode="dashboard" :team-id="teamId" :season-id="selectedSeason" :scope="statisticsScope" />
-          <template v-else>
-            <TeamStatistics :key="teamId + ':' + selectedSeason + ':players'" mode="players"
-              :team-id="teamId" :season-id="selectedSeason" :scope="statisticsScope"
-              :player="selectedPlayer" :roster-busy="rosterBusy" />
-            <TeamPlayerStatsGrid :team-id="teamId" :season-id="selectedSeason" :roster="roster"
-              :scope="statisticsScope" :active-player-id="selectedPlayerId" @select-player="selectedPlayerId = $event" />
+        <template v-if="tab !== 'players'">
+          <h3 v-if="tab === 'dashboard'" class="statistics-title">{{ t('ui.teamStatsTitle') }}</h3>
+          <IonSpinner v-if="statisticsOptionsBusy" name="crescent" />
+          <p v-else-if="statisticsOptionsFailed" class="notice danger" role="alert">{{ t('ui.statisticsFiltersFailed') }}</p>
+          <template v-else-if="statisticsSeason">
+            <StatisticsFilters v-model="statisticsScope" :season-id="activeSeason" :sport-code="sportCode"
+              :season-label="statisticsSeason.label" :team-editions="statisticsSeason.editions">
+              <template #season>
+                <IonItem>
+                  <IonSelect :label="t('ui.season')" label-placement="stacked" :value="activeSeason"
+                    :disabled="saving" @ionChange="chooseSeason(String($event.detail.value ?? ''))">
+                    <IonSelectOption v-for="season in statisticsSeasons" :key="season.id" :value="season.id">
+                      {{ season.label }}
+                    </IonSelectOption>
+                  </IonSelect>
+                </IonItem>
+              </template>
+            </StatisticsFilters>
+            <TeamStatistics v-if="tab === 'dashboard'" :key="teamId + ':' + activeSeason + ':dashboard'"
+              mode="dashboard" :team-id="teamId" :season-id="activeSeason" :scope="statisticsScope" />
+            <template v-else>
+              <TeamStatistics :key="teamId + ':' + activeSeason + ':players'" mode="players"
+                :team-id="teamId" :season-id="activeSeason" :scope="statisticsScope"
+                :player="selectedPlayer" :roster-busy="rosterBusy" />
+              <TeamPlayerStatsGrid :team-id="teamId" :season-id="activeSeason" :roster="roster"
+                :scope="statisticsScope" :active-player-id="selectedPlayerId" @select-player="selectedPlayerId = $event" />
+            </template>
           </template>
+          <p v-else class="empty">{{ t('ui.teamStatsNoSeasons') }}</p>
         </template>
         <template v-else>
+          <IonItem v-if="seasons.length">
+            <IonSelect :label="t('ui.season')" label-placement="stacked" :value="selectedSeason"
+              :disabled="saving" @ionChange="chooseSeason(String($event.detail.value ?? ''))">
+              <IonSelectOption v-for="season in seasons" :key="season.id" :value="season.id">
+                {{ season.label }}
+              </IonSelectOption>
+            </IonSelect>
+          </IonItem>
+          <p v-if="!selectedSeason" class="empty">{{ seasons.length ? t('ui.selectRosterSeason') : t('ui.noSeasons') }}</p>
+          <template v-else>
           <PlayersManager embedded :open-player-id="profilePlayerId" :club-id="clubId" :sport-code="sportCode"
             :teams="teams" @close-profile="emit('select-profile', null)" @profile-saved="refreshPlayers" />
           <div class="records-toolbar team-toolbar">
@@ -273,12 +328,14 @@ function openAssignment() {
                 @click="addPlayer">{{ saving ? t('ui.saving') : t('ui.addRosterPlayer') }}</IonButton>
             </IonContent>
           </IonModal>
+          </template>
         </template>
       </template>
   </section>
 </template>
 
 <style scoped>
+.statistics-title { margin-bottom: 0; }
 .roster-number { min-width: 2.5rem; font-weight: 600; }
 </style>
 <style>

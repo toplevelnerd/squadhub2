@@ -7,7 +7,7 @@ function dayInSeasonZone(now: Date, timeZone: string) {
   const part = (name: string) => parts.find((item) => item.type === name)?.value;
   return [part('year'), part('month'), part('day')].join('-');
 }
-export function isCurrentSeason(season: Season, now: Date) {
+export function isCurrentSeason(season: Pick<Season, 'startsOn' | 'endsOn' | 'timezone'>, now: Date) {
   try {
     const today = dayInSeasonZone(now, season.timezone);
     return season.startsOn <= today && today < season.endsOn;

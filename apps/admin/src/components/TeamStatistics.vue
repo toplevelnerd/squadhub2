@@ -111,7 +111,6 @@ function pathOf(values: (number | null)[]) {
 
 <template>
   <section class="team-statistics" :aria-busy="busy">
-    <h3 v-if="mode === 'dashboard'">{{ t('ui.teamStatsTitle') }}</h3>
     <IonSpinner v-if="mode === 'dashboard' && busy" name="crescent" />
     <p v-else-if="mode === 'dashboard' && failed" class="notice danger" role="alert">{{ t('ui.teamStatsFailed') }}</p>
     <p v-else-if="mode === 'dashboard' && !data?.scoring.overall.played" class="empty">{{ t('ui.teamStatsEmpty') }}</p>
@@ -186,7 +185,7 @@ function pathOf(values: (number | null)[]) {
 </template>
 
 <style scoped>
-.team-statistics { margin: 1rem 0; padding-bottom: 1rem; border-bottom: 1px solid var(--ion-color-light-shade); }
+.team-statistics { margin: 0.5rem 0 1rem; padding-bottom: 1rem; border-bottom: 1px solid var(--ion-color-light-shade); }
 .dashboard-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); gap: 1.5rem; min-height: min(44svh, 26rem); }
 @media (max-width: 850px) { .dashboard-grid { grid-template-columns: 1fr; gap: .75rem; min-height: 0; } }
 .chart-title, .chart-legend, .chart-date { display: flex; justify-content: space-between; gap: .4rem; align-items: center; }

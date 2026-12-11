@@ -20,6 +20,15 @@ export interface Competition {
   competitionSeasonId: string | null;
   editionName: string | null;
 }
+export interface StatisticsEdition {
+  id: string;
+  name: string;
+  kind: Competition['kind'];
+  phases: CompetitionPhase[];
+}
+export interface TeamStatisticsSeason extends Pick<Season, 'id' | 'label' | 'startsOn' | 'endsOn' | 'timezone'> {
+  editions: StatisticsEdition[];
+}
 export interface CompetitionOpponentEntry {
   teamId: string; clubName: string; teamName: string; active: boolean;
 }
@@ -169,6 +178,8 @@ export const gamesApi = {
     if (options?.offset) query.set('offset', String(options.offset));
     return request<Page<Game>>('/api/v1/admin/games?' + query);
   },
+  teamStatisticsOptions: (teamId: string) =>
+    request<{ items: TeamStatisticsSeason[] }>('/api/v1/admin/teams/' + enc(teamId) + '/statistics-options'),
   teamResults: (teamId: string, seasonId: string, playerId?: string, scope: StatisticsScope = {}) => {
     const query = statisticsParams(scope, seasonId);
     if (playerId) query.set('playerId', playerId);

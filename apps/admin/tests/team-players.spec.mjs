@@ -41,7 +41,18 @@ async function setup(page, { failAssignment = false, role = 'manager', empty = f
     if (url.pathname === '/api/v1/competitions') return respond({ items: [
       { competitionSeasonId: 'unrelated-league', sportCode: 'basketball', kind: 'league', name: 'Fremde Liga' },
     ] });
-    if (url.pathname.endsWith('/results/summary')) return respond({ playerMetric: 'points', playerSeries: [] });
+    if (url.pathname.endsWith('/results/summary')) {
+      if (url.searchParams.has('playerId')) return respond({ playerMetric: 'points', playerSeries: [] });
+      const emptyScore = { played: 0, forPerGame: null, againstPerGame: null };
+      const hasResults = url.searchParams.get('competitionSeasonId') !== 'league';
+      const win = hasResults ? { played: 1, forPerGame: 66, againstPerGame: 52 } : emptyScore;
+      return respond({
+        scoring: { overall: win, win, loss: emptyScore, draw: emptyScore },
+        streaks: { current: null, longest: { win: win.played, loss: 0, draw: 0 } },
+        recent: [],
+        series: hasResults ? [{ scored: 66, conceded: 52, startsAt: '2026-12-10T18:00:00Z' }] : [],
+      });
+    }
     if (url.pathname.endsWith('/player-statistics')) {
       const points = url.searchParams.get('phaseId') === 'playoff' ? 12 :
         url.searchParams.get('matchScope') === 'friendly' ? 30 : 40;
@@ -89,6 +100,22 @@ async function setup(page, { failAssignment = false, role = 'manager', empty = f
   return calls;
 }
 
+test('the mobile team chart keeps its card when a filter has no played games', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  await setup(page, { tab: 'dashboard' });
+  const chart = page.locator('.stats-chart');
+  const graph = chart.getByRole('img', { name: 'Spielverlauf des Teams' });
+  await expect(graph).toBeVisible();
+  await expect(graph.locator('circle')).toHaveCount(2);
+  await page.getByRole('button', { name: 'Statistikfilter', exact: true }).click();
+  await page.locator('.statistics-filters ion-select').nth(2).click();
+  await page.getByRole('radio', { name: 'Liga', exact: true }).click();
+  await page.getByRole('button', { name: 'OK', exact: true }).click();
+  await expect(chart.getByText('In dieser Saison gibt es noch keine gespielten Resultate.')).toBeVisible();
+  await expect(graph).toHaveCount(0);
+  expect((await chart.boundingBox()).height).toBeGreaterThanOrEqual(224);
+});
+
 test('team player statistics disclose only team filters and reset them when the season changes', async ({ page }) => {
   const calls = await setup(page, { tab: 'playerStats' });
   const filterButton = page.getByRole('button', { name: 'Statistikfilter', exact: true });
@@ -98,6 +125,9 @@ test('team player statistics disclose only team filters and reset them when the 
   const scope = filters.nth(1);
   const competition = filters.nth(2);
   const cell = page.getByRole('row').filter({ hasText: 'Anna Muster' }).getByRole('cell');
+  const chart = page.locator('.stats-chart');
+  await expect(chart.getByText('Keine Werte für diese Kennzahl erfasst.')).toBeVisible();
+  expect((await chart.boundingBox()).height).toBeGreaterThanOrEqual(224);
   await expect(cell).toHaveText('40');
   await expect(summary).toHaveText('Laufende Saison · Alle Wettbewerbe · Pflichtspiele');
   expect(await summary.evaluate((element) =>

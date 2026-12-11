@@ -128,6 +128,7 @@ function chooseEdition(id: string) {
 
 <style scoped>
 .statistics-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 8px; }
-.filter-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.filter-summary p { margin: 0; font-size: 0.875rem; color: var(--sh-muted); }
+.filter-summary { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-block-end: .4rem; }
+.filter-summary p { margin: 0; font-size: .82rem; line-height: 1.4; color: var(--sh-muted); }
+.filter-summary ion-button { flex: none; margin-inline-end: 0; }
 </style>

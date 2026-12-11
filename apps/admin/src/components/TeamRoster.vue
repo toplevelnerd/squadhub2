@@ -226,12 +226,12 @@ function openAssignment() {
       <p v-if="feedback" class="notice" role="status">{{ feedback }}</p>
       <IonSpinner v-if="metadataBusy" name="crescent" />
       <template v-else>
-        <template v-if="tab !== 'players'">
+        <div v-if="tab !== 'players'" class="team-stats-view">
           <h3 v-if="tab === 'dashboard'" class="statistics-title">{{ t('ui.teamStatsTitle') }}</h3>
           <IonSpinner v-if="statisticsOptionsBusy" name="crescent" />
           <p v-else-if="statisticsOptionsFailed" class="notice danger" role="alert">{{ t('ui.statisticsFiltersFailed') }}</p>
-          <template v-else-if="statisticsSeason">
-            <StatisticsFilters v-model="statisticsScope" :season-id="activeSeason" :sport-code="sportCode"
+          <template v-else>
+            <StatisticsFilters v-if="statisticsSeason" v-model="statisticsScope" :season-id="activeSeason" :sport-code="sportCode"
               :season-label="statisticsSeason.label" :team-editions="statisticsSeason.editions">
               <template #season>
                 <IonItem>
@@ -250,12 +250,11 @@ function openAssignment() {
               <TeamStatistics :key="teamId + ':' + activeSeason + ':players'" mode="players"
                 :team-id="teamId" :season-id="activeSeason" :scope="statisticsScope"
                 :player="selectedPlayer" :roster-busy="rosterBusy" />
-              <TeamPlayerStatsGrid :team-id="teamId" :season-id="activeSeason" :roster="roster"
+              <TeamPlayerStatsGrid v-if="statisticsSeason && roster.length" :team-id="teamId" :season-id="activeSeason" :roster="roster"
                 :scope="statisticsScope" :active-player-id="selectedPlayerId" @select-player="selectedPlayerId = $event" />
             </template>
           </template>
-          <p v-else class="empty">{{ t('ui.teamStatsNoSeasons') }}</p>
-        </template>
+        </div>
         <template v-else>
           <IonItem v-if="seasons.length">
             <IonSelect :label="t('ui.season')" label-placement="stacked" :value="selectedSeason"
@@ -335,7 +334,8 @@ function openAssignment() {
 </template>
 
 <style scoped>
-.statistics-title { margin-bottom: 0; }
+.team-stats-view { container: team-stats / inline-size; }
+.statistics-title { margin-bottom: 0; font-weight: 750; letter-spacing: -.02em; }
 .roster-number { min-width: 2.5rem; font-weight: 600; }
 </style>
 <style>

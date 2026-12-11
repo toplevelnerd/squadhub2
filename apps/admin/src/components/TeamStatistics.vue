@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { IonChip, IonSpinner } from '@ionic/vue';
-import { computed, ref, watch } from 'vue';
+import { IonChip, IonIcon, IonPopover, IonSpinner } from '@ionic/vue';
+import { informationCircleOutline } from 'ionicons/icons';
+import { computed, ref, useId, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { gamesApi, type TeamMatchOutcome, type TeamResultsSummary } from '../services/gamesApi.js';
 import type { StatisticsScope } from '../services/statisticsScope.js';
@@ -32,7 +33,17 @@ const labels = {
 const short = {
   win: () => t('ui.teamStatsWinShort'), loss: () => t('ui.teamStatsLossShort'), draw: () => t('ui.teamStatsDrawShort'),
 };
-const rows = ['overall', 'win', 'loss', 'draw'] as const;
+const scoringRows = [
+  { key: 'overall', label: 'All' },
+  { key: 'win', label: 'Win' },
+  { key: 'loss', label: 'Loss' },
+  { key: 'draw', label: 'Draw' },
+] as const;
+const scoreHelpId = useId();
+const scoreColumns = [
+  { label: 'PFA', title: 'ui.teamStatsFor', help: 'ui.teamStatsForHelp' },
+  { label: 'PAA', title: 'ui.teamStatsAgainst', help: 'ui.teamStatsAgainstHelp' },
+];
 const formatter = computed(() => new Intl.NumberFormat(locale.value, { maximumFractionDigits: 2 }));
 function format(value: number | null) {
   return value === null ? '—' : formatter.value.format(value);
@@ -122,14 +133,23 @@ function pathOf(values: (number | null)[]) {
           <thead><tr>
             <th scope="col">{{ t('ui.teamStatsOutcome') }}</th>
             <th scope="col">{{ t('ui.teamStatsPlayed') }}</th>
-            <th scope="col">{{ t('ui.teamStatsFor') }}</th>
-            <th scope="col">{{ t('ui.teamStatsAgainst') }}</th>
+            <th v-for="column in scoreColumns" :key="column.label" scope="col">
+              <button :id="scoreHelpId + '-' + column.label" type="button" class="score-help"
+                aria-haspopup="dialog" :aria-label="column.label + ' · ' + t(column.title)">
+                {{ column.label }}
+                <IonIcon :icon="informationCircleOutline" aria-hidden="true" />
+              </button>
+              <IonPopover :trigger="scoreHelpId + '-' + column.label" side="bottom" alignment="end"
+                class="score-help-popover" :aria-label="t(column.title)">
+                <p>{{ t(column.help) }}</p>
+              </IonPopover>
+            </th>
           </tr></thead>
-          <tbody><tr v-for="row in rows" :key="row">
-            <th scope="row">{{ row === 'overall' ? t('ui.teamStatsAll') : labels[row]() }}</th>
-            <td>{{ data.scoring[row].played }}</td>
-            <td>{{ format(data.scoring[row].forPerGame) }}</td>
-            <td>{{ format(data.scoring[row].againstPerGame) }}</td>
+          <tbody><tr v-for="{ key, label } in scoringRows" :key="key">
+            <th scope="row">{{ label }}</th>
+            <td>{{ data.scoring[key].played }}</td>
+            <td>{{ format(data.scoring[key].forPerGame) }}</td>
+            <td>{{ format(data.scoring[key].againstPerGame) }}</td>
           </tr></tbody>
         </table>
       </div>
@@ -208,6 +228,22 @@ table { width: 100%; table-layout: fixed; border-collapse: collapse; }
 th, td { border-bottom: 1px solid var(--ion-color-light-shade); padding: .45rem .25rem; overflow-wrap: anywhere; }
 th { text-align: left; }
 th:not(:first-child), td { text-align: right; font-variant-numeric: tabular-nums; }
+th[scope='row'] { white-space: nowrap; }
+.score-help {
+  display: inline-flex;
+  align-items: center;
+  gap: .2rem;
+  min-height: 2rem;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.score-help:focus-visible { outline-offset: 2px; }
+.score-help-popover { --width: min(16rem, calc(100vw - 2rem)); }
+.score-help-popover p { margin: 0; padding: .75rem; text-align: start; font-weight: normal; }
 .score-note { font-size: .9em; }
 .streaks { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; }
 .streaks p { margin: .4rem 0; }

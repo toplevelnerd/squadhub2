@@ -41,6 +41,19 @@ test('the team row opens its titled detail and team and club branding are edited
       return respond(club);
     }
     if (path === '/api/v1/admin/clubs/club/teams') return respond({ items: [team] });
+    if (path === '/api/v1/admin/teams/team/statistics-options') return respond({ items: [{
+      id: 'season', label: '2026/27', startsOn: '2020-01-01', endsOn: '2100-01-01', timezone: 'Europe/Zurich',
+      editions: [{ id: 'edition', name: 'Jugendliga', kind: 'league', phases: [] }],
+    }] });
+    if (path === '/api/v1/admin/teams/team/results/summary') {
+      const played = { played: 1, forPerGame: 66, againstPerGame: 52 };
+      const empty = { played: 0, forPerGame: null, againstPerGame: null };
+      return respond({
+        scoring: { overall: played, win: played, loss: empty, draw: empty },
+        streaks: { current: null, longest: { win: 1, loss: 0, draw: 0 } },
+        recent: [],
+      });
+    }
     if (path === '/api/v1/sport-types') return respond({ items: [{ id: 'basketball', code: 'basketball' }] });
     if (path === '/api/v1/age-groups') return respond({ items: [group] });
     if (path === '/api/v1/admin/games') return respond({ items: [game] });
@@ -75,6 +88,23 @@ test('the team row opens its titled detail and team and club branding are edited
   await expect(workspaceHeader.getByRole('heading')).toHaveCount(1);
   const tabs = page.locator('.team-detail-tabs');
   await expect(tabs.getByText('Statistik', { exact: true })).toBeVisible();
+  const statistics = page.getByRole('table', { name: 'Teamstatistik', exact: true });
+  await expect(statistics.getByRole('rowheader')).toHaveText(['All', 'Win', 'Loss', 'Draw']);
+  const pfa = statistics.getByRole('button', { name: 'PFA · Erzielte Punkte pro Spiel' });
+  await expect(pfa).toHaveText('PFA');
+  await pfa.click();
+  const pfaHelp = page.getByText('Wie viele Punkte das Team im Schnitt pro Spiel erzielt.', { exact: true });
+  await expect(pfaHelp).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(pfaHelp).not.toBeVisible();
+  const paa = statistics.getByRole('button', { name: 'PAA · Zugelassene Punkte pro Spiel' });
+  await expect(paa).toHaveText('PAA');
+  await paa.focus();
+  await page.keyboard.press('Enter');
+  const paaHelp = page.getByText('Wie viele Punkte das Team im Schnitt pro Spiel kassiert.', { exact: true });
+  await expect(paaHelp).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(paaHelp).not.toBeVisible();
   await expect(tabs.getByText('Kader', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Team bearbeiten', exact: true }).click();
 

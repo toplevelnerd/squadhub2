@@ -8,6 +8,7 @@ import { createPlayersRepository } from './repositories/playersRepository.js';
 import { createPlayerService } from './services/playersService.js';
 import { mcpTool } from './mcp/tools.js';
 import { statisticsQuery } from './statisticsQuery.js';
+import { imageReference } from './imageSchema.js';
 
 const uuid = z.uuid();
 const date = z.iso.date();
@@ -20,7 +21,7 @@ const playerDraft = z.strictObject({
   lastName: z.string().trim().min(1).max(100),
   birthDate: date.nullable(),
   nationality: z.string().trim().max(100).nullable(),
-  portraitUrl: z.url().max(2000).nullable(),
+  portraitUrl: imageReference(2000),
   email: z.email().max(255).nullable(),
   phone: z.string().trim().max(80).nullable(),
   biography: z.string().trim().max(4000).nullable(),

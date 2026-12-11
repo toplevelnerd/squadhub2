@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import PlayerStatistics from './PlayerStatistics.vue';
 import DetailHeader from './DetailHeader.vue';
+import ImageCropField from './ImageCropField.vue';
 import { addOutline } from 'ionicons/icons';
 import { useI18n } from 'vue-i18n';
 import {
@@ -32,6 +33,7 @@ const profileLoading = ref(false);
 const profileError = ref('');
 const profileName = ref('');
 const profileEditing = ref(false);
+const croppingPortrait = ref(false);
 const homeClubId = ref<string | null>(null);
 const onLoan = ref(false);
 const loanClubs = ref<OpponentClub[]>([]);
@@ -174,7 +176,7 @@ const draft = reactive<PlayerDraft>({
 });
 const availableLoanClubs = computed(() =>
   loanClubs.value.filter((club) => club.active || club.id === draft.loanHomeClubId));
-const canSaveProfile = computed(() => canChangeProfile.value &&
+const canSaveProfile = computed(() => canChangeProfile.value && !croppingPortrait.value &&
   Boolean(draft.firstName.trim() && draft.lastName.trim()) && (!onLoan.value || draft.loanHomeClubId !== null));
 async function loadLoanClubs() {
   const session = detailSession;
@@ -338,6 +340,16 @@ async function save() {
         </IonSegment>
         <section v-show="detailTab === 'profile'">
         <IonList>
+          <IonItem v-if="canChangeProfile || draft.portraitUrl">
+            <ImageCropField :key="edited ?? 'new'" v-model:busy="croppingPortrait" kind="portrait"
+              :value="draft.portraitUrl" :readonly="!profileEditing" :disabled="!canChangeProfile"
+              @change="draft.portraitUrl = $event" />
+          </IonItem>
+          <IonItem v-if="profileEditing && !draft.portraitUrl?.startsWith('data:')">
+            <IonInput :readonly="!canChangeProfile || croppingPortrait" :label="t('ui.imageUrl')" type="url"
+              label-placement="stacked" :value="draft.portraitUrl"
+              @ionInput="draft.portraitUrl = String($event.detail.value ?? '') || null" />
+          </IonItem>
           <IonItem><IonInput :readonly="!canChangeProfile" :label="t('ui.firstName')" label-placement="stacked" :value="draft.firstName"
             @ionInput="draft.firstName = String($event.detail.value ?? '')" /></IonItem>
           <IonItem><IonInput :readonly="!canChangeProfile" :label="t('ui.lastName')" label-placement="stacked" :value="draft.lastName"
@@ -366,8 +378,6 @@ async function save() {
             :value="draft.email" @ionInput="draft.email = String($event.detail.value ?? '') || null" /></IonItem>
           <IonItem><IonInput :readonly="!canChangeProfile" :label="t('ui.phonePrivate')" label-placement="stacked"
             :value="draft.phone" @ionInput="draft.phone = String($event.detail.value ?? '') || null" /></IonItem>
-          <IonItem><IonInput :readonly="!canChangeProfile" :label="t('ui.imageUrl')" type="url" label-placement="stacked"
-            :value="draft.portraitUrl" @ionInput="draft.portraitUrl = String($event.detail.value ?? '') || null" /></IonItem>
           <IonItem><IonTextarea :readonly="!canChangeProfile" :label="t('ui.publicDescription')" label-placement="stacked"
             :value="draft.biography" @ionInput="draft.biography = String($event.detail.value ?? '') || null" /></IonItem>
           <IonItem><IonToggle :disabled="!canChangeProfile" :checked="draft.published"

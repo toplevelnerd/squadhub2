@@ -323,7 +323,7 @@ describe('competition and game publication boundaries', () => {
         const create = await app.inject({ method: 'POST', url: homeCatalog, payload: { name: 'Visiting club' } });
         expect(create.statusCode).toBe(201);
         const opponent = create.json<{ id: string; name: string }>();
-        expect(opponent).toEqual({ id: expect.any(String), name: 'Visiting club', active: true });
+        expect(opponent).toEqual({ id: expect.any(String), name: 'Visiting club', active: true, logoUrl: null });
         expect((await client.query('SELECT id FROM clubs WHERE id=$1', [opponent.id])).rows).toEqual([]);
         const denyRead = await app.inject({ url: homeCatalog, headers: { authorization: 'Away' } });
         expect(denyRead.statusCode).toBe(403);

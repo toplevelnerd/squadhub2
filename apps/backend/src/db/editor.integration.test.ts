@@ -184,6 +184,8 @@ describe('secured catalog maintenance', () => {
     const app = createApp(createCatalogRepository(pool, true), {
       auth, catalog, reader: createCatalogRepository(pool),
     });
+    registerGamesRoutes(app, pool, auth);
+    registerPlayerRoutes(app, pool, auth);
     try {
       const url = `/api/v1/admin/clubs/${clubId}`;
       const body = {
@@ -203,6 +205,53 @@ describe('secured catalog maintenance', () => {
         method: 'PUT', url, headers: { authorization: 'Bearer manager' }, payload: { ...body, name: '' },
       });
       expect(invalid.statusCode).toBe(400);
+
+      const headers = { authorization: 'Bearer manager' };
+      const opponentUrl = url + '/opponents';
+      const opponent = await app.inject({ method: 'POST', url: opponentUrl, headers,
+        payload: { name: 'Visitors', logoUrl: body.logoUrl } });
+      expect(opponent.statusCode).toBe(201);
+      const opponentId = opponent.json().id;
+      let opponentTeamId: string | undefined;
+      try {
+        const opponentItem = opponentUrl + '/' + opponentId;
+        const createdTeam = await app.inject({ method: 'POST', url: opponentItem + '/teams', headers,
+          payload: { name: 'Visitors U16', ageGroupId, logoUrl: body.logoUrl } });
+        expect(createdTeam.statusCode).toBe(201);
+        opponentTeamId = createdTeam.json().id;
+        const legacyUpdate = await app.inject({ method: 'PUT', url: opponentItem, headers,
+          payload: { name: 'Renamed visitors', active: true } });
+        expect(legacyUpdate.json()).toMatchObject({ logoUrl: body.logoUrl });
+        const list = await app.inject({ url: opponentUrl, headers });
+        expect(list.json().items).toMatchObject([
+          { logoUrl: body.logoUrl, teams: [{ id: opponentTeamId, logoUrl: body.logoUrl }] },
+        ]);
+      } finally {
+        if (opponentTeamId) await pool.query('DELETE FROM opponent_teams WHERE id=$1', [opponentTeamId]);
+        await pool.query('DELETE FROM opponent_clubs WHERE id=$1', [opponentId]);
+      }
+
+      const playerDraft = {
+        firstName: 'Sam', lastName: 'Photo', birthDate: null, nationality: null, email: null,
+        portraitUrl: body.logoUrl, phone: null, biography: null, published: false,
+      };
+      const player = await app.inject({ method: 'POST', url: url + '/players', headers, payload: playerDraft });
+      expect(player.statusCode).toBe(201);
+      const playerId = player.json().id;
+      try {
+        const privateProfile = await app.inject({ url: '/api/v1/admin/players/' + playerId, headers });
+        expect(privateProfile.json()).toMatchObject({ portraitUrl: body.logoUrl });
+        expect((await app.inject('/api/v1/players/' + playerId)).statusCode).toBe(404);
+        const playerUrl = '/api/v1/admin/players/' + playerId;
+        expect((await app.inject({ method: 'PUT', url: playerUrl,
+          headers: { authorization: 'Bearer outsider' }, payload: { ...playerDraft, portraitUrl: null } })).statusCode).toBe(403);
+        expect((await app.inject({ method: 'PUT', url: playerUrl, headers,
+          payload: { ...playerDraft, portraitUrl: 'data:image/webp;base64,' + 'AAAA'.repeat(16384) } })).statusCode).toBe(400);
+      } finally {
+        await pool.query('DELETE FROM domain_audit_events WHERE resource_type=$1 AND resource_id=$2', ['player', playerId]);
+        await pool.query('DELETE FROM player_home_club_periods WHERE player_id=$1', [playerId]);
+        await pool.query('DELETE FROM players WHERE id=$1', [playerId]);
+      }
 
       const otherClub = await catalog.createClub(admin, {
         sportTypeId: sportId, name: 'Second Club', shortName: null,

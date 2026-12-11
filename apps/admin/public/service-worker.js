@@ -22,7 +22,7 @@ self.addEventListener('fetch', (event) => {
   // No caching of authenticated or future private API reads.
   if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/health/')) return;
   if (request.mode === 'navigate') {
-    event.respondWith(fetch(request).catch(async () =>
+    event.respondWith(fetch(request, { cache: 'no-store' }).catch(async () =>
       (await caches.match('/index.html')) || Response.error()));
     return;
   }

@@ -184,6 +184,8 @@
     "signOut": "Sign out",
     "switchClub": "Switch club",
     "reloadData": "Reload data",
+    "appUpdateAvailable": "New app version available",
+    "appUpdate": "Update app",
     "offline": "Offline – editing is unavailable.",
     "authNotConfigured": "Sign-in for club management is not configured yet.",
     "loadingData": "Loading data …",

@@ -184,6 +184,8 @@
     "signOut": "Abmelden",
     "switchClub": "Verein wechseln",
     "reloadData": "Daten neu laden",
+    "appUpdateAvailable": "Neue App-Version verfügbar",
+    "appUpdate": "App aktualisieren",
     "offline": "Offline – Datenänderungen sind nicht verfügbar.",
     "authNotConfigured": "Die Anmeldung für die Vereinspflege ist noch nicht eingerichtet.",
     "loadingData": "Daten werden geladen …",

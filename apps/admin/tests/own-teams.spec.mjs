@@ -96,9 +96,23 @@ test('the team row opens its titled detail and team and club branding are edited
   await expect(page.locator('.team-profile-name')).toHaveText(team.name);
   const navbarTitle = workspaceHeader.getByRole('heading', { name: team.name, level: 1 });
   await expect(navbarTitle).toHaveCount(0);
+  const edit = workspaceHeader.getByRole('button', { name: 'Team bearbeiten', exact: true });
+  async function expectEditAtRight() {
+    const toolbar = await workspaceHeader.locator('ion-toolbar.detail-toolbar').boundingBox();
+    const button = await edit.boundingBox();
+    const inset = toolbar.x + toolbar.width - button.x - button.width;
+    expect(inset).toBeGreaterThanOrEqual(0);
+    expect(inset).toBeLessThan(32);
+  }
+  const desktop = page.viewportSize();
+  await expectEditAtRight();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expectEditAtRight();
+  await page.setViewportSize(desktop);
   const content = page.locator('.workspace-content');
   await content.evaluate(async (el) => { const scroller = await el.getScrollElement(); scroller.scrollTop = scroller.scrollHeight; });
   await expect(navbarTitle).toBeVisible();
+  await expectEditAtRight();
   const pinned = await page.locator('.team-detail-tabs').boundingBox();
   const nav = await workspaceHeader.boundingBox();
   expect(Math.abs(pinned.y - nav.y - nav.height)).toBeLessThan(3);

@@ -3,7 +3,7 @@ import { IonChip, IonIcon, IonPopover, IonSpinner } from '@ionic/vue';
 import { informationCircleOutline, statsChartOutline, trendingUpOutline } from 'ionicons/icons';
 import { computed, ref, useId, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { gamesApi, type TeamMatchOutcome, type TeamResultsSummary } from '../services/gamesApi.js';
+import { gamesApi, type TeamResultsSummary } from '../services/gamesApi.js';
 import type { StatisticsScope } from '../services/statisticsScope.js';
 
 const props = defineProps<{
@@ -53,11 +53,15 @@ const scoreColumns = [
   { label: 'PAA', title: 'ui.teamStatsAgainst', help: 'ui.teamStatsAgainstHelp' },
 ];
 const formatter = computed(() => new Intl.NumberFormat(locale.value, { maximumFractionDigits: 2 }));
+const averageFormatter = computed(() => new Intl.NumberFormat(locale.value, {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+}));
 function format(value: number | null) {
   return value === null ? '—' : formatter.value.format(value);
 }
-function tone(outcome: TeamMatchOutcome) {
-  return outcome === 'win' ? 'success' : outcome === 'loss' ? 'danger' : 'medium';
+function formatAverage(value: number | null) {
+  return value === null ? '—' : averageFormatter.value.format(value);
 }
 watch(() => [props.teamId, props.seasonId, props.mode, props.scope] as const, async ([team, season, mode, scope], _old, onCleanup) => {
   busy.value = mode === 'dashboard' && Boolean(season);
@@ -205,8 +209,8 @@ function pathOf(values: (number | null)[]) {
           <tbody><tr v-for="{ key, label } in scoringRows" :key="key">
             <th scope="row">{{ label }}</th>
             <td>{{ data.scoring[key].played }}</td>
-            <td>{{ format(data.scoring[key].forPerGame) }}</td>
-            <td>{{ format(data.scoring[key].againstPerGame) }}</td>
+            <td>{{ formatAverage(data.scoring[key].forPerGame) }}</td>
+            <td>{{ formatAverage(data.scoring[key].againstPerGame) }}</td>
           </tr></tbody>
         </table>
       </div>
@@ -222,7 +226,7 @@ function pathOf(values: (number | null)[]) {
       <div v-if="data.recent.length" class="recent-form">
         <h4>{{ t('ui.teamStatsForm') }}</h4>
         <div class="form">
-          <IonChip v-for="game in data.recent" :key="game.gameId" :color="tone(game.outcome)"
+          <IonChip v-for="game in data.recent" :key="game.gameId" :class="'outcome-' + game.outcome" :color="game.outcome === 'draw' ? 'medium' : undefined"
             :aria-label="labels[game.outcome]() + ': ' + d(new Date(game.startsAt), 'short')"
             :title="labels[game.outcome]() + ': ' + d(new Date(game.startsAt), 'short')">
             {{ short[game.outcome]() }}
@@ -274,14 +278,13 @@ function pathOf(values: (number | null)[]) {
 .chart-legend { display: flex; flex-wrap: wrap; gap: .4rem 1rem; font-size: .82rem; padding-block-start: .45rem; }
 .chart-legend span { display: inline-flex; align-items: center; gap: .35rem; }
 .chart-legend span::before { content: ''; width: .95rem; border-top: 2px solid var(--series-color); }
-.chart-legend .line-against::before { border-top-style: dashed; }
 .grid-line { stroke: color-mix(in srgb, var(--sh-mauve) 48%, var(--sh-surface)); stroke-width: 1; }
 .axis-tick { fill: var(--sh-muted); font-size: 11px; text-anchor: end; }
 .result-graph path { fill: none; stroke: var(--series-color); stroke-width: 2.5; stroke-linecap: round; }
 .result-graph circle { fill: var(--series-color); }
-.line-for, .line-player { --series-color: var(--stats-accent); }
-.line-against { --series-color: var(--sh-indigo); }
-.line-against path { stroke-dasharray: 6 5; }
+.line-for, .outcome-win { --series-color: #34846a; }
+.line-against, .outcome-loss { --series-color: #cd5b68; }
+.line-player { --series-color: var(--stats-accent); }
 .stats-table { overflow-x: auto; }
 table { width: 100%; table-layout: fixed; border-collapse: collapse; }
 th, td { border-bottom: 1px solid var(--sh-line); padding: .45rem .25rem; overflow-wrap: anywhere; }
@@ -330,4 +333,8 @@ th[scope='row'] { white-space: nowrap; }
 .recent-form h4 { margin: 0; font-size: .85rem; font-weight: 700; }
 .form { display: flex; flex-wrap: wrap; gap: .25rem; }
 .form ion-chip { margin: 0; }
+.form .outcome-win, .form .outcome-loss {
+  --background: var(--series-color);
+  --color: #000;
+}
 </style>

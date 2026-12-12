@@ -281,7 +281,7 @@ test('the team row opens its titled detail and team and club branding are edited
   await expect(gameEditor.locator('ion-header').getByRole('button')).toHaveCount(1);
   await gameEditor.locator('ion-segment-button').getByText('Ergebnis', { exact: true }).click();
   const periods = gameEditor.locator('.score-period');
-  await expect(periods.locator('ion-label')).toHaveText(['QT1', 'QT2', 'QT3', 'QT4']);
+  await expect(periods.locator('ion-label')).toHaveText(['Q1', 'Q2', 'Q3', 'Q4']);
   await expect(periods.locator('ion-select')).toHaveCount(0);
   const removePeriod = gameEditor.getByRole('button', { name: 'Letzte Periode entfernen' });
   await expect(removePeriod).toHaveCount(0);

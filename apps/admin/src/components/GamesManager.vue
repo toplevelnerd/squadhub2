@@ -147,7 +147,7 @@ function periodLabel(number: number, compact = false) {
     const extra = number - rule.regularCount;
     return compact ? 'OT' + extra : t('ui.overtime') + ' ' + extra;
   }
-  if (compact && rule) return ({ quarter: 'QT', half: 'HT', third: 'P', period: 'P' })[rule.unit] + number;
+  if (compact && rule) return ({ quarter: 'Q', half: 'H', third: 'P', period: 'P' })[rule.unit] + number;
   return t('ui.period_' + (rule?.unit ?? 'period')) + ' ' + number;
 }
 function periodTotal(side: keyof PeriodInput) {

@@ -15,6 +15,7 @@ import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 import { createWorkspaceHistory, workspaceView, type CompetitionTab, type GameSection, type Section, type SettingsView, type WorkspaceView } from './services/workspaceHistory.js';
 import { setAppLocale } from './i18n/index.js';
 import { useAppUpdate } from './services/appUpdate.js';
+import ClubListLogo from './components/ClubListLogo.vue';
 import ClubEditor from './components/ClubEditor.vue';
 import TeamEditor from './components/TeamEditor.vue';
 import DetailHeader from './components/DetailHeader.vue';
@@ -321,6 +322,11 @@ async function saveClub({ sportTypeId, draft }: { sportTypeId: string; draft: Cl
   try {
     if (editedClub.value) {
       const result = await catalogApi.saveClub(editedClub.value.id, draft);
+      const membership = authProfile.value?.clubRoles.find((role) => role.clubId === result.id);
+      if (membership) {
+        membership.clubName = result.name;
+        membership.logoUrl = result.logoUrl;
+      }
       clubModalOpen.value = false;
       toast.value = t('ui.clubSaved');
       await loadClubs();
@@ -542,6 +548,7 @@ onUnmounted(() => {
               <IonList v-if="authProfile.clubRoles.length" class="records-list">
                 <IonItem v-for="membership in authProfile.clubRoles" :key="membership.clubId"
                   button @click="selectWorkspace(membership.clubId)">
+                  <ClubListLogo slot="start" :name="membership.clubName" :logo-url="membership.logoUrl" />
                   <IonLabel>{{ membership.clubName }}</IonLabel>
                 </IonItem>
               </IonList>

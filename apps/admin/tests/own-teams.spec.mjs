@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test';
 
+const clubLogo = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8v5SBgYGBiYGBgYGBAQAU2QGo4jF1qQAAAABJRU5ErkJggg==';
+
 test('the team row opens its titled detail and team and club branding are edited in their own scope', async ({ page }) => {
   const club = {
     id: 'club', name: 'Dornbirn Lions', slug: 'lions', sportCode: 'basketball',
@@ -63,7 +65,8 @@ test('the team row opens its titled detail and team and club branding are edited
       { id: 'league', name: 'Jugendliga', kind: 'league', sportCode: 'basketball' },
     ] });
     if (path === '/api/v1/admin/clubs/club/opponents') return respond({ items: [
-      { id: 'opponent', name: 'Feldkirch', active: true, teams: [
+      { id: 'opponent', name: 'Feldkirch', active: true,
+        logoUrl: clubLogo, teams: [
         { id: 'visitor', name: 'Feldkirch MU16', active: true },
       ] },
     ] });
@@ -187,7 +190,11 @@ test('the team row opens its titled detail and team and club branding are edited
   await expect(workspaceHeader.getByRole('heading', { name: 'Wettbewerbe', level: 1 })).toBeVisible();
 
   await page.getByText('Vereine / Teams', { exact: true }).click();
-  await page.getByText('Feldkirch', { exact: true }).click();
+  const clubRow = page.locator('main ion-item').filter({ hasText: 'Feldkirch' });
+  const logo = clubRow.locator('img');
+  await expect(logo).toBeVisible();
+  await expect.poll(() => logo.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+  await clubRow.click();
   await expect(workspaceHeader.getByRole('heading', { name: 'Feldkirch', level: 1 })).toBeVisible();
   await page.locator('main ion-item').filter({ hasText: 'Feldkirch MU16' }).click();
   const opponentEditor = page.locator('ion-modal.opponent-fullscreen-editor');
@@ -205,4 +212,23 @@ test('the team row opens its titled detail and team and club branding are edited
   await gameEditor.getByRole('button', { name: 'Zurück', exact: true }).click();
   await expect(gameEditor).not.toBeVisible();
   await expect(page.getByRole('button', { name: 'Bearbeiten', exact: true })).toBeVisible();
+});
+
+test('club selection shows the saved logo or the club initials', async ({ page }) => {
+  await page.route('**/api/v1/**', async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith('/auth/providers')) return route.fulfill({ json: { google: true } });
+    if (path.endsWith('/me')) return route.fulfill({ json: {
+      userId: 'manager', systemAdmin: false, clubRoles: [
+        { clubId: 'tigers', clubName: 'Tigers', logoUrl: clubLogo, role: 'manager' },
+        { clubId: 'bulls', clubName: 'Bulls', logoUrl: null, role: 'editor' },
+      ],
+    } });
+    return route.fulfill({ json: { items: [] } });
+  });
+  await page.goto('/');
+  const logo = page.locator('main ion-item').filter({ hasText: 'Tigers' }).locator('img');
+  await expect(logo).toBeVisible();
+  await expect.poll(() => logo.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+  await expect(page.locator('main ion-item').filter({ hasText: 'Bulls' }).locator('.club-mark')).toHaveText('BU');
 });

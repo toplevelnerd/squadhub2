@@ -7,7 +7,7 @@ import { translate } from '../i18n/index.js';
 export interface AdminProfile {
   userId: string;
   systemAdmin: boolean;
-  clubRoles: { clubId: string; clubName: string; role: 'manager' | 'editor' }[];
+  clubRoles: { clubId: string; clubName: string; logoUrl?: string | null; role: 'manager' | 'editor' }[];
 }
 
 const authUrl = import.meta.env.VITE_OIDC_AUTHORIZE_URL as string | undefined;

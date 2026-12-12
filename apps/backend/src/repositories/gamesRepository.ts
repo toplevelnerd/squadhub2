@@ -238,7 +238,7 @@ export function createGamesRepository(pool: Pick<Pool, 'query'>) {
         federationId: r.federation_id, ownerClubId: r.owner_club_id, selected: r.selected,
         competitionSeasonId: r.competition_season_id,
         seasonId: r.season_id,
-        editionName: r.edition_name,
+        editionName: r.edition_name, resultFormat: defaultResultFormat(r.sport_code),
       }));
     },
     async listEntries(competitionSeasonId: string, publishedOnly = true, viewerClubId?: string) {

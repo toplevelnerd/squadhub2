@@ -23,10 +23,10 @@ test('the team row opens its titled detail and team and club branding are edited
   };
   const game = {
     id: 'game', seasonId: 'season', seasonLabel: '2026/27', competitionSeasonId: 'edition',
-    competitionName: 'Jugendliga', startsAt: '2026-12-10T18:00:00Z', status: 'scheduled',
+    competitionName: 'Jugendliga', startsAt: '2026-12-10T18:00:00Z', status: 'completed', resultFormat: { mode: 'sum', unit: 'quarter', regularCount: 4 },
     homeTeam: { id: 'team', clubId: 'club', name: 'Dornbirn Lions' },
     awayTeam: { id: 'visitor', clubId: null, name: 'Feldkirch' },
-    homeScore: null, awayScore: null,
+    homeScore: 80, awayScore: 72, periods: [],
   };
 
   await page.addInitScript(() => localStorage.setItem('squadhub2.locale', 'de'));
@@ -120,6 +120,20 @@ test('the team row opens its titled detail and team and club branding are edited
   await expect(navbarTitle).toHaveCount(0);
   const tabs = page.locator('.team-detail-tabs');
   await expect(tabs.getByText('Statistik', { exact: true })).toBeVisible();
+  await expect(tabs.locator('ion-segment-button').nth(1)).toHaveText('Spiele');
+  const teamGames = page.waitForRequest((request) => {
+    const url = new URL(request.url());
+    return url.pathname === '/api/v1/admin/games' && url.searchParams.get('teamId') === team.id;
+  });
+  await tabs.locator('ion-segment-button').filter({ hasText: 'Spiele' }).first().click();
+  await teamGames;
+  const panel = page.locator('.team-tab-panel');
+  await expect(panel.getByText('Dornbirn Lions – Feldkirch')).toBeVisible();
+  await panel.evaluate((element) => {
+    const touch = (x) => new Touch({ identifier: 1, target: element, clientX: x, clientY: 180 });
+    element.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, touches: [touch(60)] }));
+    element.dispatchEvent(new TouchEvent('touchend', { bubbles: true, changedTouches: [touch(240)] }));
+  });
   const statistics = page.getByRole('table', { name: 'Teamstatistik', exact: true });
   await expect(statistics.getByRole('rowheader')).toHaveText(['All', 'Win', 'Loss', 'Draw']);
   const pfa = statistics.getByRole('button', { name: 'PFA · Erzielte Punkte pro Spiel' });
@@ -265,6 +279,17 @@ test('the team row opens its titled detail and team and club branding are edited
   const gameEditor = page.locator('ion-modal.game-editor');
   await expect(gameEditor.getByRole('heading', { name: 'Dornbirn Lions – Feldkirch', level: 1 })).toBeVisible();
   await expect(gameEditor.locator('ion-header').getByRole('button')).toHaveCount(1);
+  await gameEditor.locator('ion-segment-button').filter({ hasText: 'Ergebnis' }).click();
+  const periods = gameEditor.locator('.score-period');
+  await expect(periods.locator('ion-label')).toHaveText(['Q1', 'Q2', 'Q3', 'Q4']);
+  await expect(periods.locator('ion-select')).toHaveCount(0);
+  const removePeriod = gameEditor.getByRole('button', { name: 'Letzte Periode entfernen' });
+  await expect(removePeriod).toHaveCount(0);
+  await gameEditor.getByRole('button', { name: 'Periode hinzufügen' }).click();
+  await expect(periods.last().locator('ion-label')).toHaveText('OT1');
+  await removePeriod.click();
+  await expect(periods).toHaveCount(4);
+  await expect(removePeriod).toHaveCount(0);
   await gameEditor.getByRole('button', { name: 'Zurück', exact: true }).click();
   await expect(gameEditor).not.toBeVisible();
   await expect(page.getByRole('button', { name: 'Bearbeiten', exact: true })).toBeVisible();

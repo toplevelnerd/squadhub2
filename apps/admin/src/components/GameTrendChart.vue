@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { StatMetric } from '../services/gameStatsApi.js';
-import { computed } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import VChart from 'vue-echarts';
 import { use } from 'echarts/core';
@@ -25,11 +25,23 @@ use([SVGRenderer, BarChart, LineChart, GridComponent, LegendComponent, LegendScr
 
 type Options = ComposeOption<LineSeriesOption | BarSeriesOption | GridComponentOption | LegendComponentOption |
   TooltipComponentOption | DataZoomComponentOption>;
+const chart = ref<InstanceType<typeof VChart>>();
+const mobileViewport = window.matchMedia('(max-width: 767px), (pointer: coarse)');
+const mobile = ref(mobileViewport.matches);
+const syncViewport = () => { mobile.value = mobileViewport.matches; };
+onMounted(() => mobileViewport.addEventListener('change', syncViewport));
+onUnmounted(() => mobileViewport.removeEventListener('change', syncViewport));
+const swipeLegend = computed(() => mobile.value && Boolean(props.opponents) && props.series.length > 1);
+const selected = ref<Record<string, boolean>>({});
+function toggleMetric(key: string) {
+  chart.value?.dispatchAction({ type: 'legendToggleSelect', name: key });
+}
+
 const options = computed<Options>(() => {
   const dates = props.dates.map((value) => d(new Date(value), 'short'));
   const dateLabel = (index: unknown) => dates[Number(index)] ?? '';
   const showZoom = dates.length > 10;
-  const showLegend = props.series.length > 1;
+  const showLegend = props.series.length > 1 && !swipeLegend.value;
   const numbers = new Intl.NumberFormat(locale.value, { signDisplay: props.lossColor ? 'exceptZero' : 'auto' });
   const playerChart = Boolean(props.opponents);
   const axisGroup = (unit?: StatMetric['unit']) => unit === 'minutes' || unit === 'percent' ? unit : 'value';
@@ -99,10 +111,39 @@ const options = computed<Options>(() => {
 </script>
 
 <template>
-  <VChart class="game-trend" :option="options" :init-options="{ renderer: 'svg' }"
+  <VChart ref="chart" class="game-trend" @legendselectchanged="selected = $event.selected" :option="options" :init-options="{ renderer: 'svg' }"
     autoresize role="img" :aria-label="title" />
+  <div v-if="swipeLegend" class="metric-legend" role="group" :aria-label="title">
+    <button v-for="line in series" :key="line.key" type="button"
+      :aria-pressed="selected[line.key] !== false" @click="toggleMetric(line.key)">
+      <span class="metric-swatch" :style="{ backgroundColor: line.color }" aria-hidden="true"></span>
+      {{ line.name }}
+    </button>
+  </div>
 </template>
 
 <style scoped>
 .game-trend { width: 100%; height: clamp(13rem, 34svh, 21rem); }
+.metric-legend {
+  display: flex;
+  gap: .25rem;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+.metric-legend button {
+  display: inline-flex;
+  align-items: center;
+  gap: .375rem;
+  flex: none;
+  min-height: 44px;
+  padding: .25rem .5rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+}
+.metric-swatch { width: .7rem; height: .7rem; border-radius: 50%; }
+.metric-legend button[aria-pressed="false"] { opacity: .65; text-decoration: line-through; }
 </style>

@@ -12,7 +12,7 @@ import {
   cloudOfflineOutline, addOutline, basketballOutline, logOutOutline, swapHorizontalOutline, gridOutline, arrowBackOutline, personOutline, timeOutline, statsChartOutline,
 } from 'ionicons/icons';
 import { computed, onMounted, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
-import { createWorkspaceHistory, workspaceView, type CompetitionTab, type GameSection, type Section, type SettingsView, type WorkspaceView } from './services/workspaceHistory.js';
+import { createWorkspaceHistory, teamTabOrder, workspaceView, type CompetitionTab, type GameSection, type Section, type SettingsView, type WorkspaceView } from './services/workspaceHistory.js';
 import { setAppLocale } from './i18n/index.js';
 import { useAppUpdate } from './services/appUpdate.js';
 import TeamPhoto from './components/TeamPhoto.vue';
@@ -47,9 +47,28 @@ const settingsView = computed(() => view.value.settings);
 const rosterTeamId = computed(() => view.value.teamId);
 const teamDetailTab = computed(() => view.value.teamTab);
 function selectTeamDetailTab(value: unknown) {
-  if (value === 'dashboard' || value === 'playerStats' || value === 'players') {
-    move({ ...view.value, teamTab: value, playerId: null }, 'replace');
+  const tab = teamTabOrder.find((tab) => tab === value);
+  if (tab && !view.value.gameId && !view.value.playerId) {
+    move({ ...view.value, teamTab: tab, playerId: null }, 'replace');
   }
+}
+let swipeOrigin: { x: number; y: number } | null = null;
+function startTeamSwipe(event: TouchEvent) {
+  swipeOrigin = null;
+  if (event.touches.length !== 1 || !(event.target instanceof Element)) return;
+  // The chart, table and form controls own gestures inside their bounds.
+  if (event.target.closest('.stats-chart, .stats-scroll, .stats-table, ion-modal, ion-select, input, button, ion-button')) return;
+  const touch = event.touches[0];
+  swipeOrigin = { x: touch.clientX, y: touch.clientY };
+}
+function endTeamSwipe(event: TouchEvent) {
+  const start = swipeOrigin;
+  swipeOrigin = null;
+  if (!start || event.touches.length || event.changedTouches.length !== 1) return;
+  const dx = event.changedTouches[0].clientX - start.x;
+  const dy = event.changedTouches[0].clientY - start.y;
+  if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+  selectTeamDetailTab(teamTabOrder[teamTabOrder.indexOf(teamDetailTab.value) + (dx < 0 ? 1 : -1)]);
 }
 const clubs = ref<ClubRecord[]>([]);
 const teams = ref<TeamRecord[]>([]);
@@ -536,8 +555,9 @@ onUnmounted(() => {
             <h1 ref="profileTitle" :key="teamDetail.id" class="team-profile-name" :aria-hidden="teamNameInNav">{{ teamDetail.name }}</h1>
           </template>
           <div v-if="teamDetail" class="team-detail-tabs">
-            <IonSegment :value="teamDetailTab" @ionChange="selectTeamDetailTab($event.detail.value)">
+            <IonSegment :scrollable="true" :value="teamDetailTab" @ionChange="selectTeamDetailTab($event.detail.value)">
               <IonSegmentButton value="dashboard"><IonLabel>{{ t('ui.teamDashboardTab') }}</IonLabel></IonSegmentButton>
+              <IonSegmentButton value="games"><IonLabel>{{ t('ui.games') }}</IonLabel></IonSegmentButton>
               <IonSegmentButton value="playerStats"><IonLabel>{{ t('ui.teamPlayerStatsTab') }}</IonLabel></IonSegmentButton>
               <IonSegmentButton value="players"><IonLabel>{{ t('ui.teamPlayersTab') }}</IonLabel></IonSegmentButton>
             </IonSegment>
@@ -653,9 +673,15 @@ onUnmounted(() => {
             </template>
 
             <template v-else-if="section === 'teams' && rosterTeam && clubs[0]">
-              <TeamRoster :key="rosterTeam.id" :team-id="rosterTeam.id" :tab="teamDetailTab"
+              <div class="team-tab-panel" @touchstart.passive="startTeamSwipe" @touchend.passive="endTeamSwipe"
+                @touchcancel="swipeOrigin = null">
+                <GamesManager v-if="teamDetailTab === 'games'" :key="rosterTeam.id" :club-id="clubs[0].id"
+                  :team-id="rosterTeam.id" :sport-code="clubs[0].sportCode"
+                  :game-id="view.gameId" :opened-game-section="view.gameSection" @select-game="selectGame" />
+                <TeamRoster v-else :key="rosterTeam.id" :team-id="rosterTeam.id" :tab="teamDetailTab"
                 :club-id="clubs[0].id" :sport-code="clubs[0].sportCode" :teams="teams"
                 :profile-player-id="view.playerId" @select-profile="selectPlayerProfile" />
+              </div>
             </template>
 
             <template v-else-if="section === 'teams'">
@@ -825,5 +851,6 @@ onUnmounted(() => {
   border-bottom: 1px solid var(--sh-line);
 }
 .team-detail-tabs ion-segment { max-width: 36rem; }
-.team-detail-tabs ion-segment-button { min-width: 0; --padding-start: .35rem; --padding-end: .35rem; }
+.team-tab-panel { min-height: 38svh; }
+.team-detail-tabs ion-segment-button { min-width: max-content; --padding-start: .35rem; --padding-end: .35rem; }
 </style>

@@ -138,10 +138,44 @@ test('player chart names the player once and toggles game metrics by opponent', 
   await expect(graph.getByText('Wolves', { exact: true })).toBeVisible();
   await expect(graph.getByText('Punkte: 0', { exact: true })).toBeVisible();
   await expect(graph.getByText('Minuten: 23 min', { exact: true })).toBeVisible();
-  await graph.locator('svg').getByText('Minuten', { exact: true }).click();
+  await page.getByRole('button', { name: 'Minuten', exact: true }).click();
   await showGame();
   await expect(graph.getByText('Punkte: 0', { exact: true })).toBeVisible();
   await expect(graph.getByText('Minuten: 23 min', { exact: true })).toHaveCount(0);
+});
+
+test('a mobile swipe scrolls the player legend without switching metrics', async ({ page, context }) => {
+  await page.setViewportSize({ width: 390, height: 720 });
+  const metrics = Array.from({ length: 8 }, (_, i) => ({
+    code: 'custom_' + i, label: 'Messwert ' + i, unit: 'count',
+  }));
+  await setup(page, { tab: 'playerStats', playerChart: {
+    playerMetrics: metrics,
+    playerSeries: [{ gameId: 'g', startsAt: '2026-10-24T16:15:00Z', opponent: 'Wolves',
+      measurements: Object.fromEntries(metrics.map(({ code }, i) => [code, i])) }],
+  } });
+  const legend = page.getByRole('group', { name: 'Anna Muster' });
+  await expect(legend.getByRole('button', { pressed: true })).toHaveCount(8);
+  await legend.scrollIntoViewIfNeeded();
+  const box = await legend.boundingBox();
+  const x = box.x + box.width - 20;
+  const y = box.y + box.height / 2;
+  const session = await context.newCDPSession(page);
+  await session.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+  await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+  for (let step = 1; step <= 8; step++) {
+    await session.send('Input.dispatchTouchEvent', { type: 'touchMove',
+      touchPoints: [{ x: x - step * (box.width - 50) / 8, y }] });
+  }
+  await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect.poll(() => legend.evaluate((el) => el.scrollLeft)).toBeGreaterThan(30);
+  await expect(legend.getByRole('button', { pressed: true })).toHaveCount(8);
+  const last = legend.getByRole('button', { name: 'Messwert 7' });
+  await last.click();
+  await expect(last).toHaveAttribute('aria-pressed', 'false');
+  await last.click();
+  await expect(last).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.game-trend svg').getByText(/^\d+\s*\/\s*\d+$/)).toHaveCount(0);
 });
 
 test('team chart cycles on swipe and shows signed win and loss margins', async ({ page }) => {

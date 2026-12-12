@@ -3,7 +3,7 @@ import { IonChip, IonIcon, IonPopover, IonSpinner } from '@ionic/vue';
 import { informationCircleOutline, statsChartOutline, trendingUpOutline } from 'ionicons/icons';
 import { computed, ref, useId, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { gamesApi, type TeamMatchOutcome, type TeamResultsSummary } from '../services/gamesApi.js';
+import { gamesApi, type TeamResultsSummary } from '../services/gamesApi.js';
 import type { StatisticsScope } from '../services/statisticsScope.js';
 
 const props = defineProps<{
@@ -62,9 +62,6 @@ function format(value: number | null) {
 }
 function formatAverage(value: number | null) {
   return value === null ? '—' : averageFormatter.value.format(value);
-}
-function tone(outcome: TeamMatchOutcome) {
-  return outcome === 'win' ? 'success' : outcome === 'loss' ? 'danger' : 'medium';
 }
 watch(() => [props.teamId, props.seasonId, props.mode, props.scope] as const, async ([team, season, mode, scope], _old, onCleanup) => {
   busy.value = mode === 'dashboard' && Boolean(season);
@@ -229,7 +226,7 @@ function pathOf(values: (number | null)[]) {
       <div v-if="data.recent.length" class="recent-form">
         <h4>{{ t('ui.teamStatsForm') }}</h4>
         <div class="form">
-          <IonChip v-for="game in data.recent" :key="game.gameId" :color="tone(game.outcome)"
+          <IonChip v-for="game in data.recent" :key="game.gameId" :class="'outcome-' + game.outcome" :color="game.outcome === 'draw' ? 'medium' : undefined"
             :aria-label="labels[game.outcome]() + ': ' + d(new Date(game.startsAt), 'short')"
             :title="labels[game.outcome]() + ': ' + d(new Date(game.startsAt), 'short')">
             {{ short[game.outcome]() }}
@@ -285,8 +282,8 @@ function pathOf(values: (number | null)[]) {
 .axis-tick { fill: var(--sh-muted); font-size: 11px; text-anchor: end; }
 .result-graph path { fill: none; stroke: var(--series-color); stroke-width: 2.5; stroke-linecap: round; }
 .result-graph circle { fill: var(--series-color); }
-.line-for { --series-color: #34846a; }
-.line-against { --series-color: #cd5b68; }
+.line-for, .outcome-win { --series-color: #34846a; }
+.line-against, .outcome-loss { --series-color: #cd5b68; }
 .line-player { --series-color: var(--stats-accent); }
 .stats-table { overflow-x: auto; }
 table { width: 100%; table-layout: fixed; border-collapse: collapse; }
@@ -336,4 +333,8 @@ th[scope='row'] { white-space: nowrap; }
 .recent-form h4 { margin: 0; font-size: .85rem; font-weight: 700; }
 .form { display: flex; flex-wrap: wrap; gap: .25rem; }
 .form ion-chip { margin: 0; }
+.form .outcome-win, .form .outcome-loss {
+  --background: var(--series-color);
+  --color: #000;
+}
 </style>

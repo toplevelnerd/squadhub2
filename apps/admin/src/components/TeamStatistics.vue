@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { IonChip, IonIcon, IonPopover, IonSpinner } from '@ionic/vue';
 import { informationCircleOutline, statsChartOutline, trendingUpOutline } from 'ionicons/icons';
-import { computed, ref, useId, useTemplateRef, watch } from 'vue';
+import { computed, defineAsyncComponent, ref, useId, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { gamesApi, type TeamResultsSummary } from '../services/gamesApi.js';
 import type { StatisticsScope } from '../services/statisticsScope.js';
+
+const GameTrendChart = defineAsyncComponent(() => import('./GameTrendChart.vue'));
+const seriesColors = { for: '#34846a', against: '#cd5b68', player: '#4e598c' };
 
 const props = defineProps<{
   teamId: string; seasonId: string; mode: 'dashboard' | 'players'; rosterBusy?: boolean;
@@ -52,14 +55,10 @@ const scoreColumns = [
   { label: 'PFA', title: 'ui.teamStatsFor', help: 'ui.teamStatsForHelp' },
   { label: 'PAA', title: 'ui.teamStatsAgainst', help: 'ui.teamStatsAgainstHelp' },
 ];
-const formatter = computed(() => new Intl.NumberFormat(locale.value, { maximumFractionDigits: 2 }));
 const averageFormatter = computed(() => new Intl.NumberFormat(locale.value, {
   minimumFractionDigits: 1,
   maximumFractionDigits: 1,
 }));
-function format(value: number | null) {
-  return value === null ? '—' : formatter.value.format(value);
-}
 function formatAverage(value: number | null) {
   return value === null ? '—' : averageFormatter.value.format(value);
 }
@@ -103,48 +102,16 @@ watch(() => [props.teamId, props.seasonId, props.player?.playerId, props.scope] 
 
 const sets = computed(() => {
   if (props.player) {
-    return [{ key: 'player', name: chartTitle.value, values: playerSeries.value.map((g) => g.value) }];
+    return [{ key: 'player', color: seriesColors.player, name: chartTitle.value, values: playerSeries.value.map((g) => g.value) }];
   }
   const games = data.value?.series ?? [];
   return [
-    { key: 'for', name: t('ui.teamStatsChartScored'), values: games.map((g) => g.scored) },
-    { key: 'against', name: t('ui.teamStatsChartConceded'), values: games.map((g) => g.conceded) },
+    { key: 'for', color: seriesColors.for, name: t('ui.teamStatsChartScored'), values: games.map((g) => g.scored) },
+    { key: 'against', color: seriesColors.against, name: t('ui.teamStatsChartConceded'), values: games.map((g) => g.conceded) },
   ];
 });
 const dates = computed(() => (props.player ? playerSeries.value : data.value?.series ?? []).map((g) => g.startsAt));
 const hasValues = computed(() => sets.value.some((line) => line.values.some((v) => v !== null)));
-const ceiling = computed(() => {
-  const max = sets.value.reduce((largest, line) =>
-    line.values.reduce<number>((value, point) => Math.max(value, point ?? 0), largest), 0);
-  return Math.max(4, Math.ceil(max / 4) * 4);
-});
-const ticks = computed(() => [4, 3, 2, 1, 0].map((tick) => ceiling.value * tick / 4));
-const graph = useTemplateRef<SVGSVGElement>('graph');
-const graphSize = ref({ width: 560, height: 180 });
-watch(graph, (element, _old, onCleanup) => {
-  if (!element) return;
-  const observer = new ResizeObserver(([entry]) => {
-    const { width, height } = entry.contentRect;
-    if (width > 0 && height > 0) graphSize.value = { width, height };
-  });
-  observer.observe(element);
-  onCleanup(() => observer.disconnect());
-});
-const plotLeft = 42;
-const plotRight = computed(() => graphSize.value.width - 8);
-const x = (index: number) => dates.value.length > 1
-  ? plotLeft + index * (plotRight.value - plotLeft) / (dates.value.length - 1)
-  : (plotLeft + plotRight.value) / 2;
-const y = (value: number) => graphSize.value.height - 12 - value * (graphSize.value.height - 24) / ceiling.value;
-function pathOf(values: (number | null)[]) {
-  let fromPrevious = false;
-  return values.map((value, index) => {
-    if (value === null) { fromPrevious = false; return ''; }
-    const step = (fromPrevious ? 'L ' : 'M ') + x(index) + ' ' + y(value);
-    fromPrevious = true;
-    return step;
-  }).join(' ');
-}
 </script>
 
 <template>
@@ -165,27 +132,7 @@ function pathOf(values: (number | null)[]) {
         <IonIcon :icon="statsChartOutline" aria-hidden="true" />
         <p>{{ t(emptyMessage) }}</p>
       </div>
-      <div v-else class="chart-plot">
-        <svg ref="graph" class="result-graph" :viewBox="`0 0 ${graphSize.width} ${graphSize.height}`" role="img" :aria-label="chartTitle">
-          <line v-for="tick in ticks" :key="tick" class="grid-line" :x1="plotLeft" :x2="plotRight" :y1="y(tick)" :y2="y(tick)" />
-          <text v-for="tick in ticks" :key="'value-' + tick" class="axis-tick" :x="plotLeft - 6" :y="y(tick) + 4">{{ format(tick) }}</text>
-          <g v-for="line in sets" :key="line.key" :class="'line-' + line.key">
-            <path :d="pathOf(line.values)" />
-            <template v-for="(value, index) in line.values" :key="index">
-              <circle v-if="value !== null" :cx="x(index)" :cy="y(value)" r="3.5">
-                <title>{{ d(new Date(dates[index]), 'short') }}: {{ line.name }} {{ format(value) }}</title>
-              </circle>
-            </template>
-          </g>
-        </svg>
-        <div v-if="dates.length" class="chart-date">
-          <span>{{ d(new Date(dates[0]), 'short') }}</span>
-          <span v-if="dates.length > 1">{{ d(new Date(dates[dates.length - 1]), 'short') }}</span>
-        </div>
-        <div v-if="sets.length > 1" class="chart-legend">
-          <span v-for="line in sets" :key="line.key" :class="'line-' + line.key">{{ line.name }}</span>
-        </div>
-      </div>
+      <GameTrendChart v-else :key="dates.join(',')" :title="chartTitle" :dates="dates" :series="sets" />
     </div>
 
     <div v-if="mode === 'dashboard' && data && hasResults" class="stats-panel stats-panel-secondary team-kpis">
@@ -272,19 +219,8 @@ function pathOf(values: (number | null)[]) {
 }
 .chart-state > ion-icon { font-size: 1.75rem; color: var(--stats-accent); }
 .chart-state p { margin: 0; font-size: .9rem; }
-.chart-plot { display: flex; flex: 1; flex-direction: column; justify-content: center; gap: .35rem; }
-.result-graph { display: block; width: 100%; height: clamp(9rem, 27svh, 18rem); }
-.chart-date { display: flex; justify-content: space-between; gap: .5rem; color: var(--sh-muted); font-size: .75rem; }
-.chart-legend { display: flex; flex-wrap: wrap; gap: .4rem 1rem; font-size: .82rem; padding-block-start: .45rem; }
-.chart-legend span { display: inline-flex; align-items: center; gap: .35rem; }
-.chart-legend span::before { content: ''; width: .95rem; border-top: 2px solid var(--series-color); }
-.grid-line { stroke: color-mix(in srgb, var(--sh-mauve) 48%, var(--sh-surface)); stroke-width: 1; }
-.axis-tick { fill: var(--sh-muted); font-size: 11px; text-anchor: end; }
-.result-graph path { fill: none; stroke: var(--series-color); stroke-width: 2.5; stroke-linecap: round; }
-.result-graph circle { fill: var(--series-color); }
-.line-for, .outcome-win { --series-color: #34846a; }
-.line-against, .outcome-loss { --series-color: #cd5b68; }
-.line-player { --series-color: var(--stats-accent); }
+.outcome-win { --series-color: v-bind('seriesColors.for'); }
+.outcome-loss { --series-color: v-bind('seriesColors.against'); }
 .stats-table { overflow-x: auto; }
 table { width: 100%; table-layout: fixed; border-collapse: collapse; }
 th, td { border-bottom: 1px solid var(--sh-line); padding: .45rem .25rem; overflow-wrap: anywhere; }

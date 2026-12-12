@@ -133,6 +133,8 @@ test('the team row opens its titled detail and team and club branding are edited
   const matchup = panel.locator('header.matchup');
   await expect(matchup.getByText('Jugendliga', { exact: true })).toBeVisible();
   await expect(matchup.locator('.season')).toHaveText(game.seasonLabel);
+  await expect(matchup.getByText('LIVE', { exact: true })).toHaveCount(0);
+  await expect(panel.locator('ion-card ion-chip')).toHaveCount(0);
   await expect(matchup.locator('.score')).toHaveText('80 : 72');
   await expect(matchup.locator('.periods li')).toHaveText([1, 2, 3, 4].map(n => 'Viertel ' + n + ' 20:18'));
   const sides = matchup.locator('.team');
@@ -286,9 +288,18 @@ test('the team row opens its titled detail and team and club branding are edited
   await opponentEditor.getByRole('button', { name: 'Zurück', exact: true }).click();
   await expect(opponentEditor).not.toBeVisible();
 
+  game.status = 'in_progress';
   await page.getByText('Spiele', { exact: true }).click();
   const gameCard = page.locator('ion-card').filter({ has: page.locator('.matchup') });
   await expect(gameCard.getByRole('button')).toHaveCount(1);
+  const live = gameCard.getByText('LIVE', { exact: true });
+  await expect(live).toBeVisible();
+  const labelBox = await live.boundingBox();
+  const scoreBox = await gameCard.locator('.score').boundingBox();
+  expect(labelBox.y + labelBox.height).toBeLessThanOrEqual(scoreBox.y);
+  expect(Math.abs(labelBox.x + labelBox.width / 2 - scoreBox.x - scoreBox.width / 2)).toBeLessThan(1);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(live).toHaveCSS('animation-name', 'none');
   const openGame = gameCard.getByRole('button', { name: 'Öffnen', exact: true });
   await openGame.click();
   const gameEditor = page.locator('ion-modal.game-editor');

@@ -386,10 +386,7 @@ function setParticipant(kind: 'own' | 'opponent', teamId: string, selected: bool
         <div v-if="games.length">
           <IonCard v-for="game in games" :key="game.id">
             <IonCardHeader><GameMatchup :game="game" /></IonCardHeader>
-            <IonCardContent>
-              <IonChip>{{ t(game.status === 'in_progress' ? 'ui.inProgress' : 'ui.' + game.status) }}</IonChip>
-              <p v-if="game.phaseName">{{ game.phaseName }}</p>
-            </IonCardContent>
+            <IonCardContent v-if="game.phaseName"><p>{{ game.phaseName }}</p></IonCardContent>
           </IonCard>
         </div>
         <p v-else-if="!gamesLoading && !gamesError" class="empty">{{ t('ui.noCompetitionGames') }}</p>

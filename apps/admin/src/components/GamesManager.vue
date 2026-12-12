@@ -8,7 +8,7 @@ import {
   IonButton, IonCard, IonCardContent, IonCardHeader,
   IonContent, IonModal, IonHeader,
   IonList, IonItem, IonInput, IonSelect, IonSelectOption, IonToggle,
-  IonTextarea, IonNote, IonChip, IonSpinner, IonSegment, IonSegmentButton, IonLabel,
+  IonTextarea, IonNote, IonSpinner, IonSegment, IonSegmentButton, IonLabel,
 } from '@ionic/vue';
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { gamesApi, type Game, type Competition, type CompetitionEntry, type CompetitionOpponentEntry,
@@ -393,9 +393,8 @@ async function deleteGame() {
       <IonCardHeader>
         <GameMatchup :game="game" />
       </IonCardHeader>
-      <IonCardContent>
+      <IonCardContent v-if="game.phaseName || game.venue || canEdit">
         <p v-if="game.phaseName">{{ game.phaseName }}</p>
-        <IonChip>{{ statusLabels[game.status] }}</IonChip>
         <p v-if="game.venue">{{ game.venue }}</p>
         <IonButton v-if="canEdit" expand="block" fill="outline" @click="emit('select-game', game.id, 'details')">
           {{ t('ui.open') }}

@@ -8,6 +8,7 @@ import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { AgeGroup } from '../services/catalogApi.js';
 import { opponentsApi, type OpponentClub } from '../services/opponentsApi.js';
+import TeamPhoto from './TeamPhoto.vue';
 import ClubListLogo from './ClubListLogo.vue';
 import DetailHeader from './DetailHeader.vue';
 import ImageCropField from './ImageCropField.vue';
@@ -173,6 +174,7 @@ async function saveEditor() {
       </IonHeader>
       <IonContent class="ion-padding">
         <p v-if="error" class="notice danger" role="alert">{{ error }}</p>
+        <TeamPhoto v-if="team" :key="team.id" :club-id="clubId" :team-id="team.id" opponent :editable="canManage" />
         <form @submit.prevent="saveEditor">
           <h2 v-if="!newClub && club" class="opponent-team-club-name">{{ club.name }}</h2>
           <p v-if="!newClub && !federationId" class="helper">{{ t('ui.federationPending') }}</p>

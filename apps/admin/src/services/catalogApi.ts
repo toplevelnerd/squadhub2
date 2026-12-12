@@ -55,6 +55,7 @@ export interface ClubDraft {
 
 export type InheritanceMode = 'inherit' | 'override' | 'clear';
 export interface TeamDraft {
+  photo?: string | null;
   ageGroupId: string;
   teamName: string;
   titlePrefix: string;
@@ -116,6 +117,7 @@ export function normalizeTeamDraft(draft: TeamDraft) {
   return {
     ageGroupId: draft.ageGroupId,
     teamName: draft.teamName.trim(),
+    photo: draft.photo,
     titlePrefix: emptyToNull(draft.titlePrefix),
     titleSuffix: emptyToNull(draft.titleSuffix),
     titleOverride: emptyToNull(draft.titleOverride),

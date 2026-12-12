@@ -11,10 +11,11 @@ import {
   businessOutline, chevronForwardOutline, refreshOutline, pencilOutline, phonePortraitOutline,
   cloudOfflineOutline, addOutline, basketballOutline, logOutOutline, swapHorizontalOutline, gridOutline, arrowBackOutline, personOutline, timeOutline, statsChartOutline,
 } from 'ionicons/icons';
-import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import { createWorkspaceHistory, workspaceView, type CompetitionTab, type GameSection, type Section, type SettingsView, type WorkspaceView } from './services/workspaceHistory.js';
 import { setAppLocale } from './i18n/index.js';
 import { useAppUpdate } from './services/appUpdate.js';
+import TeamPhoto from './components/TeamPhoto.vue';
 import ClubListLogo from './components/ClubListLogo.vue';
 import ClubEditor from './components/ClubEditor.vue';
 import TeamEditor from './components/TeamEditor.vue';
@@ -95,6 +96,23 @@ const canConfigureStats = computed(() => Boolean(workspaceClubId.value &&
     authProfile.value?.clubRoles.some((role) => role.clubId === workspaceClubId.value && role.role === 'manager'))));
 const rosterTeam = computed(() => teams.value.find((team) => team.id === rosterTeamId.value));
 const teamDetail = computed(() => section.value === 'teams' ? rosterTeam.value : undefined);
+const profileTitle = useTemplateRef<HTMLElement>('profileTitle');
+const teamNameInNav = ref(false);
+const photoRevision = ref(0);
+watch(profileTitle, async (title, _previous, onCleanup) => {
+  teamNameInNav.value = false;
+  if (!title) return;
+  let active = true;
+  let observer: IntersectionObserver | undefined;
+  onCleanup(() => { active = false; observer?.disconnect(); });
+  const root = await title.closest('ion-content')?.getScrollElement();
+  if (!active || !root) return;
+  observer = new IntersectionObserver(([entry]) => {
+    teamNameInNav.value = !!entry.rootBounds && entry.boundingClientRect.bottom <= entry.rootBounds.top;
+  }, { root, threshold: [0, 1] });
+  observer.observe(title);
+}, { flush: 'post' });
+
 const childDetail = computed(() => Boolean(workspaceClubId.value && (
   (section.value === 'competitions' && view.value.competitionId) ||
   (section.value === 'opponents' && view.value.opponentId)
@@ -394,6 +412,7 @@ async function saveTeam(draft: TeamDraft) {
   try {
     if (editedTeam.value) {
       await catalogApi.saveTeam(editedTeam.value, draft);
+      if (draft.photo !== undefined) photoRevision.value++;
     } else {
       await catalogApi.createTeam(clubId, draft);
     }
@@ -458,10 +477,10 @@ onUnmounted(() => {
 
       <IonPage id="squadhub-main">
         <IonHeader id="workspace-header" class="workspace-header ion-no-border">
-          <DetailHeader v-if="teamDetail" :title="teamDetail.name"
+          <DetailHeader v-if="teamDetail" :title="teamDetail.name" :hide-title="!teamNameInNav"
             :edit-label="teamDetail.actions.includes('team.update') ? t('ui.teamEdit') : undefined"
             @back="closeTeam" @edit="showTeamEditor(teamDetail)">
-            <template #leading>
+            <template v-if="teamNameInNav" #leading>
               <span aria-hidden="true" class="club-mark small" :style="{ backgroundColor: teamDetail.primaryColor ?? '#283a52' }">
                 <img v-if="teamDetail.logoUrl" :src="teamDetail.logoUrl" alt="" />
                 <span v-else>{{ (teamDetail.teamName || teamDetail.name).slice(0, 2).toUpperCase() }}</span>
@@ -511,16 +530,20 @@ onUnmounted(() => {
         </IonPopover>
 
         <IonContent class="workspace-content">
+          <template v-if="teamDetail">
+            <TeamPhoto :key="teamDetail.id + ':' + photoRevision" :club-id="teamDetail.clubId"
+              :team-id="teamDetail.id" :editable="false" banner />
+            <h1 ref="profileTitle" :key="teamDetail.id" class="team-profile-name" :aria-hidden="teamNameInNav">{{ teamDetail.name }}</h1>
+          </template>
+          <div v-if="teamDetail" class="team-detail-tabs">
+            <IonSegment :value="teamDetailTab" @ionChange="selectTeamDetailTab($event.detail.value)">
+              <IonSegmentButton value="dashboard"><IonLabel>{{ t('ui.teamDashboardTab') }}</IonLabel></IonSegmentButton>
+              <IonSegmentButton value="playerStats"><IonLabel>{{ t('ui.teamPlayerStatsTab') }}</IonLabel></IonSegmentButton>
+              <IonSegmentButton value="players"><IonLabel>{{ t('ui.teamPlayersTab') }}</IonLabel></IonSegmentButton>
+            </IonSegment>
+          </div>
           <main :key="String(workspaceClubId) + ':' + refreshVersion" class="workspace"
             :class="{ 'has-app-update': updateAvailable }">
-            <div v-if="teamDetail" class="team-detail-tabs">
-              <IonSegment :value="teamDetailTab" @ionChange="selectTeamDetailTab($event.detail.value)">
-                <IonSegmentButton value="dashboard"><IonLabel>{{ t('ui.teamDashboardTab') }}</IonLabel></IonSegmentButton>
-                <IonSegmentButton value="playerStats"><IonLabel>{{ t('ui.teamPlayerStatsTab') }}</IonLabel></IonSegmentButton>
-                <IonSegmentButton value="players"><IonLabel>{{ t('ui.teamPlayersTab') }}</IonLabel></IonSegmentButton>
-              </IonSegment>
-            </div>
-
             <div v-if="offline" class="notice" role="status">
               <IonIcon :icon="cloudOfflineOutline" /> {{ t('ui.offline') }}
             </div>
@@ -791,6 +814,7 @@ onUnmounted(() => {
   --box-shadow: 0 4px 16px rgba(35,38,55,.22);
 }
 .workspace.has-app-update { padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
+.team-profile-name { margin: 0; padding: .85rem 1rem; font-size: clamp(1.25rem, 3vw, 2rem); }
 .team-detail-tabs {
   position: sticky;
   top: 0;

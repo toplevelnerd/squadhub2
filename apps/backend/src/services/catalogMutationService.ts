@@ -38,6 +38,7 @@ export interface AgeGroup extends AgeGroupInput {
 }
 
 export interface TeamInput {
+  photo?: string | null;
   ageGroupId: string;
   teamName: string;
   titlePrefix: string | null;
@@ -267,7 +268,7 @@ export function createCatalogMutationService(pool: Pool): CatalogMutationService
     },
     async getTeamEditor(actor, teamId) {
       const result = await pool.query<{
-        id: string; club_id: string; age_group_id: string; variant_code: string;
+        id: string; club_id: string; age_group_id: string; variant_code: string; photo_data: string | null;
         title_prefix: string | null; title_suffix: string | null;
         title_override: string | null; short_name_override: string | null;
         logo_mode: 'inherit' | 'override' | 'clear' | null; logo_url: string | null;
@@ -277,7 +278,7 @@ export function createCatalogMutationService(pool: Pool): CatalogMutationService
         secondary_color: string | null;
       }>(
         `SELECT t.id, t.club_id, t.age_group_id, t.variant_code, t.title_prefix,
-          t.title_suffix, t.title_override, t.short_name_override,
+          t.title_suffix, t.title_override, t.short_name_override, t.photo_data,
           tb.logo_mode, tb.logo_url, tb.primary_color_mode, tb.primary_color,
           tb.secondary_color_mode, tb.secondary_color
          FROM teams t LEFT JOIN team_branding_overrides tb ON tb.team_id = t.id
@@ -288,7 +289,7 @@ export function createCatalogMutationService(pool: Pool): CatalogMutationService
       if (!row) return null;
       await requireAction(actor, 'team.update', { type: 'team', id: teamId, clubId: row.club_id }, roleLookup(pool));
       return {
-        id: row.id, clubId: row.club_id,
+        id: row.id, clubId: row.club_id, photo: row.photo_data,
         ageGroupId: row.age_group_id,
         teamName: row.variant_code,
         variantCode: row.variant_code,
@@ -366,14 +367,14 @@ export function createCatalogMutationService(pool: Pool): CatalogMutationService
         const result = await client.query<{ id: string }>(
           `INSERT INTO teams
             (club_id, age_group_id, variant_code, title_prefix, title_suffix,
-             title_override, short_name_override)
-           VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+             title_override, short_name_override, photo_data)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
           [clubId, input.ageGroupId, input.teamName, input.titlePrefix,
-            input.titleSuffix, input.titleOverride, input.shortNameOverride],
+            input.titleSuffix, input.titleOverride, input.shortNameOverride, input.photo ?? null],
         );
         const id = result.rows[0].id;
         await setTeamBranding(client, id, input);
-        await audit(client, actor, 'team.create', 'team', id, clubId, null, input);
+        await audit(client, actor, 'team.create', 'team', id, clubId, null, { ...input, photo: input.photo ? 'set' : null });
         return id;
       });
       const team = await publicCatalog.getTeam(teamId);
@@ -398,12 +399,13 @@ export function createCatalogMutationService(pool: Pool): CatalogMutationService
           await client.query(
             `UPDATE teams SET age_group_id = $2, variant_code = $3, title_prefix = $4,
                title_suffix = $5, title_override = $6, short_name_override = $7,
+               photo_data = CASE WHEN $8 THEN $9 ELSE photo_data END,
                updated_at = now() WHERE id = $1`,
             [teamId, input.ageGroupId, input.teamName, input.titlePrefix,
-              input.titleSuffix, input.titleOverride, input.shortNameOverride],
+              input.titleSuffix, input.titleOverride, input.shortNameOverride, input.photo !== undefined, input.photo ?? null],
           );
           await setTeamBranding(client, teamId, input);
-          await audit(client, actor, 'team.update', 'team', teamId, previous.club_id, previous, input);
+          await audit(client, actor, 'team.update', 'team', teamId, previous.club_id, previous, { ...input, photo: input.photo ? 'set' : input.photo });
           await client.query('COMMIT');
           return true;
         } catch (error) {

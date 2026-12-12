@@ -10,6 +10,7 @@ import { registerFederationRoutes } from './federationRoutes.js';
 import { registerGameStatsRoutes } from './gameStatsRoutes.js';
 import { registerGamesRoutes } from './gamesRoutes.js';
 import { registerPlayerRoutes } from './playersRoutes.js';
+import { registerTeamPhotoRoutes } from './teamPhotoRoutes.js';
 import { registerCoachRoutes } from './coachesRoutes.js';
 import { createMcpConnections } from './mcp/connections.js';
 import { mcpPath } from './mcp/config.js';
@@ -46,6 +47,7 @@ registerGameStatsRoutes(app, pool, auth);
 registerGamesRoutes(app, pool, auth);
 registerPlayerRoutes(app, pool, auth);
 registerCoachRoutes(app, pool, auth);
+registerTeamPhotoRoutes(app, pool, auth);
 
 app.addHook('onClose', async () => {
   await pool.end();

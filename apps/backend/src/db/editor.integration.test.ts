@@ -10,6 +10,7 @@ import { createAdminAuthentication, type AdminAuthentication } from '../authoriz
 
 import { registerFederationRoutes } from '../federationRoutes.js';
 import { registerGameStatsRoutes } from '../gameStatsRoutes.js';
+import { registerTeamPhotoRoutes } from '../teamPhotoRoutes.js';
 import { registerGamesRoutes } from '../gamesRoutes.js';
 import { registerPlayerRoutes } from '../playersRoutes.js';
 import { registerCoachRoutes } from '../coachesRoutes.js';
@@ -184,6 +185,7 @@ describe('secured catalog maintenance', () => {
     const app = createApp(createCatalogRepository(pool, true), {
       auth, catalog, reader: createCatalogRepository(pool),
     });
+    registerTeamPhotoRoutes(app, pool, auth);
     registerGamesRoutes(app, pool, auth);
     registerPlayerRoutes(app, pool, auth);
     try {
@@ -219,6 +221,18 @@ describe('secured catalog maintenance', () => {
           payload: { name: 'Visitors U16', ageGroupId, logoUrl: body.logoUrl } });
         expect(createdTeam.statusCode).toBe(201);
         opponentTeamId = createdTeam.json().id;
+        const photo = 'data:image/webp;base64,UklGRg==';
+        for (const photoUrl of [url + '/teams/' + teamId + '/photo', url + '/opponent-teams/' + opponentTeamId + '/photo']) {
+          const read = () => app.inject({ url: photoUrl, headers });
+          const write = (value: string | null) => app.inject({ method: 'PUT', url: photoUrl, headers, payload: { photo: value } });
+          expect((await read()).json()).toEqual({ photo: null });
+          expect((await app.inject({ method: 'PUT', url: photoUrl, headers: { authorization: 'Bearer outsider' },
+            payload: { photo } })).statusCode).toBe(403);
+          expect((await write(photo)).statusCode).toBe(200);
+          expect((await read()).json()).toEqual({ photo });
+          expect((await write(null)).statusCode).toBe(200);
+          expect((await read()).json()).toEqual({ photo: null });
+        }
         const legacyUpdate = await app.inject({ method: 'PUT', url: opponentItem, headers,
           payload: { name: 'Renamed visitors', active: true } });
         expect(legacyUpdate.json()).toMatchObject({ logoUrl: body.logoUrl });

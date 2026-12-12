@@ -4,7 +4,7 @@ import { computed, onBeforeUnmount, ref, shallowRef, watchPostEffect } from 'vue
 import { useI18n } from 'vue-i18n';
 
 const props = defineProps<{
-  kind: 'logo' | 'portrait';
+  kind: 'logo' | 'portrait' | 'teamPhoto';
   value: string | null;
   disabled?: boolean;
   readonly?: boolean;
@@ -13,10 +13,10 @@ const busy = defineModel<boolean>('busy', { required: true });
 const emit = defineEmits<{ change: [value: string | null] }>();
 const { t } = useI18n({ useScope: 'global' });
 
-const maxImageLength = 65536;
+const landscape = computed(() => props.kind === 'teamPhoto');
 const formats = ['image/png', 'image/jpeg', 'image/webp'];
 const width = 320;
-const height = computed(() => props.kind === 'logo' ? width : 400);
+const height = computed(() => landscape.value ? 180 : props.kind === 'logo' ? width : 400);
 const portrait = computed(() => props.kind === 'portrait');
 
 const input = ref<HTMLInputElement>();
@@ -70,7 +70,7 @@ async function openFile(event: Event) {
 }
 
 function imageSize(image: ImageBitmap) {
-  const fit = portrait.value ? Math.max : Math.min;
+  const fit = props.kind === 'logo' ? Math.min : Math.max;
   const scale = fit(width / image.width, height.value / image.height) * zoom.value;
   return { width: image.width * scale, height: image.height * scale };
 }
@@ -133,7 +133,9 @@ function applyCrop() {
   if (!source.value || props.disabled || props.readonly) return;
   const canvas = document.createElement('canvas');
   try {
-    for (const size of [320, 256, 192, 128, 96, 64]) {
+    const sizes = landscape.value ? [1280, 1024, 800, 640, 480, 320] : [320, 256, 192, 128, 96, 64];
+    const maxImageLength = landscape.value ? 524288 : 65536;
+    for (const size of sizes) {
       canvas.width = size;
       canvas.height = Math.round(size * height.value / width);
       draw(canvas, source.value);
@@ -153,7 +155,7 @@ function applyCrop() {
 
 <template>
   <div class="image-field" :aria-busy="loading">
-    <span>{{ t(portrait ? 'ui.playerPhoto' : 'ui.logo') }}</span>
+    <span>{{ t(landscape ? 'ui.teamPhoto' : portrait ? 'ui.playerPhoto' : 'ui.logo') }}</span>
     <template v-if="source">
       <p class="crop-hint">{{ t('ui.imageCropHint') }}</p>
       <canvas ref="preview" class="crop-preview" :width="width" :height="height" tabindex="0"
@@ -175,16 +177,16 @@ function applyCrop() {
       </div>
     </template>
     <template v-else>
-      <img v-if="value" class="saved-image" :class="{ portrait }" :src="value"
-        :alt="t(portrait ? 'ui.playerPhoto' : 'ui.logo')" />
+      <img v-if="value" class="saved-image" :class="{ portrait, landscape }" :src="value"
+        :alt="t(landscape ? 'ui.teamPhoto' : portrait ? 'ui.playerPhoto' : 'ui.logo')" />
       <div v-if="!readonly" class="image-actions">
         <input ref="input" type="file" :accept="formats.join(',')" hidden :disabled="disabled || loading" @change="openFile" />
         <IonButton type="button" size="small" fill="outline" :disabled="disabled || loading" @click="input?.click()">
-          {{ t(portrait ? 'ui.uploadPlayerPhoto' : 'ui.uploadLogo') }}
+          {{ t(landscape ? 'ui.uploadTeamPhoto' : portrait ? 'ui.uploadPlayerPhoto' : 'ui.uploadLogo') }}
         </IonButton>
         <IonButton v-if="value" type="button" size="small" fill="clear" :disabled="disabled || loading"
           @click="error = false; emit('change', null)">
-          {{ t(portrait ? 'ui.removePlayerPhoto' : 'ui.noLogo') }}
+          {{ t(landscape ? 'ui.removeTeamPhoto' : portrait ? 'ui.removePlayerPhoto' : 'ui.noLogo') }}
         </IonButton>
         <slot v-if="!loading" />
       </div>
@@ -197,6 +199,7 @@ function applyCrop() {
 .image-field { display: grid; justify-items: start; gap: .5rem; min-width: 0; padding: .65rem 0; }
 .saved-image { width: 5rem; height: 5rem; object-fit: contain; }
 .saved-image.portrait { width: 7rem; height: 8.75rem; object-fit: cover; border-radius: .6rem; }
+.saved-image.landscape { width: min(100%, 40rem); height: auto; aspect-ratio: 16 / 9; object-fit: contain; border-radius: .6rem; }
 .crop-preview {
   display: block;
   width: min(100%, 14rem);

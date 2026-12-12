@@ -136,7 +136,12 @@ test('the team row opens its titled detail and team and club branding are edited
   await expect(matchup.getByText('LIVE', { exact: true })).toHaveCount(0);
   await expect(panel.locator('ion-card ion-chip')).toHaveCount(0);
   await expect(matchup.locator('.score')).toHaveText('80 : 72');
-  await expect(matchup.locator('.periods li')).toHaveText([1, 2, 3, 4].map(n => 'Viertel ' + n + ' 20:18'));
+  const periodRows = matchup.locator('.periods li');
+  await expect(periodRows).toHaveText(['20:18', '20:18', '20:18', '20:18']);
+  const firstPeriod = await periodRows.nth(0).boundingBox();
+  const secondPeriod = await periodRows.nth(1).boundingBox();
+  expect(secondPeriod.y).toBeGreaterThanOrEqual(firstPeriod.y + firstPeriod.height);
+  expect(secondPeriod.x).toEqual(firstPeriod.x);
   const sides = matchup.locator('.team');
   await expect(sides.first().getByText('Dornbirn Lions', { exact: true })).toBeVisible();
   await expect(sides.first().locator('img')).toHaveAttribute('src', clubLogo);

@@ -36,8 +36,8 @@ function periodLabel(period: Period) {
       <strong v-if="hasScore" class="score">{{ game.homeScore }} : {{ game.awayScore }}</strong>
     </div>
     <ul v-if="game.periods?.length" class="periods">
-      <li v-for="period in game.periods" :key="period.number">
-        {{ periodLabel(period) }} <b>{{ period.homeScore }}:{{ period.awayScore }}</b>
+      <li v-for="period in game.periods" :key="period.number" :aria-label="periodLabel(period) + ' ' + period.homeScore + ':' + period.awayScore">
+        <span>{{ period.homeScore }}</span><span>:</span><span>{{ period.awayScore }}</span>
       </li>
     </ul>
     <time :datetime="game.startsAt">{{ d(new Date(game.startsAt), 'short') }}</time>
@@ -93,16 +93,18 @@ function periodLabel(period: Period) {
   white-space: nowrap;
 }
 .periods {
-  display: flex;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 0.25rem 0.8rem;
+  display: grid;
+  justify-self: center;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 0.125rem 0.2em;
   list-style: none;
   padding: 0;
   margin: 0;
   font-size: 0.8rem;
   font-variant-numeric: tabular-nums;
 }
-.periods li { white-space: nowrap; }
+.periods li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+.periods li > :first-child { text-align: end; }
+.periods li > :last-child { text-align: start; }
 time { text-align: center; }
 </style>

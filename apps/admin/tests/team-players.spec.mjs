@@ -138,11 +138,11 @@ test('team chart cycles on swipe and shows signed win and loss margins', async (
   const bars = chart.getByRole('img', { name: 'Punktedifferenz pro Spiel' });
   const win = bars.locator('svg path[fill="#34846a"]').first();
   const loss = bars.locator('svg path[fill="#cd5b68"]').first();
+  expect((await win.boundingBox()).y).toBeLessThan((await loss.boundingBox()).y);
   await win.click();
   await expect(bars.getByText('+8', { exact: true })).toBeVisible();
   await loss.click();
   await expect(bars.getByText('-8', { exact: true })).toBeVisible();
-  expect((await win.boundingBox()).y).toBeLessThan((await loss.boundingBox()).y);
   await swipe();
   await expect(chart.getByRole('img', { name: 'Spielverlauf des Teams' })).toBeVisible();
   await chart.getByRole('button', { name: 'Vorheriges Diagramm' }).click();

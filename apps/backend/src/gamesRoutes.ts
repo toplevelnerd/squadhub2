@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { authenticateRequest, type AdminAuthentication } from './authorization/authService.js';
 import { AuthorizationError, requireAction } from './authorization/policy.js';
 import { createGamesRepository } from './repositories/gamesRepository.js';
+import { createGameStatsRepository } from './repositories/gameStatsRepository.js';
 import { registerOpponentRoutes } from './opponentRoutes.js';
 import { createGameMutationService } from './services/gamesService.js';
 import { mcpTool } from './mcp/tools.js';
@@ -117,6 +118,7 @@ const competitionParticipantInput = z.strictObject({
 export function registerGamesRoutes(app: FastifyInstance, pool: Pool, auth: AdminAuthentication) {
   registerOpponentRoutes(app, pool, auth);
   const reader = createGamesRepository(pool);
+  const stats = createGameStatsRepository(pool);
   const service = createGameMutationService(pool, auth.memberships);
 
   app.get('/api/v1/seasons', mcpTool(
@@ -209,11 +211,19 @@ export function registerGamesRoutes(app: FastifyInstance, pool: Pool, auth: Admi
     if (!playerId || !seasonId) return summary;
     const playerMetric = ['football', 'soccer', 'hockey', 'ice_hockey', 'ice-hockey', 'icehockey']
       .includes(team.sport_code.toLowerCase()) ? 'goals' : 'points';
-    const values = await reader.getRosterPlayerScoring(id, clubId, seasonId, playerId, playerMetric, scope);
+    const [values, metrics] = await Promise.all([
+      reader.getRosterPlayerMeasurements(id, clubId, seasonId, playerId, scope),
+      stats.settings(clubId, team.sport_code),
+    ]);
     if (!values) return reply.status(404).send({ error: { code: 'ROSTER_PLAYER_NOT_FOUND' } });
-    return { ...summary, playerMetric, playerSeries: (summary.series ?? []).map((game) => ({
-      gameId: game.gameId, startsAt: game.startsAt, value: values[game.gameId] ?? null,
-    })) };
+    const playerSeries = (summary.series ?? []).map((game) => {
+      const measurements = values[game.gameId] ?? {};
+      return { gameId: game.gameId, startsAt: game.startsAt, opponent: game.opponent,
+        measurements, value: measurements[playerMetric] ?? null };
+    });
+    const recorded = new Set(playerSeries.flatMap((game) => Object.keys(game.measurements)));
+    const playerMetrics = metrics.filter((metric) => metric.scope === 'player' && recorded.has(metric.code));
+    return { ...summary, playerMetric, playerMetrics, playerSeries };
   });
 
   app.get<{ Params: { id: string } }>('/api/v1/admin/teams/:id/statistics-options', mcpTool(

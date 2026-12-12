@@ -330,24 +330,27 @@ export function createGamesRepository(pool: Pick<Pool, 'query'>) {
         homeScore: r.home_score, awayScore: r.away_score,
       }));
     },
-    async getRosterPlayerScoring(teamId: string, clubId: string, seasonId: string, playerId: string,
-      metric: 'points' | 'goals', scope: StatisticsScope = {}) {
-      const args: unknown[] = [teamId, clubId, seasonId, playerId, metric];
+    async getRosterPlayerMeasurements(teamId: string, clubId: string, seasonId: string, playerId: string,
+      scope: StatisticsScope = {}) {
+      const args: unknown[] = [teamId, clubId, seasonId, playerId];
       const where = statisticsConditions(scope, args);
-      const result = await pool.query<{ points: Record<string, number> }>(`
+      const result = await pool.query<{ measurements: Record<string, Record<string, number>> }>(`
         SELECT coalesce((
-          SELECT jsonb_object_agg(v.game_id, v.value)
-          FROM game_stat_values v
-          JOIN games g ON g.id=v.game_id
-          JOIN competition_seasons cs ON cs.id=g.competition_season_id
-          ${STATISTICS_COMPETITION_JOINS}
-          WHERE v.team_id=$1 AND v.club_id=$2 AND cs.season_id=$3
-            AND v.player_id=$4 AND v.metric_code=$5 AND ${where}
-        ), '{}'::jsonb) AS points
+          SELECT jsonb_object_agg(by_game.game_id, by_game.stats) FROM (
+            SELECT v.game_id, jsonb_object_agg(v.metric_code, v.value) AS stats
+            FROM game_stat_values v
+            JOIN games g ON g.id=v.game_id
+            JOIN competition_seasons cs ON cs.id=g.competition_season_id
+            ${STATISTICS_COMPETITION_JOINS}
+            WHERE v.team_id=$1 AND v.club_id=$2 AND cs.season_id=$3
+              AND v.player_id=$4 AND ${where}
+            GROUP BY v.game_id
+          ) by_game
+        ), '{}'::jsonb) AS measurements
         FROM player_team_memberships m JOIN teams t ON t.id=m.team_id
         WHERE m.team_id=$1 AND t.club_id=$2 AND m.season_id=$3 AND m.player_id=$4
       `, args);
-      return result.rows[0]?.points ?? null;
+      return result.rows[0]?.measurements ?? null;
     },
     async getTeamStats(teamId: string, seasonId?: string, managedClubId?: string, scope: StatisticsScope = {}) {
       const args: unknown[] = [teamId];
@@ -357,20 +360,24 @@ export function createGamesRepository(pool: Pick<Pool, 'query'>) {
       const seasonSql = seasonId ? ' AND cs.season_id = $' + args.push(seasonId) : '';
       const where = statisticsConditions(scope, args);
       const result = await pool.query<{
-        id: string; starts_at: Date; status: CompletedGame['status'];
+        opponent: string; id: string; starts_at: Date; status: CompletedGame['status'];
         home_team_id: string | null; away_team_id: string | null;
         home_score: number | null; away_score: number | null; went_overtime: boolean;
         shootout_home_score: number | null; shootout_away_score: number | null;
       }>("SELECT g.id, g.starts_at, g.status, g.home_team_id, g.away_team_id," +
-          " g.home_score, g.away_score, g.went_overtime, g.shootout_home_score, g.shootout_away_score" +
+          " g.home_score, g.away_score, g.went_overtime, g.shootout_home_score, g.shootout_away_score," +
+          ' coalesce(oc.name, CASE WHEN g.home_team_id=$1 THEN coalesce(g.away_opponent_label,at.title_override,ac.name)' +
+          ' ELSE coalesce(g.home_opponent_label,ht.title_override,hc.name) END) AS opponent' +
           ' FROM games g ' + GAME_PARTICIPANTS +
+          ' LEFT JOIN opponent_teams ot ON ot.id=CASE WHEN g.home_team_id=$1 THEN g.away_opponent_team_id ELSE g.home_opponent_team_id END' +
+          ' LEFT JOIN opponent_clubs oc ON oc.id=ot.opponent_club_id' +
           ' JOIN competition_seasons cs ON cs.id = g.competition_season_id' +
           STATISTICS_COMPETITION_JOINS +
           ' WHERE ' + visibility + " AND g.status = 'completed'" +
           " AND (g.home_team_id = $1 OR g.away_team_id = $1)" +
           seasonSql + ' AND ' + where + ' ORDER BY g.starts_at DESC, g.id DESC', args);
       return aggregateTeamResults(result.rows.map((r) => ({
-        id: r.id, startsAt: r.starts_at.toISOString(), status: r.status,
+        id: r.id, startsAt: r.starts_at.toISOString(), status: r.status, opponent: r.opponent,
         homeTeamId: r.home_team_id, awayTeamId: r.away_team_id,
         homeScore: r.home_score, awayScore: r.away_score, wentOvertime: r.went_overtime,
         shootout: r.shootout_home_score != null && r.shootout_away_score != null

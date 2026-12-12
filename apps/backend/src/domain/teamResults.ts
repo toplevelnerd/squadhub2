@@ -1,4 +1,5 @@
 export interface CompletedGame {
+  opponent?: string;
   id: string;
   startsAt: string;
   status: 'scheduled' | 'in_progress' | 'completed' | 'cancelled';
@@ -22,6 +23,7 @@ export interface ResultTotals {
 
 export type MatchOutcome = 'win' | 'loss' | 'draw';
 interface TeamResultGame {
+  opponent?: string;
   gameId: string; startsAt: string; isHome: boolean; scored: number; conceded: number;
   wentOvertime: boolean; outcome: MatchOutcome;
   shootout?: { scored: number; conceded: number };
@@ -95,7 +97,7 @@ export function aggregateTeamResults(games: CompletedGame[], teamId: string, rec
       wentOvertime: game.wentOvertime, outcome, ...(shootout ? { shootout } : {}),
     };
     if (recent.length < limit) recent.push(entry);
-    if (includeSeries) series.push(entry);
+    if (includeSeries) series.push(game.opponent ? { ...entry, opponent: game.opponent } : entry);
   }
   return {
     overall, home, away,

@@ -14,14 +14,14 @@ const props = defineProps<{
   scope: StatisticsScope;
   player?: { playerId: string; firstName: string; lastName: string };
 }>();
-const { t, locale, d } = useI18n({ useScope: 'global' });
+const { t, te, locale, d } = useI18n({ useScope: 'global' });
 const data = ref<TeamResultsSummary | null>(null);
 const busy = ref(false);
 const failed = ref(false);
 const playerBusy = ref(false);
 const playerFailed = ref(false);
 const playerSeries = ref<NonNullable<TeamResultsSummary['playerSeries']>>([]);
-const playerMetric = ref<TeamResultsSummary['playerMetric']>();
+const playerMetrics = ref<NonNullable<TeamResultsSummary['playerMetrics']>>([]);
 const playerName = computed(() => props.player ? props.player.firstName + ' ' + props.player.lastName : '');
 const differential = ref(false);
 const showDifference = computed(() => props.mode === 'dashboard' && differential.value);
@@ -51,11 +51,7 @@ function endSwipe(event: TouchEvent) {
   if (dx >= 45 && dx > Math.abs(touch.clientY - y) * 1.5) differential.value = !differential.value;
 }
 const chartTitle = computed(() => props.player
-  ? (playerMetric.value === 'goals'
-    ? t('ui.teamStatsPlayerGoals', { player: playerName.value })
-    : playerMetric.value === 'points'
-      ? t('ui.teamStatsPlayerChart', { player: playerName.value })
-      : playerName.value)
+  ? playerName.value
   : showDifference.value ? t('ui.teamStatsDifference') :
     t(props.mode === 'players' ? 'ui.teamPlayerChartTitle' : 'ui.teamStatsTeamChart'));
 const hasResults = computed(() => (data.value?.scoring.overall.played ?? 0) > 0);
@@ -113,13 +109,13 @@ watch(() => [props.teamId, props.seasonId, props.player?.playerId, props.scope] 
   playerBusy.value = Boolean(season && id);
   playerFailed.value = false;
   playerSeries.value = [];
-  playerMetric.value = undefined;
+  playerMetrics.value = [];
   if (!season || !id) return;
   try {
     const result = await gamesApi.teamResults(team, season, id, scope);
     if (valid) {
       playerSeries.value = result.playerSeries ?? [];
-      playerMetric.value = result.playerMetric;
+      playerMetrics.value = result.playerMetrics ?? [];
     }
   } catch {
     if (valid) playerFailed.value = true;
@@ -130,7 +126,13 @@ watch(() => [props.teamId, props.seasonId, props.player?.playerId, props.scope] 
 
 const sets = computed(() => {
   if (props.player) {
-    return [{ key: 'player', color: seriesColors.player, name: chartTitle.value, values: playerSeries.value.map((g) => g.value) }];
+    const colors = ['#405aa6', '#20745c', '#b05215', '#a3355b', '#7652a2', '#407d88'];
+    return playerMetrics.value.map((metric, index) => ({
+      key: metric.code, unit: metric.unit,
+      name: te('ui.chartMetric_' + metric.code) ? t('ui.chartMetric_' + metric.code) : metric.label,
+      color: colors[index] ?? `hsl(${Math.round(index * 137.508) % 360}, 55%, 42%)`,
+      values: playerSeries.value.map((game) => game.measurements[metric.code] ?? null),
+    }));
   }
   const games = data.value?.series ?? [];
   if (showDifference.value) {
@@ -174,6 +176,7 @@ const hasValues = computed(() => sets.value.some((line) => line.values.some((v) 
         <p>{{ t(emptyMessage) }}</p>
       </div>
       <GameTrendChart v-else :key="(showDifference ? 'bars:' : 'lines:') + dates.join(',')" :title="chartTitle" :dates="dates" :series="sets"
+        :opponents="player ? playerSeries.map((game) => game.opponent ?? '') : undefined"
         :loss-color="showDifference ? seriesColors.against : undefined" />
     </div>
 

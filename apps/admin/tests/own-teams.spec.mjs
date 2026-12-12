@@ -59,6 +59,7 @@ test('the team row opens its titled detail and team and club branding are edited
       });
     }
     if (path === '/api/v1/sport-types') return respond({ items: [{ id: 'basketball', code: 'basketball' }] });
+    if (path === '/api/v1/admin/federations') return respond({ items: [] });
     if (path === '/api/v1/age-groups') return respond({ items: [group] });
     if (path === '/api/v1/admin/games') return respond({ items: [game] });
     if (path === '/api/v1/admin/games/game') return respond(game);

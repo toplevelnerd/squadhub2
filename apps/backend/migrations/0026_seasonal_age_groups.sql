@@ -12,7 +12,7 @@ LANGUAGE sql STABLE AS $$
   FROM age_groups a LEFT JOIN federation_age_group_rules r
     ON r.age_group_id=a.id AND r.federation_id=a.federation_id
     AND daterange(r.valid_from,r.valid_to,'[)') @> as_of
-  WHERE a.id=group_id AND (a.available_from IS NULL OR a.available_from<=as_of)
+  WHERE as_of IS NOT NULL AND a.id=group_id AND (a.available_from IS NULL OR a.available_from<=as_of)
 $$;
 
 CREATE OR REPLACE FUNCTION guard_active_age_group_assignment() RETURNS trigger LANGUAGE plpgsql AS $$

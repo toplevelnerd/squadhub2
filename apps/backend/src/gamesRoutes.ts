@@ -94,7 +94,8 @@ const competitionInput = z.strictObject({
   name: z.string().trim().min(1).max(200),
   kind: z.enum(['league', 'cup', 'tournament', 'friendly']),
 });
-const createCompetitionInput = competitionInput.extend({ clubId: uuid.optional() });
+const createCompetitionInput = competitionInput.extend({ clubId: uuid.optional() })
+  .refine(c => !c.clubId || c.federationId, { path: ['federationId'], message: 'Select the federation for the club competition' });
 const catalogFilter = z.object({ seasonId: uuid.optional(), clubId: uuid.optional(), federationId: uuid.optional() });
 const competitionUpdateInput = competitionInput.omit({ sportTypeId: true });
 

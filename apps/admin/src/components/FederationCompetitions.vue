@@ -12,6 +12,7 @@ const kind = ref<Competition['kind']>('league');
 const shared = ref(false);
 const busy = ref(false);
 const error = ref('');
+const revision = ref(0);
 async function load() {
   const { items: rows } = await gamesApi.listCompetitions(undefined, props.clubId, props.federationId);
   items.value = [...new Map(rows.map((row) => [row.id, row])).values()];
@@ -21,7 +22,7 @@ async function change(action: () => Promise<unknown>) {
   busy.value = true;
   error.value = '';
   try { await action(); await load(); }
-  catch (cause) { error.value = cause instanceof Error ? cause.message : t('ui.actionFailed'); }
+  catch (cause) { revision.value++; error.value = cause instanceof Error ? cause.message : t('ui.actionFailed'); }
   finally { busy.value = false; }
 }
 function create() {
@@ -38,7 +39,7 @@ watch(() => [props.clubId, props.federationId], () => void change(async () => {}
 <template>
   <p v-if="error" role="alert" class="notice danger">{{ error }}</p>
   <IonList class="records-list">
-    <IonItem v-for="item in items" :key="item.id">
+    <IonItem v-for="item in items" :key="item.id + revision">
       <IonCheckbox :checked="item.selected" :disabled="busy || !canManage" justify="space-between"
         @ionChange="change(() => gamesApi.selectCompetition(item.id, clubId, $event.detail.checked))">
         {{ item.name }} <small>{{ t(item.ownerClubId ? 'ui.privateCompetition' : 'ui.federationPreset') }}</small>

@@ -42,7 +42,7 @@ const summary = computed(() => [
   matchOptions.value.find((option) => option.value === matchSelection.value)?.label,
 ].filter(Boolean).join(' · '));
 
-watch(() => [props.seasonId, props.sportCode, props.teamEditions !== undefined] as const,
+watch(() => [props.seasonId, props.sportCode, props.teamEditions !== undefined, props.clubId] as const,
   async ([seasonId, sportCode, teamScoped], _old, onCleanup) => {
     let current = true;
     onCleanup(() => { current = false; });
@@ -60,7 +60,7 @@ watch(() => [props.seasonId, props.sportCode, props.teamEditions !== undefined] 
     }
   }, { immediate: true });
 
-watch(() => [scope.value.competitionSeasonId, props.teamEditions !== undefined] as const,
+watch(() => [scope.value.competitionSeasonId, props.teamEditions !== undefined, props.clubId] as const,
   async ([id, teamScoped], _old, onCleanup) => {
     let current = true;
     onCleanup(() => { current = false; });

@@ -245,8 +245,9 @@ export function createCatalogMutationService(pool: Pool): CatalogMutationService
           const old = period.rows[0];
           const next = await client.query('SELECT min(valid_from)::text AS start FROM federation_age_group_rules ' +
             'WHERE federation_id=$1 AND age_group_id=$2 AND valid_from>$3', [base.federationId,id,start]);
-          const active = input.isActive ?? (await client.query('SELECT is_active FROM effective_age_group($1,$2)', [id,start])).rows[0]?.is_active;
-          if (active === undefined) throw new AgeGroupRuleError('AGE_GROUP_SEASON_REQUIRED');
+          const effective = (await client.query('SELECT is_active FROM effective_age_group($1,$2)', [id,start])).rows[0];
+          if (!effective) throw new AgeGroupRuleError('AGE_GROUP_SEASON_REQUIRED');
+          const active = input.isActive ?? effective.is_active;
           if (old?.valid_from === start) {
             await client.query('UPDATE federation_age_group_rules SET label_override=$4,min_age_override=$5,max_age_override=$6,' +
               'gender_category_override=$7,active_override=$8 WHERE federation_id=$1 AND age_group_id=$2 AND valid_from=$3',

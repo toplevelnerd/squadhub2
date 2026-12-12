@@ -96,9 +96,23 @@ test('the team row opens its titled detail and team and club branding are edited
   await expect(page.locator('.team-profile-name')).toHaveText(team.name);
   const navbarTitle = workspaceHeader.getByRole('heading', { name: team.name, level: 1 });
   await expect(navbarTitle).toHaveCount(0);
+  const edit = workspaceHeader.getByRole('button', { name: 'Team bearbeiten', exact: true });
+  async function expectEditAtRight() {
+    const toolbar = await workspaceHeader.locator('ion-toolbar.detail-toolbar').boundingBox();
+    const button = await edit.boundingBox();
+    const inset = toolbar.x + toolbar.width - button.x - button.width;
+    expect(inset).toBeGreaterThanOrEqual(0);
+    expect(inset).toBeLessThan(32);
+  }
+  const desktop = page.viewportSize();
+  await expectEditAtRight();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expectEditAtRight();
+  await page.setViewportSize(desktop);
   const content = page.locator('.workspace-content');
   await content.evaluate(async (el) => { const scroller = await el.getScrollElement(); scroller.scrollTop = scroller.scrollHeight; });
   await expect(navbarTitle).toBeVisible();
+  await expectEditAtRight();
   const pinned = await page.locator('.team-detail-tabs').boundingBox();
   const nav = await workspaceHeader.boundingBox();
   expect(Math.abs(pinned.y - nav.y - nav.height)).toBeLessThan(3);
@@ -224,6 +238,13 @@ test('the team row opens its titled detail and team and club branding are edited
   await page.locator('main ion-item').filter({ hasText: 'Feldkirch MU16' }).click();
   const opponentEditor = page.locator('ion-modal.opponent-fullscreen-editor');
   await expect(opponentEditor.getByRole('heading', { name: 'Feldkirch MU16', level: 1 })).toBeVisible();
+  const opponentLogo = opponentEditor.getByRole('img', { name: 'Logo', exact: true });
+  await expect(opponentLogo).toHaveAttribute('src', clubLogo);
+  await expect(opponentEditor.getByText('Logo', { exact: true })).toHaveCount(0);
+  const imageBox = await opponentLogo.boundingBox();
+  const formBox = await opponentEditor.locator('form').boundingBox();
+  expect(imageBox.width).toBeGreaterThan(80);
+  expect(Math.abs(imageBox.x + imageBox.width / 2 - formBox.x - formBox.width / 2)).toBeLessThan(2);
   await opponentEditor.getByRole('button', { name: 'Team bearbeiten', exact: true }).click();
   await expect(opponentEditor.getByRole('button', { name: 'Speichern', exact: true })).toBeVisible();
   await opponentEditor.getByRole('button', { name: 'Zurück', exact: true }).click();

@@ -18,11 +18,13 @@ const emit = defineEmits<{ back: []; edit: [] }>();
     <div class="detail-title">
       <slot name="leading" />
       <h1 v-if="!hideTitle" :title="title">{{ title }}</h1>
+    </div>
+    <IonButtons v-if="editLabel || $slots.actions" slot="end">
+      <slot name="actions" />
       <IonButton v-if="editLabel" fill="clear" :aria-label="editLabel" :disabled="disabled" @click="emit('edit')">
         <IonIcon slot="icon-only" :icon="pencilOutline" aria-hidden="true" />
       </IonButton>
-    </div>
-    <IonButtons v-if="$slots.actions" slot="end"><slot name="actions" /></IonButtons>
+    </IonButtons>
   </IonToolbar>
 </template>
 
@@ -34,7 +36,6 @@ const emit = defineEmits<{ back: []; edit: [] }>();
   font-size: 1rem; font-weight: 750; line-height: 1.25; letter-spacing: -.02em;
 }
 .detail-toolbar ion-button { --color: var(--sh-orange-ink); min-width: 44px; min-height: 44px; }
-.detail-title ion-button { flex: none; margin: 0; }
 .detail-toolbar ion-button ion-icon { font-size: 20px; }
 @media (max-width: 599px) {
   .detail-toolbar { --min-height: 54px; --padding-start: 2px; --padding-end: 7px; }

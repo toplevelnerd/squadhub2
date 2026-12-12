@@ -4,7 +4,7 @@ import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { gameStatsApi, type StatsBoard, type StatValue } from '../services/gameStatsApi.js';
 
-const props = defineProps<{ gameId: string; teams: { id: string; name: string }[] }>();
+const props = defineProps<{ editable: boolean; gameId: string; teams: { id: string; name: string }[] }>();
 const { t } = useI18n({ useScope: 'global' });
 const teamId = ref(props.teams[0]?.id ?? '');
 const board = ref<StatsBoard | null>(null);
@@ -73,7 +73,7 @@ async function load() {
   }
 }
 async function save() {
-  if (saving.value || !board.value || !teamId.value) return;
+  if (!props.editable || saving.value || !board.value || !teamId.value) return;
   const values = changes.value;
   if (!values.length) return;
   if (values.some((v) => v.value !== null && !Number.isFinite(v.value))) {
@@ -120,7 +120,7 @@ watch(teamId, () => void load(), { immediate: true });
     <IonSpinner v-if="loading" />
     <form v-else-if="board" @submit.prevent="save">
       <h3>{{ t('ui.statScope_player') }}</h3>
-      <p>{{ t('ui.statBlankHint') }}</p>
+      <p v-if="editable">{{ t('ui.statBlankHint') }}</p>
       <p v-if="!players.length" class="empty">{{ t('ui.noPlayers') }}</p>
       <p v-else-if="!playerMetrics.length" class="empty">{{ t('ui.noStatFields') }}</p>
       <div v-else class="stat-scroll" role="region" :aria-label="t('ui.gameStatistics')" tabindex="0">
@@ -140,7 +140,7 @@ watch(teamId, () => void load(), { immediate: true });
             <tr v-for="player in players" :key="player.id">
               <th scope="row">{{ player.firstName }} {{ player.lastName }}</th>
               <td v-for="metric in playerMetrics" :key="metric.code">
-                <input v-if="metric.enabled" type="number"
+                <input v-if="editable && metric.enabled" type="number"
                   :aria-label="`${player.firstName} ${player.lastName}: ${metric.label}`"
                   :disabled="saving" :value="displayValue(player.id, metric.code)"
                   min="0" :max="metric.unit === 'percent' ? 100 : 999999999"
@@ -158,7 +158,7 @@ watch(teamId, () => void load(), { immediate: true });
         <div class="team-fields">
           <label v-for="metric in teamMetrics" :key="metric.code">
             <span>{{ metric.label }}</span>
-            <input v-if="metric.enabled" type="number" :disabled="saving"
+            <input v-if="editable && metric.enabled" type="number" :disabled="saving"
               :value="displayValue(null, metric.code)" min="0"
               :max="metric.unit === 'percent' ? 100 : 999999999"
               :step="metric.unit === 'count' ? '1' : 'any'"
@@ -168,7 +168,7 @@ watch(teamId, () => void load(), { immediate: true });
           </label>
         </div>
       </template>
-      <div class="stat-actions">
+      <div v-if="editable" class="stat-actions">
         <IonButton type="submit" :disabled="saving || !changes.length">{{ t('ui.save') }}</IonButton>
         <IonButton v-if="changes.length" type="button" fill="clear" :disabled="saving" @click="reset">
           {{ t('ui.cancel') }}

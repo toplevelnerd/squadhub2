@@ -309,21 +309,34 @@ test('the team row opens its titled detail and team and club branding are edited
   await openGame.click();
   const gameEditor = page.locator('ion-modal.game-editor');
   await expect(gameEditor.getByRole('heading', { name: 'Dornbirn Lions – Feldkirch', level: 1 })).toBeVisible();
-  await expect(gameEditor.locator('ion-header').getByRole('button')).toHaveCount(1);
+  const editGame = gameEditor.locator('ion-header ion-buttons[slot="end"]').getByRole('button', { name: 'Bearbeiten' });
+  await expect(editGame).toBeVisible();
+  await expect(gameEditor.locator('ion-input, ion-toggle, ion-textarea')).toHaveCount(0);
   await gameEditor.locator('ion-segment-button').filter({ hasText: 'Ergebnis' }).click();
-  const periods = gameEditor.locator('.score-period');
-  await expect(periods.locator('ion-label')).toHaveText(['Q1', 'Q2', 'Q3', 'Q4']);
+  await expect(gameEditor.locator('.score')).toHaveText('80 : 72');
+  await expect(gameEditor.locator('ion-input')).toHaveCount(0);
+  const periodTable = gameEditor.getByRole('table', { name: 'Ergebnis' });
+  await expect(periodTable.getByRole('columnheader')).toHaveText(['Quarter', 'Dornbirn Lions', 'Feldkirch']);
+  await expect(periodTable.locator('tbody tr').first().locator('td')).toHaveText(['20', '18']);
+  await editGame.click();
+  await expect(editGame).toHaveCount(0);
+  await gameEditor.locator('ion-segment-button').filter({ hasText: 'Ergebnis' }).click();
+  const periods = periodTable.locator('tbody tr');
+  await expect(periods.getByRole('rowheader')).toHaveText(['1', '2', '3', '4']);
   await expect(periods.locator('ion-select')).toHaveCount(0);
   const removePeriod = gameEditor.getByRole('button', { name: 'Letzte Periode entfernen' });
   await expect(removePeriod).toHaveCount(0);
   await gameEditor.getByRole('button', { name: 'Periode hinzufügen' }).click();
-  await expect(periods.last().locator('ion-label')).toHaveText('OT1');
+  await expect(periods.last().getByRole('rowheader')).toHaveText('OT1');
   await removePeriod.click();
   await expect(periods).toHaveCount(4);
   await expect(removePeriod).toHaveCount(0);
   await gameEditor.getByRole('button', { name: 'Zurück', exact: true }).click();
   await expect(gameEditor).not.toBeVisible();
   await expect(openGame).toBeVisible();
+  await openGame.click();
+  await expect(editGame).toBeVisible();
+  await expect(gameEditor.locator('ion-input')).toHaveCount(0);
 });
 
 test('club selection shows the saved logo or the club initials', async ({ page }) => {

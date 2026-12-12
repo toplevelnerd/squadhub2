@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import GameStatsPanel from './GameStatsPanel.vue';
+import GamePeriodTable from './GamePeriodTable.vue';
 import GameMatchup from './GameMatchup.vue';
 import DetailHeader from './DetailHeader.vue';
 import type { GameSection } from '../services/workspaceHistory.js';
@@ -35,6 +36,7 @@ const opponents = ref<OpponentClub[]>([]);
 const selectedSeason = ref('');
 const editing = ref<string | null>(null);
 const editorOpen = ref(false);
+const editingFields = ref(false);
 const statsGame = ref<Game | null>(null);
 const gameSection = ref<GameSection>('details');
 const visitedStats = ref(false);
@@ -45,6 +47,7 @@ function closeGame(clearHistory = true) {
   editorLoading.value = false;
   const notify = clearHistory && editorOpen.value && props.gameId;
   editorOpen.value = false;
+  editingFields.value = false;
   if (notify) emit('select-game', null);
 }
 const editableStatTeams = computed(() => statsGame.value ? statTeams(statsGame.value) : []);
@@ -141,15 +144,18 @@ function periodKind(number: number): Period['kind'] {
   if (rule?.mode === 'sets_won') return 'set';
   return rule && number > rule.regularCount ? 'overtime' : 'regular';
 }
-function periodLabel(number: number, compact = false) {
-  const rule = format.value;
-  if (rule?.mode === 'sets_won') return compact ? 'S' + number : t('ui.set') + ' ' + number;
-  if (rule && number > rule.regularCount) {
-    const extra = number - rule.regularCount;
-    return compact ? 'OT' + extra : t('ui.overtime') + ' ' + extra;
-  }
-  if (compact && rule) return ({ quarter: 'Q', half: 'H', third: 'P', period: 'P' })[rule.unit] + number;
-  return t('ui.period_' + (rule?.unit ?? 'period')) + ' ' + number;
+const periodRows = computed(() => Array.from({ length: rowCount.value }, (_, index) => ({
+  number: index + 1, homeScore: scores.value[index]?.homeScore ?? null, awayScore: scores.value[index]?.awayScore ?? null,
+})));
+function participantName(side: 'home' | 'away') {
+  const id = side === 'home' ? homeSelection.value : awaySelection.value;
+  const game = statsGame.value;
+  const team = side === 'home' ? game?.homeTeam : game?.awayTeam;
+  const opponent = side === 'home' ? game?.homeOpponentTeamId : game?.awayOpponentTeamId;
+  if (id && id === (opponent ? 'opponent:' + opponent : team?.id) && team) return team.name;
+  return entries.value.find(entry => entry.teamId === id)?.teamName
+    ?? opponentOptions.value.find(option => option.id === id)?.label
+    ?? t(side === 'home' ? 'ui.homeTeam' : 'ui.awayTeam');
 }
 function periodTotal(side: keyof PeriodInput) {
   const other = side === 'homeScore' ? 'awayScore' : 'homeScore';
@@ -237,8 +243,10 @@ function chooseEdition(value: unknown) {
   // Editions in this editor belong to one sport. Use the newly selected edition's rule.
   draft.resultFormat = editions.value.find(edition => edition.competitionSeasonId === id)?.resultFormat ?? null;
 }
-watch(() => [draft.competitionSeasonId, props.clubId], () => void loadEntries(), { flush: 'sync' });
-watch(() => [draft.competitionSeasonId, editorOpen.value] as const, async ([id, open], _old, onCleanup) => {
+watch(() => [draft.competitionSeasonId, props.clubId, editingFields.value], () => {
+  if (editingFields.value) void loadEntries();
+}, { flush: 'post' });
+watch(() => [draft.competitionSeasonId, editorOpen.value && editingFields.value] as const, async ([id, open], _old, onCleanup) => {
   let current = true;
   onCleanup(() => { current = false; });
   gamePhases.value = [];
@@ -279,10 +287,11 @@ function newGame() {
   visitedStats.value = false;
   gameSection.value = 'details';
   resetDraft();
+  editingFields.value = true;
   editorOpen.value = true;
 }
-async function editGame(id: string, section: GameSection) {
-  if (!canEdit.value) return;
+async function openGame(id: string, section: GameSection) {
+  editingFields.value = false;
   const request = ++editorRequest;
   editorLoading.value = true;
   try {
@@ -293,21 +302,6 @@ async function editGame(id: string, section: GameSection) {
     visitedStats.value = false;
     gameSection.value = 'details';
     selectGameSection(section);
-    Object.assign(draft, {
-      competitionSeasonId: details.competitionSeasonId,
-      phaseId: details.phaseId ?? null,
-      homeTeamId: details.homeTeam.id, awayTeamId: details.awayTeam.id,
-      homeOpponentTeamId: details.homeOpponentTeamId, awayOpponentTeamId: details.awayOpponentTeamId,
-      startsAt: details.startsAt, venue: details.venue,
-      status: details.status, homeScore: details.homeScore,
-      awayScore: details.awayScore, wentOvertime: details.wentOvertime,
-      notes: details.notes, published: details.published,
-      resultFormat: details.resultFormat ?? null, periods: details.periods ?? [],
-    } satisfies GameDraft);
-    scores.value = (details.periods ?? []).map(({ homeScore, awayScore }) => ({ homeScore, awayScore }));
-    const d = new Date(details.startsAt);
-    const timezoneOffset = d.getTimezoneOffset() * 60_000;
-    localDate.value = new Date(d.getTime() - timezoneOffset).toISOString().slice(0, 16);
     editorOpen.value = true;
   } catch (cause) {
     if (request === editorRequest) error.value = cause instanceof Error ? cause.message : t('ui.gameLoadFailed');
@@ -315,9 +309,29 @@ async function editGame(id: string, section: GameSection) {
     if (request === editorRequest) editorLoading.value = false;
   }
 }
+function startEditing() {
+  const details = statsGame.value;
+  if (!details || !canEdit.value) return;
+  Object.assign(draft, {
+    competitionSeasonId: details.competitionSeasonId,
+    phaseId: details.phaseId ?? null,
+    homeTeamId: details.homeTeam.id, awayTeamId: details.awayTeam.id,
+    homeOpponentTeamId: details.homeOpponentTeamId, awayOpponentTeamId: details.awayOpponentTeamId,
+    startsAt: details.startsAt, venue: details.venue,
+    status: details.status, homeScore: details.homeScore,
+    awayScore: details.awayScore, wentOvertime: details.wentOvertime,
+    notes: details.notes, published: details.published,
+    resultFormat: details.resultFormat ?? null, periods: details.periods ?? [],
+  } satisfies GameDraft);
+  scores.value = (details.periods ?? []).map(({ homeScore, awayScore }) => ({ homeScore, awayScore }));
+  const d = new Date(details.startsAt);
+  const timezoneOffset = d.getTimezoneOffset() * 60_000;
+  localDate.value = new Date(d.getTime() - timezoneOffset).toISOString().slice(0, 16);
+  editingFields.value = true;
+}
 watch(() => props.gameId, (id) => {
   if (!id) { closeGame(false); return; }
-  void editGame(id, props.openedGameSection);
+  void openGame(id, props.openedGameSection);
 }, { immediate: true });
 watch(() => props.openedGameSection, (section) => {
   if (props.gameId === editing.value) selectGameSection(section);
@@ -393,10 +407,10 @@ async function deleteGame() {
       <IonCardHeader>
         <GameMatchup :game="game" />
       </IonCardHeader>
-      <IonCardContent v-if="game.phaseName || game.venue || canEdit">
+      <IonCardContent>
         <p v-if="game.phaseName">{{ game.phaseName }}</p>
         <p v-if="game.venue">{{ game.venue }}</p>
-        <IonButton v-if="canEdit" expand="block" fill="outline" @click="emit('select-game', game.id, 'details')">
+        <IonButton expand="block" fill="outline" @click="emit('select-game', game.id, 'details')">
           {{ t('ui.open') }}
         </IonButton>
       </IonCardContent>
@@ -406,7 +420,8 @@ async function deleteGame() {
       @didDismiss="closeGame(); statsGame = null; visitedStats = false">
       <IonHeader>
         <DetailHeader :title="statsGame ? statsGame.homeTeam.name + ' – ' + statsGame.awayTeam.name : t('ui.gameSchedule')"
-          :disabled="saving" @back="closeGame()" />
+          :edit-label="statsGame && canEdit && !editingFields ? t('ui.edit') : undefined"
+          :disabled="saving" @back="closeGame()" @edit="startEditing" />
       </IonHeader>
       <IonContent class="ion-padding">
         <p v-if="error" class="notice danger" role="alert">{{ error }}</p>
@@ -418,8 +433,23 @@ async function deleteGame() {
           </IonSegmentButton>
         </IonSegment>
         <GameStatsPanel v-if="statsGame && visitedStats" v-show="gameSection === 'statistics'"
-          :key="statsGame.id" :game-id="statsGame.id" :teams="editableStatTeams" />
-        <template v-if="gameSection !== 'statistics'">
+          :key="statsGame.id" :game-id="statsGame.id" :teams="editableStatTeams" :editable="editingFields && canEdit" />
+        <template v-if="statsGame && !editingFields && gameSection !== 'statistics'">
+          <GameMatchup :game="statsGame" class="game-summary" :hide-periods="gameSection === 'result'" />
+          <GamePeriodTable v-if="gameSection === 'result' && statsGame.periods?.length"
+            :rows="statsGame.periods" :format="statsGame.resultFormat"
+            :home="statsGame.homeTeam.name" :away="statsGame.awayTeam.name" />
+          <IonList>
+            <IonItem><IonLabel>{{ t('ui.status') }}</IonLabel><IonNote slot="end">{{ statusLabels[statsGame.status] }}</IonNote></IonItem>
+            <template v-if="gameSection === 'details'">
+              <IonItem v-if="statsGame.phaseName"><IonLabel>{{ t('ui.phase') }}</IonLabel><IonNote slot="end">{{ statsGame.phaseName }}</IonNote></IonItem>
+              <IonItem v-if="statsGame.venue"><IonLabel>{{ t('ui.venue') }}</IonLabel><IonNote slot="end">{{ statsGame.venue }}</IonNote></IonItem>
+              <IonItem v-if="statsGame.notes"><IonLabel class="ion-text-wrap"><h3>{{ t('ui.notes') }}</h3><p>{{ statsGame.notes }}</p></IonLabel></IonItem>
+              <IonItem><IonLabel>{{ t(statsGame.published ? 'ui.publicVisible' : 'ui.private') }}</IonLabel></IonItem>
+            </template>
+          </IonList>
+        </template>
+        <template v-if="editingFields && gameSection !== 'statistics'">
         <IonList v-if="!editing || gameSection === 'details'">
           <IonItem>
             <IonSelect :label="t('ui.competitionSeason')" label-placement="stacked"
@@ -492,15 +522,8 @@ async function deleteGame() {
             </IonItem>
             <template v-if="format">
               <IonNote>{{ t('ui.periodTotals') }}</IonNote>
-              <IonItem v-for="number in rowCount" :key="number" class="score-period">
-                <IonLabel :title="periodLabel(number)">{{ periodLabel(number, true) }}</IonLabel>
-                <IonInput type="number" min="0" :label="t('ui.home') + ' ' + number"
-                  :value="scores[number - 1]?.homeScore ?? null"
-                  @ionInput="editPeriod(number, 'homeScore', $event.detail.value)" />
-                <IonInput type="number" min="0" :label="t('ui.away') + ' ' + number"
-                  :value="scores[number - 1]?.awayScore ?? null"
-                  @ionInput="editPeriod(number, 'awayScore', $event.detail.value)" />
-              </IonItem>
+              <GamePeriodTable editable :format="format" :rows="periodRows" :home="participantName('home')"
+                :away="participantName('away')" @change="editPeriod" />
               <IonButton v-if="canAddPeriod" fill="outline" size="small" @click="ensureRows(rowCount + 1)">
                 {{ t(format.mode === 'sets_won' ? 'ui.addSet' : 'ui.addPeriod') }}
               </IonButton>
@@ -536,6 +559,7 @@ async function deleteGame() {
 </template>
 
 <style scoped>
+.game-summary { margin-block: 1rem; }
 .games-toolbar { display: flex; align-items: center; justify-content: space-between;
   flex-wrap: wrap; gap: 12px; }
 .games-toolbar ion-select { min-width: 180px; flex: 1; max-width: 340px; }

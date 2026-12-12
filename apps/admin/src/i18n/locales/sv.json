@@ -305,6 +305,7 @@
     "homeScore": "Hemmapoäng",
     "awayScore": "Bortapoäng",
     "overtime": "Förlängning",
+    "quarterHeader": "Period",
     "period_quarter": "Kvart",
     "period_half": "Halvlek",
     "period_third": "Period",

@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n';
 import type { Game, Period } from '../services/gamesApi.js';
 import ClubListLogo from './ClubListLogo.vue';
 
-const props = defineProps<{ game: Game }>();
+const props = defineProps<{ game: Game; hidePeriods?: boolean }>();
 const isLive = computed(() => props.game.status === 'in_progress');
 const hasScore = computed(() => props.game.homeScore != null && props.game.awayScore != null);
 const { d, t } = useI18n({ useScope: 'global' });
@@ -35,7 +35,7 @@ function periodLabel(period: Period) {
       <span v-if="isLive" class="live-label">LIVE</span>
       <strong v-if="hasScore" class="score">{{ game.homeScore }} : {{ game.awayScore }}</strong>
     </div>
-    <ul v-if="game.periods?.length" class="periods">
+    <ul v-if="!hidePeriods && game.periods?.length" class="periods">
       <li v-for="period in game.periods" :key="period.number" :aria-label="periodLabel(period) + ' ' + period.homeScore + ':' + period.awayScore">
         <span>{{ period.homeScore }}</span><span>:</span><span>{{ period.awayScore }}</span>
       </li>

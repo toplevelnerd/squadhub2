@@ -140,10 +140,14 @@ function periodKind(number: number): Period['kind'] {
   if (rule?.mode === 'sets_won') return 'set';
   return rule && number > rule.regularCount ? 'overtime' : 'regular';
 }
-function periodLabel(number: number) {
+function periodLabel(number: number, compact = false) {
   const rule = format.value;
   if (rule?.mode === 'sets_won') return t('ui.set') + ' ' + number;
-  if (rule && number > rule.regularCount) return t('ui.overtime') + ' ' + (number - rule.regularCount);
+  if (rule && number > rule.regularCount) {
+    const extra = number - rule.regularCount;
+    return compact ? 'OT' + extra : t('ui.overtime') + ' ' + extra;
+  }
+  if (compact && rule) return ({ quarter: 'QT', half: 'HT', third: 'P', period: 'P' })[rule.unit] + number;
   return t('ui.period_' + (rule?.unit ?? 'period')) + ' ' + number;
 }
 function periodTotal(side: keyof PeriodInput) {
@@ -497,7 +501,7 @@ async function deleteGame() {
             <template v-if="format">
               <IonNote>{{ t('ui.periodTotals') }}</IonNote>
               <IonItem v-for="number in rowCount" :key="number" class="score-period">
-                <IonLabel>{{ periodLabel(number) }}</IonLabel>
+                <IonLabel :title="periodLabel(number)">{{ periodLabel(number, true) }}</IonLabel>
                 <IonInput type="number" min="0" :label="t('ui.home') + ' ' + number"
                   :value="scores[number - 1]?.homeScore ?? null"
                   @ionInput="editPeriod(number, 'homeScore', $event.detail.value)" />

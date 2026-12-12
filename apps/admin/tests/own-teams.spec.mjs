@@ -281,12 +281,12 @@ test('the team row opens its titled detail and team and club branding are edited
   await expect(gameEditor.locator('ion-header').getByRole('button')).toHaveCount(1);
   await gameEditor.locator('ion-segment-button').getByText('Ergebnis', { exact: true }).click();
   const periods = gameEditor.locator('.score-period');
-  await expect(periods.locator('ion-label')).toHaveText(['Viertel 1', 'Viertel 2', 'Viertel 3', 'Viertel 4']);
+  await expect(periods.locator('ion-label')).toHaveText(['QT1', 'QT2', 'QT3', 'QT4']);
   await expect(periods.locator('ion-select')).toHaveCount(0);
   const removePeriod = gameEditor.getByRole('button', { name: 'Letzte Periode entfernen' });
   await expect(removePeriod).toHaveCount(0);
   await gameEditor.getByRole('button', { name: 'Periode hinzufügen' }).click();
-  await expect(periods.last().locator('ion-label')).toHaveText('Verlängerung 1');
+  await expect(periods.last().locator('ion-label')).toHaveText('OT1');
   await removePeriod.click();
   await expect(periods).toHaveCount(4);
   await expect(removePeriod).toHaveCount(0);

@@ -130,6 +130,7 @@ test('the team row opens its titled detail and team and club branding are edited
   const panel = page.locator('.team-tab-panel');
   const matchup = panel.locator('header.matchup');
   await expect(matchup.getByText('Jugendliga', { exact: true })).toBeVisible();
+  await expect(matchup.locator('.season')).toHaveText(game.seasonLabel);
   const sides = matchup.locator('.team');
   await expect(sides.first().getByText('Dornbirn Lions', { exact: true })).toBeVisible();
   await expect(sides.first().locator('img')).toHaveAttribute('src', clubLogo);
@@ -282,7 +283,10 @@ test('the team row opens its titled detail and team and club branding are edited
   await expect(opponentEditor).not.toBeVisible();
 
   await page.getByText('Spiele', { exact: true }).click();
-  await page.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
+  const gameCard = page.locator('ion-card').filter({ has: page.locator('.matchup') });
+  await expect(gameCard.getByRole('button')).toHaveCount(1);
+  const openGame = gameCard.getByRole('button', { name: 'Öffnen', exact: true });
+  await openGame.click();
   const gameEditor = page.locator('ion-modal.game-editor');
   await expect(gameEditor.getByRole('heading', { name: 'Dornbirn Lions – Feldkirch', level: 1 })).toBeVisible();
   await expect(gameEditor.locator('ion-header').getByRole('button')).toHaveCount(1);
@@ -299,7 +303,7 @@ test('the team row opens its titled detail and team and club branding are edited
   await expect(removePeriod).toHaveCount(0);
   await gameEditor.getByRole('button', { name: 'Zurück', exact: true }).click();
   await expect(gameEditor).not.toBeVisible();
-  await expect(page.getByRole('button', { name: 'Bearbeiten', exact: true })).toBeVisible();
+  await expect(openGame).toBeVisible();
 });
 
 test('club selection shows the saved logo or the club initials', async ({ page }) => {

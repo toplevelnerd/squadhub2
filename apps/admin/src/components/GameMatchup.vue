@@ -9,7 +9,10 @@ const { d } = useI18n({ useScope: 'global' });
 
 <template>
   <header class="matchup">
-    <p class="league">{{ game.competitionName }}</p>
+    <div class="game-meta">
+      <span class="league" :title="game.competitionName">{{ game.competitionName }}</span>
+      <span class="season">{{ game.seasonLabel }}</span>
+    </div>
     <h3 class="teams">
       <span v-for="side in (['homeTeam', 'awayTeam'] as const)" :key="side" class="team">
         <ClubListLogo :name="game[side].name" :logo-url="game[side].logoUrl" />
@@ -22,7 +25,9 @@ const { d } = useI18n({ useScope: 'global' });
 
 <style scoped>
 .matchup { display: grid; gap: 0.75rem; color: var(--ion-text-color); }
-.league { margin: 0; text-align: start; font-weight: 600; }
+.game-meta { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 0.75rem; }
+.league { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.season { text-align: end; }
 .teams {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

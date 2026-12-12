@@ -9,7 +9,7 @@ const openAssignment = (page) => page.getByRole('button', { name: 'Spieler zum S
 const save = (page) => playerEditor(page).getByRole('button', { name: 'Spieler speichern', exact: true });
 const editProfile = (page) => playerEditor(page).getByRole('button', { name: 'Spieler bearbeiten', exact: true });
 
-async function setup(page, { failAssignment = false, role = 'manager', empty = false, failAgeRules = false, tab = 'players' } = {}) {
+async function setup(page, { failAssignment = false, role = 'manager', empty = false, failAgeRules = false, tab = 'players', gameScores = [[66, 52]] } = {}) {
   const players = [profile('existing'), profile('candidate', 'Ben')];
   const roster = empty ? [] : [{ playerId: 'existing', firstName: 'Anna', lastName: 'Muster',
     jerseyNumber: 7, position: 'Guard', portraitUrl: null, primary: false }];
@@ -50,7 +50,9 @@ async function setup(page, { failAssignment = false, role = 'manager', empty = f
         scoring: { overall: win, win, loss: emptyScore, draw: emptyScore },
         streaks: { current: null, longest: { win: win.played, loss: 0, draw: 0 } },
         recent: [],
-        series: hasResults ? [{ scored: 66, conceded: 52, startsAt: '2026-12-10T18:00:00Z' }] : [],
+        series: hasResults ? gameScores.map(([scored, conceded], i) => ({
+          gameId: String(i), scored, conceded, startsAt: '2026-12-' + (10 + i) + 'T18:00:00Z',
+        })) : [],
       });
     }
     if (url.pathname.endsWith('/player-statistics')) {
@@ -118,6 +120,33 @@ test('the mobile team chart keeps its card when a filter has no played games', a
   await expect(chart.getByText('In dieser Saison gibt es noch keine gespielten Resultate.')).toBeVisible();
   await expect(graph).toHaveCount(0);
   expect((await chart.boundingBox()).height).toBeGreaterThanOrEqual(224);
+});
+
+test('team chart cycles on swipe and shows signed win and loss margins', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  await setup(page, { tab: 'dashboard', gameScores: [[80, 72], [72, 80], [75, 75]] });
+  const chart = page.locator('.stats-chart');
+  async function swipe() {
+    await chart.evaluate((target) => {
+      const start = new Touch({ identifier: 0, target, clientX: 250, clientY: 100 });
+      const end = new Touch({ identifier: 0, target, clientX: 100, clientY: 105 });
+      target.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, touches: [start] }));
+      target.dispatchEvent(new TouchEvent('touchend', { bubbles: true, changedTouches: [end] }));
+    });
+  }
+  await swipe();
+  const bars = chart.getByRole('img', { name: 'Punktedifferenz pro Spiel' });
+  const win = bars.locator('svg path[fill="#34846a"]').first();
+  const loss = bars.locator('svg path[fill="#cd5b68"]').first();
+  await win.click();
+  await expect(bars.getByText('+8', { exact: true })).toBeVisible();
+  await loss.click();
+  await expect(bars.getByText('-8', { exact: true })).toBeVisible();
+  expect((await win.boundingBox()).y).toBeLessThan((await loss.boundingBox()).y);
+  await swipe();
+  await expect(chart.getByRole('img', { name: 'Spielverlauf des Teams' })).toBeVisible();
+  await chart.getByRole('button', { name: 'Vorheriges Diagramm' }).click();
+  await expect(bars).toBeVisible();
 });
 
 test('team player statistics disclose only team filters and reset them when the season changes', async ({ page }) => {

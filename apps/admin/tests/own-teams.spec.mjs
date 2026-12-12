@@ -125,7 +125,7 @@ test('the team row opens its titled detail and team and club branding are edited
     const url = new URL(request.url());
     return url.pathname === '/api/v1/admin/games' && url.searchParams.get('teamId') === team.id;
   });
-  await tabs.getByText('Spiele', { exact: true }).click();
+  await tabs.locator('ion-segment-button').filter({ hasText: 'Spiele' }).first().click();
   await teamGames;
   const panel = page.locator('.team-tab-panel');
   await expect(panel.getByText('Dornbirn Lions – Feldkirch')).toBeVisible();
@@ -279,7 +279,7 @@ test('the team row opens its titled detail and team and club branding are edited
   const gameEditor = page.locator('ion-modal.game-editor');
   await expect(gameEditor.getByRole('heading', { name: 'Dornbirn Lions – Feldkirch', level: 1 })).toBeVisible();
   await expect(gameEditor.locator('ion-header').getByRole('button')).toHaveCount(1);
-  await gameEditor.locator('ion-segment-button').getByText('Ergebnis', { exact: true }).click();
+  await gameEditor.locator('ion-segment-button').filter({ hasText: 'Ergebnis' }).click();
   const periods = gameEditor.locator('.score-period');
   await expect(periods.locator('ion-label')).toHaveText(['Q1', 'Q2', 'Q3', 'Q4']);
   await expect(periods.locator('ion-select')).toHaveCount(0);

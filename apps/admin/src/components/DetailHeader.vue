@@ -4,7 +4,7 @@ import { arrowBackOutline, pencilOutline } from 'ionicons/icons';
 import { useI18n } from 'vue-i18n';
 
 const { t } = useI18n({ useScope: 'global' });
-defineProps<{ title: string; editLabel?: string; disabled?: boolean }>();
+defineProps<{ title: string; editLabel?: string; disabled?: boolean; hideTitle?: boolean }>();
 const emit = defineEmits<{ back: []; edit: [] }>();
 </script>
 
@@ -17,7 +17,7 @@ const emit = defineEmits<{ back: []; edit: [] }>();
     </IonButtons>
     <div class="detail-title">
       <slot name="leading" />
-      <h1 :title="title">{{ title }}</h1>
+      <h1 v-if="!hideTitle" :title="title">{{ title }}</h1>
       <IonButton v-if="editLabel" fill="clear" :aria-label="editLabel" :disabled="disabled" @click="emit('edit')">
         <IonIcon slot="icon-only" :icon="pencilOutline" aria-hidden="true" />
       </IonButton>

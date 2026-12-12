@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { authenticateRequest, type AdminAuthentication } from './authorization/authService.js';
 import type { CatalogMutationService } from './services/catalogMutationService.js';
 import { mcpTool } from './mcp/tools.js';
-import { imageReference } from './imageSchema.js';
+import { imageReference, teamPhotoData } from './imageSchema.js';
 
 const uuid = z.uuid();
 const nullableText = z.string().trim().min(1).max(400).nullable();
@@ -49,6 +49,7 @@ const teamDraftSchema = z.strictObject({
   titleOverride: nullableText,
   shortNameOverride: nullableText,
   branding: brandedValue,
+  photo: teamPhotoData.optional(),
 });
 const teamSchema = teamDraftSchema.transform(({ teamName, variantCode, ...input }) => ({
   ...input,

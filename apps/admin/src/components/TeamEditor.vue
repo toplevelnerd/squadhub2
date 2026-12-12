@@ -6,6 +6,7 @@ import {
 } from '@ionic/vue';
 import { computed, reactive, ref, watch } from 'vue';
 import type { AgeGroup, Club, TeamDraft, TeamRecord } from '../services/catalogApi.js';
+import ImageCropField from './ImageCropField.vue';
 import BrandingFields from './BrandingFields.vue';
 
 const { t } = useI18n({ useScope: 'global' });
@@ -52,6 +53,7 @@ const draft = reactive<TeamDraft>({
 const name = ref('');
 const shortName = ref('');
 const readingLogo = ref(false);
+const readingPhoto = ref(false);
 
 function effectiveBranding(field: 'logo' | 'primaryColor' | 'secondaryColor') {
   const key = field === 'logo' ? 'logoUrl' : field;
@@ -74,6 +76,7 @@ watch(() => [props.isOpen, props.initial] as const, () => {
   readingLogo.value = false;
   federationId.value = props.ageGroups.find((g) => g.id === source?.ageGroupId)?.federationId ?? '';
   Object.assign(draft, {
+    photo: source?.photo ?? null,
     ageGroupId: source?.ageGroupId ?? '',
     teamName: source?.teamName ?? '',
     titlePrefix: source?.titlePrefix ?? '',
@@ -97,6 +100,7 @@ function save() {
   const enteredShortName = shortName.value.trim();
   emit('save', {
     ...draft,
+    photo: draft.photo === (props.initial?.photo ?? null) ? undefined : draft.photo,
     ...(renamed ? { teamName, titleOverride: teamName, titlePrefix: '', titleSuffix: '' } : {}),
     shortNameOverride: renamed || enteredShortName !== props.team?.shortName
       ? enteredShortName || teamName
@@ -149,10 +153,14 @@ function save() {
           @logo="setBranding('logo', $event)" @primary="setBranding('primaryColor', $event)"
           @secondary="setBranding('secondaryColor', $event)" @reset-logo="setBranding('logo')"
           @reset-primary="setBranding('primaryColor')" @reset-secondary="setBranding('secondaryColor')" />
+        <IonItem v-if="isOpen">
+          <ImageCropField kind="teamPhoto" :value="draft.photo ?? null" v-model:busy="readingPhoto"
+            :disabled="saving" @change="draft.photo = $event" />
+        </IonItem>
       </IonList>
       <IonNote v-if="!ageGroups.length">{{ t('ui.noAgeGroups') }}</IonNote>
       <IonButton expand="block" class="ion-margin-top"
-        :disabled="saving || readingLogo || !name.trim() || !draft.ageGroupId" @click="save">
+        :disabled="saving || readingLogo || readingPhoto || !name.trim() || !draft.ageGroupId" @click="save">
         {{ saving ? t('ui.saving') : t('ui.save') }}
       </IonButton>
     </IonContent>

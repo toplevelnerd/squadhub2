@@ -8,6 +8,7 @@ test('the team row opens its titled detail and team and club branding are edited
     actions: ['club.update'], teamActions: ['team.create'],
     logoUrl: '/club-logo.png', primaryColor: '#123456', secondaryColor: '#654321',
   };
+  let teamPhoto = clubLogo;
   let team = {
     id: 'team', clubId: club.id, name: 'Dornbirn Lions MU16', shortName: 'Lions MU16',
     ageGroupId: 'mu16', ageGroupLabel: 'MU16', federationName: 'Basketball Österreich',
@@ -42,6 +43,7 @@ test('the team row opens its titled detail and team and club branding are edited
       if (request.method() === 'PUT') Object.assign(club, request.postDataJSON());
       return respond(club);
     }
+    if (path === '/api/v1/admin/clubs/club/teams/team/photo') return respond({ photo: teamPhoto });
     if (path === '/api/v1/admin/clubs/club/teams') return respond({ items: [team] });
     if (path === '/api/v1/admin/teams/team/statistics-options') return respond({ items: [{
       id: 'season', label: '2026/27', startsOn: '2020-01-01', endsOn: '2100-01-01', timezone: 'Europe/Zurich',
@@ -76,6 +78,7 @@ test('the team row opens its titled detail and team and club branding are edited
       if (change.teamName === club.name) {
         return route.fulfill({ status: 409, json: { error: { code: 'TEAM_NAME_EXISTS' } } });
       }
+      if ('photo' in change) teamPhoto = change.photo;
       team = { ...team, name: change.titleOverride, shortName: change.shortNameOverride };
       return respond(team);
     }
@@ -87,8 +90,19 @@ test('the team row opens its titled detail and team and club branding are edited
   await expect(row.locator('ion-button')).toHaveCount(0);
   await row.locator('.club-mark').click();
   const workspaceHeader = page.locator('#workspace-header');
-  await expect(workspaceHeader.getByRole('heading', { name: team.name, level: 1 })).toBeVisible();
-  await expect(workspaceHeader.getByRole('heading')).toHaveCount(1);
+  const banner = page.locator('.team-banner');
+  await expect(banner).toBeVisible();
+  await expect(page.locator('.team-profile-name')).toHaveText(team.name);
+  const navbarTitle = workspaceHeader.getByRole('heading', { name: team.name, level: 1 });
+  await expect(navbarTitle).toHaveCount(0);
+  const content = page.locator('.workspace-content');
+  await content.evaluate(async (el) => { const scroller = await el.getScrollElement(); scroller.scrollTop = scroller.scrollHeight; });
+  await expect(navbarTitle).toBeVisible();
+  const pinned = await page.locator('.team-detail-tabs').boundingBox();
+  const nav = await workspaceHeader.boundingBox();
+  expect(Math.abs(pinned.y - nav.y - nav.height)).toBeLessThan(3);
+  await content.evaluate(async (el) => { (await el.getScrollElement()).scrollTop = 0; });
+  await expect(navbarTitle).toHaveCount(0);
   const tabs = page.locator('.team-detail-tabs');
   await expect(tabs.getByText('Statistik', { exact: true })).toBeVisible();
   const statistics = page.getByRole('table', { name: 'Teamstatistik', exact: true });
@@ -133,17 +147,26 @@ test('the team row opens its titled detail and team and club branding are edited
     canvas.getContext('2d').fillRect(0, 0, 1, 1);
     return canvas.toDataURL().split(',')[1];
   });
-  await editor.locator('input[type="file"]').setInputFiles({
+  await editor.locator('.image-field').filter({ has: page.getByRole('button', { name: 'Logo hochladen' }) })
+    .locator('input[type="file"]').setInputFiles({
     name: 'roar.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64'),
   });
   await expect(editor.getByRole('button', { name: 'Speichern', exact: true })).toBeDisabled();
   await editor.getByRole('button', { name: 'Ausschnitt übernehmen', exact: true }).click();
   await expect(editor.getByRole('img', { name: 'Logo' })).toHaveAttribute('src', /^data:image\/(png|webp);base64,/);
+  const photoField = editor.locator('.image-field').filter({ has: page.getByText('Mannschaftsfoto', { exact: true }) });
+  await photoField.locator('input[type="file"]').setInputFiles({
+    name: 'team.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64'),
+  });
+  await expect(editor.getByRole('button', { name: 'Speichern', exact: true })).toBeDisabled();
+  await photoField.getByRole('button', { name: 'Ausschnitt übernehmen', exact: true }).click();
+  await expect(photoField.getByRole('img')).toHaveAttribute('src', /^data:image\/webp;base64,/);
   const saved = page.waitForRequest((request) =>
     new URL(request.url()).pathname === '/api/v1/admin/teams/team' && request.method() === 'PUT');
   await editor.getByRole('button', { name: 'Speichern', exact: true }).click();
   expect((await saved).postDataJSON()).toMatchObject({
     teamName: 'Dornbirn Lions MU16 Roar', titleOverride: 'Dornbirn Lions MU16 Roar',
+    photo: expect.stringMatching(/^data:image\/webp;base64,/),
     shortNameOverride: 'Lions Roar', titlePrefix: null, titleSuffix: null,
     branding: {
       logoMode: 'override', logoUrl: expect.stringMatching(/^data:image\/(png|webp);base64,/),
@@ -152,6 +175,7 @@ test('the team row opens its titled detail and team and club branding are edited
     },
   });
   await expect(editor).not.toBeVisible();
+  await expect(banner).toHaveAttribute('src', /^data:image\/webp;base64,/);
   await expect(page.getByRole('heading', { name: 'Dornbirn Lions MU16 Roar', level: 1 })).toBeVisible();
   await workspaceHeader.getByRole('button', { name: 'Zurück', exact: true }).click();
   await page.getByRole('button', { name: 'Team', exact: true }).click();

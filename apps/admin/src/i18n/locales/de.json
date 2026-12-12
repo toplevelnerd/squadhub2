@@ -1,5 +1,9 @@
 {
   "ui": {
+    "ageSeason": "Saison",
+    "ageToday": "Heute",
+    "ageEffectiveFrom": "Gültig ab Saison {season}.",
+    "ageSelectSeason": "Wähle für die Änderung dieser Altersklasse eine Saison.",
     "playerProfileTab": "Profil",
     "playerStatTab": "Statistik",
     "playerStatScopeHint": "Erfasst in abgeschlossenen Spielen dieses Vereins. Fehlende Werte gehen nicht in den Durchschnitt ein.",
@@ -100,6 +104,9 @@
     "teams": "Teams",
     "playersRoster": "Spieler & Kader",
     "coaches": "Trainer",
+    "privateCompetition": "Vereinseigen",
+    "federationPreset": "Verbandsvorgabe",
+    "publishPreset": "Als Verbandsvorgabe veröffentlichen",
     "competitions": "Wettbewerbe",
     "games": "Spiele",
     "settings": "Einstellungen",

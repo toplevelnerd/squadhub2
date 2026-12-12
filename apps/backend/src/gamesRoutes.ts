@@ -94,6 +94,8 @@ const competitionInput = z.strictObject({
   name: z.string().trim().min(1).max(200),
   kind: z.enum(['league', 'cup', 'tournament', 'friendly']),
 });
+const createCompetitionInput = competitionInput.extend({ clubId: uuid.optional() });
+const catalogFilter = z.object({ seasonId: uuid.optional(), clubId: uuid.optional(), federationId: uuid.optional() });
 const competitionUpdateInput = competitionInput.omit({ sportTypeId: true });
 
 const seasonsQuery = z.strictObject({
@@ -128,10 +130,15 @@ export function registerGamesRoutes(app: FastifyInstance, pool: Pool, auth: Admi
     items: await reader.listPhases(uuid.parse(request.params.id)),
   }));
   app.get('/api/v1/competitions', mcpTool(
-    'list_competitions', 'List competitions, optionally filtered by season.', { query: seasonFilter },
-  ), async (request) => {
-    const { seasonId } = seasonFilter.parse(request.query);
-    return { items: await reader.listCompetitions(seasonId) };
+    'list_competitions', 'List competitions, optionally filtered by season.', { query: catalogFilter },
+  ), async (request, reply) => {
+    const { seasonId, clubId, federationId } = catalogFilter.parse(request.query);
+    if (clubId) {
+      const actor = await authenticateRequest(auth, request);
+      await requireAction(actor, 'club.read', { type: 'club', id: clubId }, auth.memberships);
+      reply.header('Cache-Control', 'private, no-store');
+    }
+    return { items: await reader.listCompetitions(seasonId, clubId, federationId) };
   });
   app.get<{ Params: { id: string } }>('/api/v1/competition-seasons/:id/entries', mcpTool(
     'list_competition_entries', 'List public team entries by competition-season UUID.',
@@ -285,11 +292,20 @@ export function registerGamesRoutes(app: FastifyInstance, pool: Pool, auth: Admi
       phaseInput.parse(request.body));
     return reply.status(201).send({ id });
   });
-  app.post('/api/v1/admin/competitions', mcpTool(
-    'create_competition', 'Create a competition.', { body: competitionInput },
+  const selectionBody = z.strictObject({ clubId: uuid, selected: z.boolean() });
+  app.put<{ Params: { id: string } }>('/api/v1/admin/competitions/:id/selection', mcpTool(
+    'select_club_competition', 'Select a competition for a club workspace.', { body: selectionBody },
   ), async (request, reply) => {
     const actor = await authenticateRequest(auth, request);
-    const id = await service.createCompetition(actor, competitionInput.parse(request.body));
+    const { clubId, selected } = selectionBody.parse(request.body);
+    const saved = await service.selectCompetition(actor, clubId, uuid.parse(request.params.id), selected);
+    return saved ? { selected } : reply.status(404).send({ error: { code: 'COMPETITION_NOT_FOUND' } });
+  });
+  app.post('/api/v1/admin/competitions', mcpTool(
+    'create_competition', 'Create a shared competition or a private club competition.', { body: createCompetitionInput },
+  ), async (request, reply) => {
+    const actor = await authenticateRequest(auth, request);
+    const id = await service.createCompetition(actor, createCompetitionInput.parse(request.body));
     return reply.status(201).send({ id });
   });
   app.put<{ Params: { id: string } }>('/api/v1/admin/competitions/:id', mcpTool(
@@ -315,11 +331,21 @@ export function registerGamesRoutes(app: FastifyInstance, pool: Pool, auth: Admi
   ] as const) {
     const path = '/' + collection + '/:id/phases';
     const adminPath = '/api/v1/admin' + path;
+    const phaseScope = z.object({ clubId: uuid.optional() });
     app.get<{ Params: { id: string } }>('/api/v1' + path, mcpTool(
-      'list_' + tool + 's', 'List configured ' + label + ' records.',
-    ), async (request) => ({
-      items: await reader.listCompetitionPhases(uuid.parse(request.params.id), target),
-    }));
+      'list_' + tool + 's', 'List configured ' + label + ' records.', { query: phaseScope },
+    ), async (request) => {
+      const id = uuid.parse(request.params.id);
+      const { clubId } = phaseScope.parse(request.query);
+      if (clubId) {
+        const actor = await authenticateRequest(auth, request);
+        await requireAction(actor, 'club.read', { type: 'club', id: clubId }, auth.memberships);
+      }
+      const visible = await pool.query('SELECT 1 FROM competitions c ' +
+        (target === 'edition' ? 'JOIN competition_seasons cs ON cs.competition_id=c.id WHERE cs.id=$1' : 'WHERE c.id=$1') +
+        ' AND (c.owner_club_id IS NULL OR c.owner_club_id=$2)', [id, clubId ?? null]);
+      return { items: visible.rowCount ? await reader.listCompetitionPhases(id, target) : [] };
+    });
     app.post<{ Params: { id: string } }>(adminPath, mcpTool(
       'create_' + tool, 'Add a named ' + label + ' (system administrator).', { body: competitionPhaseInput },
     ), async (request, reply) => {

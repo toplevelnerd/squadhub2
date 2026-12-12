@@ -11,6 +11,7 @@ test.beforeEach(async ({ page }) => {
     const url = new URL(request.url());
     const body = request.method() === 'GET' || request.method() === 'DELETE' ? {} : request.postDataJSON();
     const respond = (json, status = 200) => route.fulfill({ status, json });
+    if (url.pathname === '/api/v1/seasons') return respond({ items: [] });
     if (url.pathname === '/api/v1/admin/federations') return respond({ items: [{ id: federationId, code: 'OEBB', name: 'Basketball Österreich', day: 31, month: 12, yearBasis: 'season_start' }] });
     if (url.pathname === '/api/v1/age-groups') return respond({ items: groups });
     if (url.pathname.endsWith('/usage')) {

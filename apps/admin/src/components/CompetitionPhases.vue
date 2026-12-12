@@ -6,7 +6,7 @@ import { ApiError } from '../services/catalogApi.js';
 import { gamesApi } from '../services/gamesApi.js';
 import { competitionPhaseKinds, type CompetitionPhase, type CompetitionPhaseTarget, type PhaseKind } from '../services/statisticsScope.js';
 
-const props = defineProps<{ ownerId: string; target: CompetitionPhaseTarget; canManage: boolean }>();
+const props = defineProps<{ ownerId: string; clubId?: string; target: CompetitionPhaseTarget; canManage: boolean }>();
 const { t } = useI18n({ useScope: 'global' });
 const phases = ref<CompetitionPhase[]>([]);
 const loading = ref(false);
@@ -25,7 +25,7 @@ function describe(cause: unknown) {
 async function load() {
   loading.value = true;
   try {
-    phases.value = (await gamesApi.listCompetitionPhases(props.ownerId, props.target)).items;
+    phases.value = (await gamesApi.listCompetitionPhases(props.ownerId, props.target, props.clubId)).items;
   } catch (cause) {
     error.value = describe(cause);
   } finally {

@@ -49,6 +49,10 @@ export function createGameMutationService(pool: Pool, memberships: MembershipLoo
     );
   }
 
+  async function selectEnteredCompetition(client: PoolClient, clubId: string, editionId: string) {
+    await client.query('INSERT INTO club_competition_selections(club_id,competition_id) ' +
+      'SELECT $1,competition_id FROM competition_seasons WHERE id=$2 ON CONFLICT DO NOTHING', [clubId,editionId]);
+  }
   async function getOwningTeam(client: PoolClient, teamId: string | null,
     competitionSeasonId: string): Promise<TeamContext> {
     const result = await client.query<TeamContext>(
@@ -234,10 +238,14 @@ export function createGameMutationService(pool: Pool, memberships: MembershipLoo
         if (!result.rows[0]) return false;
         await requireAction(actor, 'game.create',
           { type: 'game', id: null, clubId: result.rows[0].club_id }, memberships);
+        const available = await client.query('SELECT 1 FROM competition_seasons s JOIN competitions c ON c.id=s.competition_id ' +
+          'WHERE s.id=$1 AND (c.owner_club_id IS NULL OR c.owner_club_id=$2)', [competitionSeasonId, result.rows[0].club_id]);
+        if (!available.rowCount) return false;
         await client.query(
           'INSERT INTO team_entries (competition_season_id,team_id) VALUES ($1,$2)' +
           ' ON CONFLICT DO NOTHING', [competitionSeasonId, teamId],
         );
+        await selectEnteredCompetition(client, result.rows[0].club_id, competitionSeasonId);
         return true;
       });
     },
@@ -248,7 +256,7 @@ export function createGameMutationService(pool: Pool, memberships: MembershipLoo
       return withTransaction(async (client) => {
         const edition = await client.query(
           'SELECT 1 FROM competition_seasons s JOIN competitions c ON c.id=s.competition_id ' +
-          'JOIN clubs owner ON owner.id=$2 AND owner.sport_type_id=c.sport_type_id WHERE s.id=$1',
+          'JOIN clubs owner ON owner.id=$2 AND owner.sport_type_id=c.sport_type_id WHERE s.id=$1 AND (c.owner_club_id IS NULL OR c.owner_club_id=$2)',
           [editionId, clubId]);
         if (!edition.rowCount) return false;
         if (kind === 'opponent') {
@@ -280,6 +288,7 @@ export function createGameMutationService(pool: Pool, memberships: MembershipLoo
               [editionId, teamId]);
           }
         }
+        if (selected) await selectEnteredCompetition(client, clubId, editionId);
         return true;
       });
     },
@@ -309,16 +318,31 @@ export function createGameMutationService(pool: Pool, memberships: MembershipLoo
       return result.rows[0].id;
     },
 
+    async selectCompetition(actor: Actor, clubId: string, id: string, selected: boolean) {
+      await requireAction(actor, 'club.update', { type: 'club', id: clubId }, memberships);
+      return withTransaction(async (client) => {
+        const available = await client.query('SELECT 1 FROM competitions c JOIN clubs b ON b.sport_type_id=c.sport_type_id ' +
+          'WHERE b.id=$1 AND c.id=$2 AND (c.owner_club_id IS NULL OR c.owner_club_id=b.id)', [clubId, id]);
+        if (!available.rowCount) return false;
+        if (selected) await client.query('INSERT INTO club_competition_selections VALUES ($1,$2) ON CONFLICT DO NOTHING', [clubId, id]);
+        else await client.query('DELETE FROM club_competition_selections WHERE club_id=$1 AND competition_id=$2', [clubId, id]);
+        return true;
+      });
+    },
     async createCompetition(actor: Actor, input: {
-      sportTypeId: string; federationId: string | null; name: string; kind: string;
+      sportTypeId: string; federationId: string | null; name: string; kind: string; clubId?: string | undefined;
     }) {
-      if (!actor.systemAdmin) throw new AuthorizationError(403, 'ACCESS_DENIED');
-      const result = await pool.query<{ id: string }>(
-        'INSERT INTO competitions (sport_type_id,federation_id,name,kind) ' +
-        'VALUES ($1,$2,$3,$4) RETURNING id',
-        [input.sportTypeId, input.federationId, input.name, input.kind],
-      );
-      return result.rows[0].id;
+      const owner = input.clubId;
+      if (owner) await requireAction(actor, 'club.update', { type: 'club', id: owner }, memberships);
+      else if (!actor.systemAdmin) throw new AuthorizationError(403, 'ACCESS_DENIED');
+      return withTransaction(async (client) => {
+        const result = await client.query<{ id: string }>(
+          'INSERT INTO competitions (sport_type_id,federation_id,name,kind,owner_club_id) VALUES ($1,$2,$3,$4,$5) RETURNING id',
+          [input.sportTypeId, input.federationId, input.name, input.kind, owner ?? null]);
+        const id = result.rows[0].id;
+        if (owner) await client.query('INSERT INTO club_competition_selections VALUES ($1,$2)', [owner,id]);
+        return id;
+      });
     },
 
     async updateCompetition(actor: Actor, id: string, input: {
@@ -351,7 +375,11 @@ export function createGameMutationService(pool: Pool, memberships: MembershipLoo
 
     async addCompetitionSeason(actor: Actor, competitionId: string,
       input: { seasonId: string; name: string | null }) {
-      if (!actor.systemAdmin) throw new AuthorizationError(403, 'ACCESS_DENIED');
+      if (!actor.systemAdmin) {
+        const row = (await pool.query<{ owner_club_id: string | null }>('SELECT owner_club_id FROM competitions WHERE id=$1', [competitionId])).rows[0];
+        if (!row?.owner_club_id) throw new AuthorizationError(403, 'ACCESS_DENIED');
+        await requireAction(actor, 'club.update', { type: 'club', id: row.owner_club_id }, memberships);
+      }
       const result = await pool.query<{ id: string }>(
         'INSERT INTO competition_seasons (competition_id,season_id,name) ' +
         'VALUES ($1,$2,$3) RETURNING id',

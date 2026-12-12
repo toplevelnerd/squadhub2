@@ -41,7 +41,7 @@ export interface AgeGroup {
   id: string; code: string; label: string; federationId: string | null; federationName: string | null;
   minAge: number | null; maxAge: number | null; genderCategory: 'open' | 'mixed' | 'female' | 'male';
 }
-export type AgeGroupDraft = Pick<AgeGroup, 'code' | 'label' | 'minAge' | 'maxAge' | 'genderCategory'> & { isActive?: boolean };
+export type AgeGroupDraft = Pick<AgeGroup, 'code' | 'label' | 'minAge' | 'maxAge' | 'genderCategory'> & { isActive?: boolean; effectiveSeasonId?: string };
 
 export interface AgeGroupUsage { teams: number; opponentTeams: number; federationRules: number; total: number }
 
@@ -138,9 +138,9 @@ export const catalogApi = {
   listTeams: (clubId: string) =>
     request<Page<TeamRecord>>(`/api/v1/admin/clubs/${encodeURIComponent(clubId)}/teams?limit=100`),
   listSports: () => request<{ items: SportType[] }>('/api/v1/sport-types'),
-  listAgeGroups: (sportTypeId: string, federationId?: string, includeInactive = false) =>
+  listAgeGroups: (sportTypeId: string, federationId?: string, includeInactive = false, seasonId?: string) =>
     request<{ items: AgeGroup[] }>(`/api/v1/age-groups?sportTypeId=${encodeURIComponent(sportTypeId)}` +
-      (federationId ? `&federationId=${encodeURIComponent(federationId)}` : '') + (includeInactive ? '&includeInactive=true' : '')),
+      (federationId ? `&federationId=${encodeURIComponent(federationId)}` : '') + (includeInactive ? '&includeInactive=true' : '') + (seasonId ? '&seasonId=' + encodeURIComponent(seasonId) : '')),
   getAgeGroupUsage: (id: string) =>
     request<AgeGroupUsage>(`/api/v1/admin/age-groups/${encodeURIComponent(id)}/usage`),
   deleteAgeGroup: (id: string) =>

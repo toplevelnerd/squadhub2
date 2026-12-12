@@ -1,5 +1,9 @@
 {
   "ui": {
+    "ageSeason": "Säsong",
+    "ageToday": "Idag",
+    "ageEffectiveFrom": "Gäller från säsong {season}.",
+    "ageSelectSeason": "Välj en säsong för att ändra åldersklassen.",
     "playerProfileTab": "Profil",
     "playerStatTab": "Statistik",
     "playerStatScopeHint": "Registrerat i klubbens avslutade matcher. Saknade värden räknas inte som noll.",
@@ -100,6 +104,9 @@
     "teams": "Lag",
     "playersRoster": "Spelare och trupp",
     "coaches": "Tränare",
+    "privateCompetition": "Klubbtävling",
+    "federationPreset": "Förbundstävling",
+    "publishPreset": "Publicera som förbundstävling",
     "competitions": "Tävlingar",
     "games": "Matcher",
     "settings": "Inställningar",

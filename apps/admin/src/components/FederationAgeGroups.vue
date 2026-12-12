@@ -4,10 +4,17 @@ import { useI18n } from 'vue-i18n';
 import { IonAlert, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonInput, IonItem, IonLabel,
   IonList, IonModal, IonNote, IonSelect, IonSelectOption, IonSpinner, IonTitle, IonToolbar } from '@ionic/vue';
 import { addOutline, arrowBackOutline } from 'ionicons/icons';
+import { gamesApi, type Season } from '../services/gamesApi.js';
 import { ApiError, catalogApi, type AgeGroup, type AgeGroupDraft, type AgeGroupUsage } from '../services/catalogApi.js';
 
-const props = defineProps<{ sportTypeId: string; federationId: string; federationName: string }>();
+const props = defineProps<{ readOnly?: boolean; sportCode: string; sportTypeId: string; federationId: string; federationName: string }>();
 const { t } = useI18n({ useScope: 'global' });
+const seasons = ref<Season[]>([]);
+const seasonId = ref('');
+watch(() => props.sportCode, async (code) => {
+  try { seasons.value = (await gamesApi.listSeasons(code)).items; }
+  catch (cause) { listError.value = message(cause); }
+}, { immediate: true });
 const items = ref<AgeGroup[]>([]);
 const activeItems = computed(() => items.value.filter((item) => item.isActive));
 const inactiveItems = computed(() => items.value.filter((item) => !item.isActive));
@@ -35,12 +42,12 @@ async function load() {
   loading.value = true;
   listError.value = '';
   try {
-    const result = await catalogApi.listAgeGroups(props.sportTypeId, props.federationId, true);
+    const result = await catalogApi.listAgeGroups(props.sportTypeId, props.federationId, true, seasonId.value || undefined);
     if (current === request) items.value = result.items;
   } catch (cause) { if (current === request) listError.value = message(cause); }
   finally { if (current === request) loading.value = false; }
 }
-watch(() => [props.sportTypeId, props.federationId], () => { items.value = []; opened.value = false; void load(); }, { immediate: true });
+watch(() => [props.sportTypeId, props.federationId, seasonId.value], () => { items.value = []; opened.value = false; void load(); }, { immediate: true });
 function edit(group?: AgeGroup) {
   if (saving.value) return;
   editingId.value = group?.id ?? null;
@@ -56,6 +63,7 @@ function fields(group?: AgeGroup): AgeGroupDraft {
 function message(cause: unknown) {
   if (cause instanceof ApiError) {
     if (cause.code === 'AGE_GROUP_CODE_EXISTS' || cause.code === 'CONFLICT') return t('ui.ageGroupCodeExists');
+    if (cause.code === 'AGE_GROUP_SEASON_REQUIRED') return t('ui.ageSelectSeason');
     if (cause.code === 'AGE_GROUP_IN_USE') return t('ui.ageGroupInUse');
   }
   return t('ui.ageGroupActionFailed');
@@ -75,8 +83,8 @@ async function save() {
   saving.value = true;
   error.value = '';
   try {
-    if (editingId.value) await catalogApi.saveAgeGroup(editingId.value, { ...draft });
-    else await catalogApi.createAgeGroup(props.sportTypeId, props.federationId, { ...draft });
+    if (editingId.value) await catalogApi.saveAgeGroup(editingId.value, { ...draft, effectiveSeasonId: seasonId.value || undefined });
+    else await catalogApi.createAgeGroup(props.sportTypeId, props.federationId, { ...draft, effectiveSeasonId: seasonId.value || undefined });
     await finish();
   } catch (cause) { error.value = message(cause); void load(); }
   finally { saving.value = false; }
@@ -103,7 +111,7 @@ async function applyDanger() {
   error.value = '';
   try {
     if (dangerAction.value === 'delete') await catalogApi.deleteAgeGroup(group.id);
-    else await catalogApi.saveAgeGroup(group.id, { ...fields(group), isActive: dangerAction.value === 'reactivate' });
+    else await catalogApi.saveAgeGroup(group.id, { ...fields(group), effectiveSeasonId: seasonId.value || undefined, isActive: dangerAction.value === 'reactivate' });
     await finish();
   } catch (cause) { error.value = message(cause); }
   finally { saving.value = false; }
@@ -123,14 +131,18 @@ function confirmDismissed(event: CustomEvent<{ role?: string }>) {
 </script>
 <template>
   <section :aria-busy="loading">
+    <IonItem><IonSelect :label="t('ui.ageSeason')" :value="seasonId" @ionChange="seasonId = $event.detail.value">
+      <IonSelectOption value="">{{ t('ui.ageToday') }}</IonSelectOption>
+      <IonSelectOption v-for="season in seasons" :key="season.id" :value="season.id">{{ season.label }}</IonSelectOption>
+    </IonSelect></IonItem>
     <div class="age-groups-heading">
       <h3>{{ t('ui.ageGroups') }}</h3>
-      <IonButton fill="clear" :aria-label="t('ui.ageGroupAdd')" @click="edit()"><IonIcon :icon="addOutline" slot="icon-only" /></IonButton>
+      <IonButton v-if="!readOnly" fill="clear" :aria-label="t('ui.ageGroupAdd')" @click="edit()"><IonIcon :icon="addOutline" slot="icon-only" /></IonButton>
     </div>
     <p v-if="listError" class="notice danger" role="alert">{{ listError }}</p>
     <IonSpinner v-if="loading" />
     <IonList class="records-list" :aria-label="t('ui.activeAgeGroups')">
-      <IonItem v-for="item in activeItems" :key="item.id" button :detail="true" @click="edit(item)">
+      <IonItem v-for="item in activeItems" :key="item.id" :button="!readOnly" :detail="!readOnly" @click="!readOnly && edit(item)">
         <IonLabel><h2>{{ item.label }}</h2><p>{{ item.code }}</p></IonLabel>
       </IonItem>
     </IonList>
@@ -138,7 +150,7 @@ function confirmDismissed(event: CustomEvent<{ role?: string }>) {
     <section v-if="inactiveItems.length" class="inactive-age-groups">
       <h3>{{ t('ui.inactiveAgeGroups') }}</h3>
       <IonList class="records-list" :aria-label="t('ui.inactiveAgeGroups')">
-        <IonItem v-for="item in inactiveItems" :key="item.id" button :detail="true" @click="edit(item)">
+        <IonItem v-for="item in inactiveItems" :key="item.id" :button="!readOnly" :detail="!readOnly" @click="!readOnly && edit(item)">
           <IonLabel><h2>{{ item.label }}</h2><p>{{ item.code }}</p></IonLabel>
           <IonNote slot="end">{{ t('ui.ageGroupInactive') }}</IonNote>
         </IonItem>
@@ -152,10 +164,11 @@ function confirmDismissed(event: CustomEvent<{ role?: string }>) {
       </IonToolbar></IonHeader>
       <IonContent class="ion-padding">
         <h2>{{ federationName }}</h2>
+        <p v-if="seasonId">{{ t('ui.ageEffectiveFrom', { season: seasons.find(s => s.id === seasonId)?.label }) }}</p>
         <p v-if="error" class="notice danger" role="alert">{{ error }}</p>
         <IonButton v-if="error && duplicate" fill="clear" @click="edit(duplicate)">{{ t('ui.openExistingAgeGroup') }}</IonButton>
         <form @submit.prevent="save"><IonList>
-          <IonItem><IonInput :label="t('ui.ageGroupCode')" label-placement="stacked" :value="draft.code" :maxlength="100" :readonly="saving" @ionInput="draft.code = String($event.detail.value ?? '')" /></IonItem>
+          <IonItem><IonInput :label="t('ui.ageGroupCode')" label-placement="stacked" :value="draft.code" :maxlength="100" :readonly="saving || Boolean(editingId && seasonId)" @ionInput="draft.code = String($event.detail.value ?? '')" /></IonItem>
           <IonItem><IonInput :label="t('ui.ageGroup')" label-placement="stacked" :value="draft.label" :maxlength="200" :readonly="saving" @ionInput="draft.label = String($event.detail.value ?? '')" /></IonItem>
           <IonItem><IonInput :label="t('ui.minAge')" label-placement="stacked" type="number" :min="0" :max="32767" :value="draft.minAge" :readonly="saving" @ionInput="draft.minAge = age($event.detail.value)" /></IonItem>
           <IonItem><IonInput :label="t('ui.maxAge')" label-placement="stacked" type="number" :min="0" :max="32767" :value="draft.maxAge" :readonly="saving" @ionInput="draft.maxAge = age($event.detail.value)" /></IonItem>

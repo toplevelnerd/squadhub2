@@ -133,8 +133,8 @@ export function createPlayersRepository(pool: Pick<Pool, 'query'>) {
         JOIN clubs c ON c.id=t.club_id
         JOIN player_team_memberships m ON m.team_id=t.id
         JOIN players p ON p.id=m.player_id
-        JOIN age_groups a ON a.id=t.age_group_id
         JOIN seasons s ON s.id=m.season_id
+        CROSS JOIN LATERAL effective_age_group(t.age_group_id,s.starts_on) a
         WHERE t.club_id=$1 AND ($2::uuid IS NULL OR m.season_id=$2)
           AND ($3::text IS NULL OR strpos(lower(concat_ws(' ',p.first_name,p.last_name,
             p.last_name,p.first_name,c.name,a.label,t.variant_code,t.title_prefix,
@@ -176,8 +176,8 @@ export function createPlayersRepository(pool: Pick<Pool, 'query'>) {
         FROM player_team_memberships m
         JOIN teams t ON t.id=m.team_id
         JOIN clubs c ON c.id=t.club_id
-        JOIN age_groups a ON a.id=t.age_group_id
         JOIN seasons s ON s.id=m.season_id
+        CROSS JOIN LATERAL effective_age_group(t.age_group_id,s.starts_on) a
         WHERE m.player_id=$1 AND t.club_id=$2
         ORDER BY s.starts_on DESC, s.id, m.is_primary DESC, c.name, a.label, t.variant_code, t.id
       `, [playerId, clubId]);

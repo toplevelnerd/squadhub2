@@ -737,13 +737,13 @@ onUnmounted(() => {
               <StatSettings :key="workspaceClubId" :club-id="workspaceClubId" />
             </template>
 
-            <template v-else-if="section === 'settings' && settingsView === 'federations' && clubs[0] && authProfile?.systemAdmin">
+            <template v-else-if="section === 'settings' && settingsView === 'federations' && clubs[0]">
               <div class="settings-back">
                 <IonButton fill="clear" @click="changeSettings('menu')">
                   <IonIcon :icon="arrowBackOutline" slot="start" aria-hidden="true" /> {{ t('ui.settings') }}
                 </IonButton>
               </div>
-              <FederationsManager v-if="sports.some((sport) => sport.code === clubs[0].sportCode)"
+              <FederationsManager :sport-code="clubs[0].sportCode" :club-id="clubs[0].id" :system-admin="!!authProfile?.systemAdmin" :can-manage="canConfigureStats" v-if="sports.some((sport) => sport.code === clubs[0].sportCode)"
                 :key="clubs[0].sportCode"
                 :sport-type-id="sports.find((sport) => sport.code === clubs[0].sportCode)?.id ?? ''" />
             </template>
@@ -772,7 +772,7 @@ onUnmounted(() => {
                   <IonIcon :icon="statsChartOutline" slot="start" aria-hidden="true" />
                   <IonLabel><h2>{{ t('ui.statSettings') }}</h2><p>{{ t('ui.statSettingsHint') }}</p></IonLabel>
                 </IonItem>
-                <IonItem v-if="authProfile?.systemAdmin" button :detail="true" @click="changeSettings('federations')">
+                <IonItem button :detail="true" @click="changeSettings('federations')">
                   <IonIcon :icon="shieldOutline" slot="start" aria-hidden="true" />
                   <IonLabel><h2>{{ t('ui.federations') }}</h2><p>{{ t('ui.federationCutoffHint') }}</p></IonLabel>
                 </IonItem>

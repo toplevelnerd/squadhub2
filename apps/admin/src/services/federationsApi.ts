@@ -23,8 +23,8 @@ export interface FederationDraft {
 }
 const enc = encodeURIComponent;
 export const federationsApi = {
-  list: (sportTypeId: string) =>
-    request<{ items: Federation[] }>('/api/v1/admin/federations?sportTypeId=' + enc(sportTypeId)),
+  list: (sportTypeId: string, clubId?: string) =>
+    request<{ items: Federation[] }>('/api/v1/admin/federations?sportTypeId=' + enc(sportTypeId) + (clubId ? '&clubId=' + enc(clubId) : '')),
   create: (sportTypeId: string, draft: FederationDraft) =>
     request<Federation>('/api/v1/admin/federations?sportTypeId=' + enc(sportTypeId), 'POST', draft),
   update: (id: string, draft: FederationDraft) =>

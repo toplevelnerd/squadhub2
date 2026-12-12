@@ -18,7 +18,7 @@ import type { CompetitionPhase } from '../services/statisticsScope.js';
 
 const { t, d } = useI18n({ useScope: 'global' });
 
-const props = defineProps<{ clubId: string; sportCode: string;
+const props = defineProps<{ clubId: string; sportCode: string; teamId?: string;
   gameId: string | null; openedGameSection: GameSection }>();
 const emit = defineEmits<{ 'select-game': [id: string | null, section?: GameSection] }>();
 const seasons = ref<Season[]>([]);
@@ -125,6 +125,18 @@ const statusLabels = computed<Record<GameStatus, string>>(() => ({
   completed: t('ui.completed'), cancelled: t('ui.cancelled'),
 }));
 
+async function loadGames() {
+  const first = await gamesApi.listClubGames(props.clubId, undefined, { teamId: props.teamId });
+  if (!props.teamId) return first.items;
+  const items = first.items;
+  let offset = first.page?.nextOffset;
+  while (offset != null) {
+    const page = await gamesApi.listClubGames(props.clubId, undefined, { teamId: props.teamId, offset });
+    items.push(...page.items);
+    offset = page.page.nextOffset;
+  }
+  return items;
+}
 async function load() {
   loading.value = true;
   error.value = '';
@@ -132,11 +144,11 @@ async function load() {
     const [s, c, g] = await Promise.all([
       gamesApi.listSeasons(props.sportCode),
       gamesApi.listCompetitions(undefined, props.clubId),
-      gamesApi.listClubGames(props.clubId),
+      loadGames(),
     ]);
     seasons.value = s.items;
     editions.value = c.items.filter((edition) => edition.sportCode === props.sportCode);
-    games.value = g.items;
+    games.value = g;
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : t('ui.gamesLoadFailed');
   } finally {
@@ -318,7 +330,7 @@ async function deleteGame() {
           {{ season.label }}
         </IonSelectOption>
       </IonSelect>
-      <IonButton v-if="canCreate" @click="newGame">{{ t('ui.gameSchedule') }}</IonButton>
+      <IonButton v-if="canCreate && !teamId" @click="newGame">{{ t('ui.gameSchedule') }}</IonButton>
     </div>
     <IonSpinner v-if="loading || editorLoading" name="crescent" />
     <p v-else-if="!activeGames.length">{{ t('ui.noGames') }}</p>

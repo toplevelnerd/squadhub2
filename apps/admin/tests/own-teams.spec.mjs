@@ -120,6 +120,20 @@ test('the team row opens its titled detail and team and club branding are edited
   await expect(navbarTitle).toHaveCount(0);
   const tabs = page.locator('.team-detail-tabs');
   await expect(tabs.getByText('Statistik', { exact: true })).toBeVisible();
+  await expect(tabs.locator('ion-segment-button').nth(1)).toHaveAttribute('value', 'games');
+  const teamGames = page.waitForRequest((request) => {
+    const url = new URL(request.url());
+    return url.pathname === '/api/v1/admin/games' && url.searchParams.get('teamId') === team.id;
+  });
+  await tabs.getByText('Spiele', { exact: true }).click();
+  await teamGames;
+  const panel = page.locator('.team-tab-panel');
+  await expect(panel.getByText('Dornbirn Lions – Feldkirch')).toBeVisible();
+  await panel.evaluate((element) => {
+    const touch = (x) => new Touch({ identifier: 1, target: element, clientX: x, clientY: 180 });
+    element.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, touches: [touch(60)] }));
+    element.dispatchEvent(new TouchEvent('touchend', { bubbles: true, changedTouches: [touch(240)] }));
+  });
   const statistics = page.getByRole('table', { name: 'Teamstatistik', exact: true });
   await expect(statistics.getByRole('rowheader')).toHaveText(['All', 'Win', 'Loss', 'Draw']);
   const pfa = statistics.getByRole('button', { name: 'PFA · Erzielte Punkte pro Spiel' });

@@ -179,11 +179,12 @@ export const gamesApi = {
     request<{ teamId: string }>('/api/v1/admin/competition-seasons/' + enc(editionId) + '/entries',
       'POST', { teamId }),
   listClubGames: (clubId: string, seasonId?: string, options?: {
-    competitionId?: string; offset?: number;
+    competitionId?: string; teamId?: string | undefined; offset?: number;
   }) => {
     const query = new URLSearchParams({ clubId, limit: '100' });
     if (seasonId) query.set('seasonId', seasonId);
     if (options?.competitionId) query.set('competitionId', options.competitionId);
+    if (options?.teamId) query.set('teamId', options.teamId);
     if (options?.offset) query.set('offset', String(options.offset));
     return request<Page<Game>>('/api/v1/admin/games?' + query);
   },

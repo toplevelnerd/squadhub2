@@ -106,7 +106,11 @@ test('the mobile team chart keeps its card when a filter has no played games', a
   const chart = page.locator('.stats-chart');
   const graph = chart.getByRole('img', { name: 'Spielverlauf des Teams' });
   await expect(graph).toBeVisible();
-  await expect(graph.locator('circle')).toHaveCount(2);
+  await expect(graph.locator('svg')).toBeVisible();
+  const bounds = await graph.boundingBox();
+  await graph.click({ position: { x: Math.floor(bounds.width / 2), y: Math.floor(bounds.height / 3) } });
+  await expect(graph.getByText('66', { exact: true })).toBeVisible();
+  await expect(graph.getByText('52', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Statistikfilter', exact: true }).click();
   await page.locator('.statistics-filters ion-select').nth(2).click();
   await page.getByRole('radio', { name: 'Liga', exact: true }).click();

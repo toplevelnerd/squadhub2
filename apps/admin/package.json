@@ -18,8 +18,10 @@
     "@capacitor/browser": "^8.0.0",
     "@capacitor/core": "^8.0.0",
     "@ionic/vue": "^9.0.0",
+    "echarts": "^6.1.0",
     "ionicons": "^8.1.0",
     "vue": "^3.5.41",
+    "vue-echarts": "^8.3.2",
     "vue-i18n": "11.4.25",
     "vue-router": "^5.2.0"
   },

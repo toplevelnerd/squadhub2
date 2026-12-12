@@ -6,6 +6,8 @@ import { useI18n } from 'vue-i18n';
 const props = defineProps<{
   kind: 'logo' | 'portrait' | 'teamPhoto';
   value: string | null;
+  profileLogo?: boolean;
+  fallbackUrl?: string | null;
   disabled?: boolean;
   readonly?: boolean;
 }>();
@@ -154,8 +156,8 @@ function applyCrop() {
 </script>
 
 <template>
-  <div class="image-field" :aria-busy="loading">
-    <span>{{ t(landscape ? 'ui.teamPhoto' : portrait ? 'ui.playerPhoto' : 'ui.logo') }}</span>
+  <div class="image-field" :class="{ 'profile-logo': profileLogo }" :aria-busy="loading">
+    <span v-if="!profileLogo">{{ t(landscape ? 'ui.teamPhoto' : portrait ? 'ui.playerPhoto' : 'ui.logo') }}</span>
     <template v-if="source">
       <p class="crop-hint">{{ t('ui.imageCropHint') }}</p>
       <canvas ref="preview" class="crop-preview" :width="width" :height="height" tabindex="0"
@@ -177,7 +179,7 @@ function applyCrop() {
       </div>
     </template>
     <template v-else>
-      <img v-if="value" class="saved-image" :class="{ portrait, landscape }" :src="value"
+      <img v-if="value || fallbackUrl" class="saved-image" :class="{ portrait, landscape }" :src="value || fallbackUrl || undefined"
         :alt="t(landscape ? 'ui.teamPhoto' : portrait ? 'ui.playerPhoto' : 'ui.logo')" />
       <div v-if="!readonly" class="image-actions">
         <input ref="input" type="file" :accept="formats.join(',')" hidden :disabled="disabled || loading" @change="openFile" />
@@ -198,6 +200,8 @@ function applyCrop() {
 <style scoped>
 .image-field { display: grid; justify-items: start; gap: .5rem; min-width: 0; padding: .65rem 0; }
 .saved-image { width: 5rem; height: 5rem; object-fit: contain; }
+.profile-logo { width: 100%; justify-items: center; }
+.profile-logo .saved-image { width: min(8rem, 100%); height: 8rem; }
 .saved-image.portrait { width: 7rem; height: 8.75rem; object-fit: cover; border-radius: .6rem; }
 .saved-image.landscape { width: min(100%, 40rem); height: auto; aspect-ratio: 16 / 9; object-fit: contain; border-radius: .6rem; }
 .crop-preview {

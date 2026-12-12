@@ -238,6 +238,13 @@ test('the team row opens its titled detail and team and club branding are edited
   await page.locator('main ion-item').filter({ hasText: 'Feldkirch MU16' }).click();
   const opponentEditor = page.locator('ion-modal.opponent-fullscreen-editor');
   await expect(opponentEditor.getByRole('heading', { name: 'Feldkirch MU16', level: 1 })).toBeVisible();
+  const opponentLogo = opponentEditor.getByRole('img', { name: 'Logo', exact: true });
+  await expect(opponentLogo).toHaveAttribute('src', clubLogo);
+  await expect(opponentEditor.getByText('Logo', { exact: true })).toHaveCount(0);
+  const imageBox = await opponentLogo.boundingBox();
+  const formBox = await opponentEditor.locator('form').boundingBox();
+  expect(imageBox.width).toBeGreaterThan(80);
+  expect(Math.abs(imageBox.x + imageBox.width / 2 - formBox.x - formBox.width / 2)).toBeLessThan(2);
   await opponentEditor.getByRole('button', { name: 'Team bearbeiten', exact: true }).click();
   await expect(opponentEditor.getByRole('button', { name: 'Speichern', exact: true })).toBeVisible();
   await opponentEditor.getByRole('button', { name: 'Zurück', exact: true }).click();

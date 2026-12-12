@@ -125,7 +125,7 @@ async function saveEditor() {
         </IonButton>
       </div>
       <ImageCropField v-if="editClub || club.logoUrl" :key="club.id + ':' + editClub" v-model:busy="croppingClubLogo"
-        kind="logo" :value="editClub ? clubLogo : club.logoUrl" :readonly="!editClub" :disabled="busy"
+        kind="logo" profile-logo :value="editClub ? clubLogo : club.logoUrl" :readonly="!editClub" :disabled="busy"
         @change="clubLogo = $event" />
       <IonButton v-if="editClub" fill="clear" size="small" :disabled="busy || croppingClubLogo" @click="saveClub(true)">
         {{ t(club.active ? 'ui.opponentArchive' : 'ui.opponentRestore') }}
@@ -176,6 +176,10 @@ async function saveEditor() {
         <p v-if="error" class="notice danger" role="alert">{{ error }}</p>
         <TeamPhoto v-if="team" :key="team.id" :club-id="clubId" :team-id="team.id" opponent :editable="canManage" />
         <form @submit.prevent="saveEditor">
+          <ImageCropField v-if="canChangeTeam || team?.logoUrl || club?.logoUrl" :key="teamId ?? ''"
+            v-model:busy="croppingEditorLogo" kind="logo" profile-logo
+            :value="canChangeTeam ? editorLogo : team?.logoUrl ?? null" :fallback-url="newClub ? null : club?.logoUrl"
+            :readonly="!canChangeTeam" :disabled="busy" @change="editorLogo = $event" />
           <h2 v-if="!newClub && club" class="opponent-team-club-name">{{ club.name }}</h2>
           <p v-if="!newClub && !federationId" class="helper">{{ t('ui.federationPending') }}</p>
           <IonList>
@@ -194,11 +198,6 @@ async function saveEditor() {
                 :disabled="!canChangeTeam || busy || Boolean(ageGroupsError)" @ionChange="ageGroupId = String($event.detail.value ?? '')">
                 <IonSelectOption v-for="group in selectableGroups" :key="group.id" :value="group.id">{{ group.label }}</IonSelectOption>
               </IonSelect>
-            </IonItem>
-            <IonItem v-if="canChangeTeam || team?.logoUrl">
-              <ImageCropField :key="teamId ?? ''" v-model:busy="croppingEditorLogo" kind="logo"
-                :value="canChangeTeam ? editorLogo : team?.logoUrl ?? null" :readonly="!canChangeTeam"
-                :disabled="busy" @change="editorLogo = $event" />
             </IonItem>
             <IonItem v-if="team">
               <IonToggle :checked="active" :disabled="!canChangeTeam || busy" @ionChange="active = $event.detail.checked">

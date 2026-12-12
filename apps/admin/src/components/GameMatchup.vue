@@ -5,6 +5,7 @@ import type { Game, Period } from '../services/gamesApi.js';
 import ClubListLogo from './ClubListLogo.vue';
 
 const props = defineProps<{ game: Game }>();
+const isLive = computed(() => props.game.status === 'in_progress');
 const hasScore = computed(() => props.game.homeScore != null && props.game.awayScore != null);
 const { d, t } = useI18n({ useScope: 'global' });
 
@@ -26,16 +27,17 @@ function periodLabel(period: Period) {
       <span class="league" :title="game.competitionName">{{ game.competitionName }}</span>
       <span class="season">{{ game.seasonLabel }}</span>
     </div>
-    <div class="teams" :class="{ scored: hasScore }">
+    <div class="teams" :class="{ 'with-score-column': hasScore || isLive }">
       <span v-for="side in (['homeTeam', 'awayTeam'] as const)" :key="side" class="team" :class="side">
         <ClubListLogo :name="game[side].name" :logo-url="game[side].logoUrl" />
         <span>{{ game[side].name }}</span>
       </span>
+      <span v-if="isLive" class="live-label">LIVE</span>
       <strong v-if="hasScore" class="score">{{ game.homeScore }} : {{ game.awayScore }}</strong>
     </div>
     <ul v-if="game.periods?.length" class="periods">
-      <li v-for="period in game.periods" :key="period.number">
-        {{ periodLabel(period) }} <b>{{ period.homeScore }}:{{ period.awayScore }}</b>
+      <li v-for="period in game.periods" :key="period.number" :aria-label="periodLabel(period) + ' ' + period.homeScore + ':' + period.awayScore">
+        <span>{{ period.homeScore }}</span><span>:</span><span>{{ period.awayScore }}</span>
       </li>
     </ul>
     <time :datetime="game.startsAt">{{ d(new Date(game.startsAt), 'short') }}</time>
@@ -55,7 +57,7 @@ function periodLabel(period: Period) {
   font-size: 1.05rem;
   line-height: 1.3;
 }
-.teams.scored { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+.teams.with-score-column { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
 .team {
   display: grid;
   grid-row: 1 / 3;
@@ -67,6 +69,21 @@ function periodLabel(period: Period) {
 }
 .homeTeam { grid-column: 1; }
 .awayTeam { grid-column: -2; }
+.live-label {
+  grid-area: 1 / 2;
+  place-self: end center;
+  color: #176137;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .live-label { animation: live-pulse 2.4s ease-in-out infinite; }
+}
+@keyframes live-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.82; }
+}
 .score {
   grid-area: 2 / 2;
   align-self: start;
@@ -76,16 +93,18 @@ function periodLabel(period: Period) {
   white-space: nowrap;
 }
 .periods {
-  display: flex;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 0.25rem 0.8rem;
+  display: grid;
+  justify-self: center;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 0.125rem 0.2em;
   list-style: none;
   padding: 0;
   margin: 0;
   font-size: 0.8rem;
   font-variant-numeric: tabular-nums;
 }
-.periods li { white-space: nowrap; }
+.periods li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+.periods li > :first-child { text-align: end; }
+.periods li > :last-child { text-align: start; }
 time { text-align: center; }
 </style>

@@ -235,6 +235,16 @@ test('the team row opens its titled detail and team and club branding are edited
   await expect.poll(() => logo.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
   await clubRow.click();
   await expect(workspaceHeader.getByRole('heading', { name: 'Feldkirch', level: 1 })).toBeVisible();
+  const addTeam = page.getByRole('button', { name: 'Gegnerteam hinzufügen', exact: true });
+  await expect(addTeam).toHaveCount(0);
+  await workspaceHeader.getByRole('button', { name: 'Club bearbeiten', exact: true }).click();
+  await addTeam.click();
+  const newTeamDialog = page.locator('ion-modal.opponent-fullscreen-editor');
+  await expect(newTeamDialog.getByRole('heading', { name: 'Gegnerteam hinzufügen', exact: true })).toBeVisible();
+  await newTeamDialog.getByRole('button', { name: 'Zurück', exact: true }).click();
+  await expect(newTeamDialog).not.toBeVisible();
+  await page.locator('.opponent-title-row').getByRole('button', { name: 'Abbrechen', exact: true }).click();
+  await expect(addTeam).toHaveCount(0);
   await page.locator('main ion-item').filter({ hasText: 'Feldkirch MU16' }).click();
   const opponentEditor = page.locator('ion-modal.opponent-fullscreen-editor');
   await expect(opponentEditor.getByRole('heading', { name: 'Feldkirch MU16', level: 1 })).toBeVisible();

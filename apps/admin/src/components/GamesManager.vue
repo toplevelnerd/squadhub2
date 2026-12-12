@@ -142,7 +142,7 @@ function periodKind(number: number): Period['kind'] {
 }
 function periodLabel(number: number, compact = false) {
   const rule = format.value;
-  if (rule?.mode === 'sets_won') return t('ui.set') + ' ' + number;
+  if (rule?.mode === 'sets_won') return compact ? 'S' + number : t('ui.set') + ' ' + number;
   if (rule && number > rule.regularCount) {
     const extra = number - rule.regularCount;
     return compact ? 'OT' + extra : t('ui.overtime') + ' ' + extra;

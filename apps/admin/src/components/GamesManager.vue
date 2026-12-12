@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import GameStatsPanel from './GameStatsPanel.vue';
+import GameMatchup from './GameMatchup.vue';
 import DetailHeader from './DetailHeader.vue';
 import type { GameSection } from '../services/workspaceHistory.js';
 import { useI18n } from 'vue-i18n';
 import {
-  IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle,
+  IonButton, IonCard, IonCardContent, IonCardHeader,
   IonContent, IonModal, IonHeader,
   IonList, IonItem, IonInput, IonSelect, IonSelectOption, IonToggle,
   IonTextarea, IonNote, IonChip, IonSpinner, IonSegment, IonSegmentButton, IonLabel,
@@ -16,7 +17,7 @@ import { opponentsApi, type OpponentClub } from '../services/opponentsApi.js';
 import { authProfile } from '../services/auth.js';
 import type { CompetitionPhase } from '../services/statisticsScope.js';
 
-const { t, d } = useI18n({ useScope: 'global' });
+const { t } = useI18n({ useScope: 'global' });
 
 const props = defineProps<{ clubId: string; sportCode: string; teamId?: string;
   gameId: string | null; openedGameSection: GameSection }>();
@@ -390,10 +391,10 @@ async function deleteGame() {
     <p v-else-if="!activeGames.length">{{ t('ui.noGames') }}</p>
     <IonCard v-for="game in activeGames" :key="game.id">
       <IonCardHeader>
-        <IonCardTitle>{{ game.homeTeam.name }} – {{ game.awayTeam.name }}</IonCardTitle>
+        <GameMatchup :game="game" />
       </IonCardHeader>
       <IonCardContent>
-        <p>{{ d(new Date(game.startsAt), 'short') }} · {{ game.competitionName }} · {{ game.seasonLabel }}<template
+        <p>{{ game.seasonLabel }}<template
           v-if="game.phaseName"> · {{ game.phaseName }}</template></p>
         <IonChip>{{ statusLabels[game.status] }}</IonChip>
         <strong v-if="game.homeScore !== null && game.awayScore !== null">

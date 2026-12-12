@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
 import CompetitionPhases from './CompetitionPhases.vue';
+import GameMatchup from './GameMatchup.vue';
 import DetailHeader from './DetailHeader.vue';
 import {
   IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle,
@@ -18,7 +19,7 @@ import { gamesApi, type Competition, type CompetitionEntry, type CompetitionOppo
 import { pickCompetitionSeason } from '../services/competitionSeason.js';
 import type { CompetitionTab } from '../services/workspaceHistory.js';
 
-const { t, d } = useI18n({ useScope: 'global' });
+const { t } = useI18n({ useScope: 'global' });
 
 const props = defineProps<{
   clubId: string;
@@ -382,17 +383,16 @@ function setParticipant(kind: 'own' | 'opponent', teamId: string, selected: bool
     <section v-if="activeEdition && openedTab === 'games'" id="competition-games-panel"
       role="tabpanel" aria-labelledby="competition-games-tab" :aria-busy="gamesLoading">
         <p v-if="gamesError" class="notice danger" role="alert">{{ gamesError }}</p>
-        <IonList v-if="games.length" class="records-list">
-          <IonItem v-for="game in games" :key="game.id">
-            <IonLabel>
-              <h3>{{ game.homeTeam.name }} · {{ game.awayTeam.name }}</h3>
-              <p>{{ d(new Date(game.startsAt), 'short') }} · {{ t(game.status === 'in_progress' ? 'ui.inProgress' : 'ui.' + game.status) }}<template v-if="game.phaseName"> · {{ game.phaseName }}</template></p>
-            </IonLabel>
-            <strong v-if="game.homeScore !== null && game.awayScore !== null" slot="end">
-              {{ game.homeScore }} : {{ game.awayScore }}
-            </strong>
-          </IonItem>
-        </IonList>
+        <div v-if="games.length">
+          <IonCard v-for="game in games" :key="game.id">
+            <IonCardHeader><GameMatchup :game="game" /></IonCardHeader>
+            <IonCardContent>
+              <IonChip>{{ t(game.status === 'in_progress' ? 'ui.inProgress' : 'ui.' + game.status) }}</IonChip>
+              <strong v-if="game.homeScore !== null && game.awayScore !== null">{{ game.homeScore }} : {{ game.awayScore }}</strong>
+              <p v-if="game.phaseName">{{ game.phaseName }}</p>
+            </IonCardContent>
+          </IonCard>
+        </div>
         <p v-else-if="!gamesLoading && !gamesError" class="empty">{{ t('ui.noCompetitionGames') }}</p>
         <IonSpinner v-if="gamesLoading" name="crescent" />
         <IonButton v-else-if="gamesNext !== null || gamesError" fill="outline" size="small"

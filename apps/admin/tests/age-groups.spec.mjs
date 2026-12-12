@@ -112,19 +112,19 @@ test('an unused mistaken class can be permanently deleted only after confirmatio
 
 test('club checkbox persists when reopening the federation catalog', async ({ page }) => {
   const parent = page.locator('ion-modal.federation-editor');
-  const competitions = parent.locator('ion-segment-button[value="competitions"]');
+  const competitions = parent.locator('ion-segment-button').filter({ hasText: 'Wettbewerbe' });
   await competitions.click();
   const league = parent.getByRole('checkbox', { name: /Bundesliga/ });
   await league.click();
   await expect(league).toBeChecked();
-  await parent.locator('ion-segment-button[value="ages"]').click();
+  await parent.locator('ion-segment-button').filter({ hasText: 'Altersklassen' }).click();
   await competitions.click();
   await expect(league).toBeChecked();
 });
 
 test('a new age-group label belongs to the selected season', async ({ page }) => {
   const parent = page.locator('ion-modal.federation-editor');
-  const season = parent.locator('ion-select').filter({ has: page.locator('ion-select-option[value="next-season"]') });
+  const season = parent.locator('ion-select').filter({ has: page.locator('ion-select-option').filter({ hasText: '2027/28' }) });
   await season.click();
   await page.getByRole('radio', { name: '2027/28' }).click();
   await page.getByRole('button', { name: 'OK', exact: true }).click();

@@ -12,6 +12,13 @@ const { t, locale } = useI18n({ useScope: 'global' });
 const stats = ref<TeamPlayerStats | null>(null);
 const busy = ref(false);
 const failed = ref(false);
+const expandedWidth = ref(0);
+function onHorizontalScroll(event: Event) {
+  const viewport = event.currentTarget as HTMLElement;
+  // Preserve scroll range when the first column shrinks, including on narrow overflows.
+  if (viewport.scrollLeft <= 0) expandedWidth.value = 0;
+  else if (!expandedWidth.value) expandedWidth.value = viewport.scrollWidth;
+}
 const sortKey = ref('player');
 const ascending = ref(true);
 const number = computed(() => new Intl.NumberFormat(locale.value, { maximumFractionDigits: 2 }));
@@ -46,6 +53,7 @@ const sorted = computed(() => [...props.roster].sort((a, b) => {
 watch(() => [props.teamId, props.seasonId, props.scope] as const, async ([team, season, scope], _old, onCleanup) => {
   let current = true;
   onCleanup(() => { current = false; });
+  expandedWidth.value = 0;
   stats.value = null;
   busy.value = true;
   failed.value = false;
@@ -68,12 +76,12 @@ watch(() => [props.teamId, props.seasonId, props.scope] as const, async ([team, 
     <p v-else-if="failed" class="notice danger" role="alert">{{ t('ui.teamStatsFailed') }}</p>
     <template v-else-if="stats && roster.length">
       <p class="grid-hint">{{ t('ui.teamPlayerStatsHint') }}</p>
-      <div class="stats-scroll" role="region" :aria-label="t('ui.teamPlayerStatsTab')" tabindex="0">
-        <table>
+      <div class="stats-scroll" :class="{ compact: expandedWidth > 0 }" @scroll.passive="onHorizontalScroll" role="region" :aria-label="t('ui.teamPlayerStatsTab')" tabindex="0">
+        <table :style="expandedWidth ? { minWidth: expandedWidth + 'px' } : undefined">
           <thead>
             <tr>
               <th scope="col" :aria-sort="direction('player')">
-                <button type="button" @click="sort('player')">{{ t('ui.player') }}
+                <button type="button" :aria-label="t('ui.player')" @click="sort('player')">{{ expandedWidth ? '#' : t('ui.player') }}
                   <span v-if="direction('player')" aria-hidden="true">{{ ascending ? '↑' : '↓' }}</span>
                 </button>
               </th>
@@ -89,10 +97,10 @@ watch(() => [props.teamId, props.seasonId, props.scope] as const, async ([team, 
             <tr v-for="player in sorted" :key="player.playerId" :class="{ selected: activePlayerId === player.playerId }"
               @click="emit('select-player', player.playerId)">
               <th scope="row">
-                <button type="button" :aria-pressed="activePlayerId === player.playerId"
+                <button type="button" :aria-label="[player.firstName, player.lastName, player.jerseyNumber != null ? '#' + player.jerseyNumber : ''].filter(Boolean).join(' ')" :aria-pressed="activePlayerId === player.playerId"
                   @click.stop="emit('select-player', player.playerId)">
-                  {{ player.firstName }} {{ player.lastName }}
-                  <small>#{{ player.jerseyNumber ?? '—' }}</small>
+                  <span v-if="!expandedWidth">{{ player.firstName }} {{ player.lastName }}</span>
+                  <small>{{ player.jerseyNumber != null ? '#' + player.jerseyNumber : '—' }}</small>
                 </button>
               </th>
               <td v-for="metric in stats.metrics" :key="metric.code">{{ display(player.playerId, metric.code) }}</td>
@@ -121,6 +129,9 @@ tbody th, tbody td { background: var(--row-surface); }
 thead th { min-width: 6rem; background: var(--stats-wash); }
 th:first-child { position: sticky; inset-inline-start: 0; z-index: 1; min-width: min(10rem, 41vw);
   max-width: 13rem; border-inline-end: 1px solid var(--sh-line); }
+.compact th:first-child { width: 3.5rem; min-width: 3.5rem; max-width: 3.5rem; padding-inline: .35rem; }
+.compact th:first-child button { text-align: center; white-space: nowrap; }
+.compact th small { margin: 0; font: inherit; }
 th button { width: 100%; background: transparent; color: inherit; font: inherit; text-align: start; padding: 0; }
 th button:focus-visible, .stats-scroll:focus-visible { outline: 2px solid var(--stats-accent); outline-offset: 2px; }
 th small { display: block; font-weight: normal; margin-top: .18rem; }

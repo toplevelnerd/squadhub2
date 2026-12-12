@@ -9,7 +9,7 @@ const openAssignment = (page) => page.getByRole('button', { name: 'Spieler zum S
 const save = (page) => playerEditor(page).getByRole('button', { name: 'Spieler speichern', exact: true });
 const editProfile = (page) => playerEditor(page).getByRole('button', { name: 'Spieler bearbeiten', exact: true });
 
-async function setup(page, { failAssignment = false, role = 'manager', empty = false, failAgeRules = false, tab = 'players', gameScores = [[66, 52]] } = {}) {
+async function setup(page, { failAssignment = false, role = 'manager', empty = false, failAgeRules = false, tab = 'players', extraMetrics = [], gameScores = [[66, 52]] } = {}) {
   const players = [profile('existing'), profile('candidate', 'Ben')];
   const roster = empty ? [] : [{ playerId: 'existing', firstName: 'Anna', lastName: 'Muster',
     jerseyNumber: 7, position: 'Guard', portraitUrl: null, primary: false }];
@@ -58,7 +58,7 @@ async function setup(page, { failAssignment = false, role = 'manager', empty = f
     if (url.pathname.endsWith('/player-statistics')) {
       const points = url.searchParams.get('phaseId') === 'playoff' ? 12 :
         url.searchParams.get('matchScope') === 'friendly' ? 30 : 40;
-      return respond({ metrics: [{ code: 'points', label: 'Punkte', unit: 'count' }],
+      return respond({ metrics: [{ code: 'points', label: 'Punkte', unit: 'count' }, ...extraMetrics],
         values: [{ playerId: 'existing', code: 'points', games: 1, total: points, average: points }] });
     }
     if (url.pathname.endsWith('/team-history')) return respond({ items: [
@@ -307,8 +307,9 @@ test('Plus opens the assignment directly and saves player, jersey and position',
   await addPlayer(page).click();
   await expect(form).not.toBeVisible();
   const entry = page.locator('ion-item').filter({ hasText: 'Ben Muster' });
-  await expect(entry).toContainText('#0');
-  await expect(entry).toContainText('Center');
+  await expect(entry.locator('h2')).toHaveText('Ben Muster');
+  await expect(entry.locator('p')).toHaveText('#0 · Center');
+  await expect(entry.locator('.player-avatar')).toHaveText('BM');
   expect(calls.find((c) => c.path.endsWith('/memberships')).body).toEqual({
     playerId: 'candidate', teamId: 'team', seasonId: 'season', jerseyNumber: 0, position: 'Center',
   });
@@ -395,4 +396,22 @@ test('assignment remains blocked when eligibility rules could not load', async (
   await expect(assignmentEditor(page).getByRole('alert')).toBeVisible();
   await expect(addPlayer(page)).toBeDisabled();
   expect(calls.filter((c) => c.path.endsWith('/memberships'))).toHaveLength(0);
+});
+
+test('horizontal scrolling leaves just the number in a narrower pinned player column', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const extraMetrics = Array.from({ length: 8 }, (_, i) => ({ code: 'm' + i, label: 'Metric ' + i, unit: 'count' }));
+  await setup(page, { tab: 'playerStats', extraMetrics });
+  const scroller = page.locator('.stats-scroll');
+  const player = scroller.getByRole('rowheader');
+  await expect(player).toContainText('Anna Muster');
+  const expanded = await player.boundingBox();
+  await scroller.evaluate(el => { el.scrollLeft = 160; });
+  await expect(player).toHaveText('#7');
+  const compact = await player.boundingBox();
+  expect(compact.width).toBeLessThan(expanded.width);
+  expect(Math.abs(compact.x - expanded.x)).toBeLessThan(2);
+  await expect(player.getByRole('button', { name: 'Anna Muster #7' })).toBeVisible();
+  await scroller.evaluate(el => { el.scrollLeft = 0; });
+  await expect(player).toContainText('Anna Muster');
 });

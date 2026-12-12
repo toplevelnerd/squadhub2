@@ -2,13 +2,14 @@
 import TeamStatistics from './TeamStatistics.vue';
 import TeamPlayerStatsGrid from './TeamPlayerStatsGrid.vue';
 import StatisticsFilters from './StatisticsFilters.vue';
+import PlayerAvatar from './PlayerAvatar.vue';
 import PlayersManager from './PlayersManager.vue';
 import { addOutline, arrowBackOutline } from 'ionicons/icons';
 import type { TeamRecord } from '../services/catalogApi.js';
 import { useI18n } from 'vue-i18n';
 import {
   IonButton, IonButtons, IonChip, IonContent, IonHeader, IonIcon, IonInput, IonModal, IonTitle, IonToolbar,
-  IonItem, IonLabel, IonList, IonNote, IonSelect, IonSelectOption, IonSpinner,
+  IonItem, IonLabel, IonList, IonSelect, IonSelectOption, IonSpinner,
 } from '@ionic/vue';
 import { computed, ref, watch } from 'vue';
 import { authProfile } from '../services/auth.js';
@@ -278,10 +279,10 @@ function openAssignment() {
           <IonList v-if="roster.length" class="records-list">
             <IonItem v-for="entry in roster" :key="entry.playerId" button :detail="true"
               @click="emit('select-profile', entry.playerId)">
-              <IonNote v-if="entry.jerseyNumber !== null" slot="start" class="roster-number">#{{ entry.jerseyNumber }}</IonNote>
+              <PlayerAvatar slot="start" :first-name="entry.firstName" :last-name="entry.lastName" :portrait-url="entry.portraitUrl" />
               <IonLabel>
                 <h2>{{ entry.firstName }} {{ entry.lastName }}</h2>
-                <p>{{ entry.position ?? t('ui.noPosition') }}</p>
+                <p><template v-if="entry.jerseyNumber != null">#{{ entry.jerseyNumber }} · </template>{{ entry.position || t('ui.noPosition') }}</p>
               </IonLabel>
               <IonChip v-if="entry.primary" slot="end">{{ t('ui.primary') }}</IonChip>
             </IonItem>
@@ -336,7 +337,6 @@ function openAssignment() {
 <style scoped>
 .team-stats-view { container: team-stats / inline-size; }
 .statistics-title { margin-bottom: 0; font-weight: 750; letter-spacing: -.02em; }
-.roster-number { min-width: 2.5rem; font-weight: 600; }
 </style>
 <style>
 ion-modal.roster-assignment-editor { --width: 100%; --height: 100%; --max-width: 100%; --max-height: 100%; --border-radius: 0; }

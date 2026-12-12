@@ -69,6 +69,19 @@ describe('global players, privacy and roster invariants', () => {
       expect(privatePlayer?.email).toBe('private@example.org');
     });
   });
+  it('shows the natural season age class on the club list without a roster assignment', async () => {
+    await inTx(async client => {
+      const data = await context(client);
+      await client.query("UPDATE seasons SET starts_on=CURRENT_DATE,ends_on=CURRENT_DATE+365 WHERE id=$1", [data.season]);
+      await client.query("UPDATE player_home_club_periods SET valid_from=CURRENT_DATE WHERE player_id=$1", [data.player]);
+      await client.query("UPDATE players SET birth_date=make_date(extract(year from CURRENT_DATE)::int-13,1,1) WHERE id=$1", [data.player]);
+      const federation = (await client.query("SELECT id FROM federations WHERE sport_type_id=$1 AND code='OEBB'", [data.sport])).rows[0].id;
+      await client.query('INSERT INTO club_federation_memberships(club_id,federation_id,valid_from) VALUES ($1,$2,CURRENT_DATE)', [data.home,federation]);
+      expect(await createPlayersRepository(client).listPrivate(data.home,100,0)).toMatchObject([
+        { id: data.player, ageClass: 'U14' },
+      ]);
+    });
+  });
   it('rejects overlapping home-club validity', async () => {
     await inTx(async (client) => {
       const data = await context(client);

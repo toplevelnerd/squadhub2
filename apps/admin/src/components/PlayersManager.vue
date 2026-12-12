@@ -1,11 +1,12 @@
 <script setup lang="ts">
+import PlayerAvatar from './PlayerAvatar.vue';
 import PlayerStatistics from './PlayerStatistics.vue';
 import DetailHeader from './DetailHeader.vue';
 import ImageCropField from './ImageCropField.vue';
 import { addOutline } from 'ionicons/icons';
 import { useI18n } from 'vue-i18n';
 import {
-  IonButton,
+  IonButton, IonChip,
   IonInput, IonItem, IonList, IonModal, IonContent, IonHeader,
   IonToggle, IonLabel,
   IonSpinner, IonTextarea, IonSegment, IonSegmentButton, IonBadge, IonIcon, IonSelect, IonSelectOption,
@@ -14,7 +15,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { gamesApi, type Season } from '../services/gamesApi.js';
 import { ApiError, type TeamRecord } from '../services/catalogApi.js';
 import { authProfile } from '../services/auth.js';
-import { playersApi, type Player, type PlayerDraft, type PlayerTeamAssignment } from '../services/playersApi.js';
+import { playersApi, type Player, type PlayerListEntry, type PlayerDraft, type PlayerTeamAssignment } from '../services/playersApi.js';
 import { opponentsApi, type OpponentClub } from '../services/opponentsApi.js';
 
 const { t } = useI18n({ useScope: 'global' });
@@ -23,7 +24,7 @@ const props = defineProps<{
   clubId: string; sportCode: string; teams: TeamRecord[]; embedded?: boolean; openPlayerId?: string | null;
 }>();
 const emit = defineEmits<{ 'close-profile': []; 'profile-saved': []; 'select-profile': [id: string] }>();
-const players = ref<Player[]>([]);
+const players = ref<PlayerListEntry[]>([]);
 const busy = ref(false);
 const saving = ref(false);
 const error = ref('');
@@ -314,10 +315,12 @@ async function save() {
     <IonSpinner v-if="busy" />
     <IonList v-else-if="players.length" class="records-list">
       <IonItem v-for="player in players" :key="player.id" button @click="emit('select-profile', player.id)">
+        <PlayerAvatar slot="start" :first-name="player.firstName" :last-name="player.lastName" :portrait-url="player.portraitUrl" />
         <IonLabel>
           <h2>{{ label(player) }}</h2>
           <p>{{ player.published ? t('ui.publicVisible') : t('ui.private') }}</p>
         </IonLabel>
+        <IonChip v-if="player.ageClass" slot="end">{{ player.ageClass }}</IonChip>
       </IonItem>
     </IonList>
     <p v-else class="empty">{{ t('ui.noPlayers') }}</p>

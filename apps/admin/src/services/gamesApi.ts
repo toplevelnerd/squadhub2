@@ -22,6 +22,7 @@ export interface Competition {
   seasonId: string | null;
   competitionSeasonId: string | null;
   editionName: string | null;
+  resultFormat?: ResultFormat | null;
 }
 export interface StatisticsEdition {
   id: string;

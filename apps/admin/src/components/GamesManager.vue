@@ -396,9 +396,6 @@ async function deleteGame() {
       <IonCardContent>
         <p v-if="game.phaseName">{{ game.phaseName }}</p>
         <IonChip>{{ statusLabels[game.status] }}</IonChip>
-        <strong v-if="game.homeScore !== null && game.awayScore !== null">
-          {{ game.homeScore }} : {{ game.awayScore }}
-        </strong>
         <p v-if="game.venue">{{ game.venue }}</p>
         <IonButton v-if="canEdit" expand="block" fill="outline" @click="emit('select-game', game.id, 'details')">
           {{ t('ui.open') }}

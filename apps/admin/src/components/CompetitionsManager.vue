@@ -388,7 +388,6 @@ function setParticipant(kind: 'own' | 'opponent', teamId: string, selected: bool
             <IonCardHeader><GameMatchup :game="game" /></IonCardHeader>
             <IonCardContent>
               <IonChip>{{ t(game.status === 'in_progress' ? 'ui.inProgress' : 'ui.' + game.status) }}</IonChip>
-              <strong v-if="game.homeScore !== null && game.awayScore !== null">{{ game.homeScore }} : {{ game.awayScore }}</strong>
               <p v-if="game.phaseName">{{ game.phaseName }}</p>
             </IonCardContent>
           </IonCard>

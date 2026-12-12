@@ -26,7 +26,9 @@ test('the team row opens its titled detail and team and club branding are edited
     competitionName: 'Jugendliga', startsAt: '2026-12-10T18:00:00Z', status: 'completed', resultFormat: { mode: 'sum', unit: 'quarter', regularCount: 4 },
     homeTeam: { id: 'team', clubId: 'club', name: 'Dornbirn Lions', logoUrl: clubLogo },
     awayTeam: { id: 'visitor', clubId: null, name: 'Feldkirch' },
-    homeScore: 80, awayScore: 72, periods: [],
+    homeScore: 80, awayScore: 72, periods: [1, 2, 3, 4].map(number => ({
+      number, kind: 'regular', homeScore: 20, awayScore: 18,
+    })),
   };
 
   await page.addInitScript(() => localStorage.setItem('squadhub2.locale', 'de'));
@@ -131,6 +133,8 @@ test('the team row opens its titled detail and team and club branding are edited
   const matchup = panel.locator('header.matchup');
   await expect(matchup.getByText('Jugendliga', { exact: true })).toBeVisible();
   await expect(matchup.locator('.season')).toHaveText(game.seasonLabel);
+  await expect(matchup.locator('.score')).toHaveText('80 : 72');
+  await expect(matchup.locator('.periods li')).toHaveText([1, 2, 3, 4].map(n => 'Viertel ' + n + ' 20:18'));
   const sides = matchup.locator('.team');
   await expect(sides.first().getByText('Dornbirn Lions', { exact: true })).toBeVisible();
   await expect(sides.first().locator('img')).toHaveAttribute('src', clubLogo);

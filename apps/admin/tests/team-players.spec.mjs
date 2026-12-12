@@ -9,7 +9,7 @@ const openAssignment = (page) => page.getByRole('button', { name: 'Spieler zum S
 const save = (page) => playerEditor(page).getByRole('button', { name: 'Spieler speichern', exact: true });
 const editProfile = (page) => playerEditor(page).getByRole('button', { name: 'Spieler bearbeiten', exact: true });
 
-async function setup(page, { failAssignment = false, role = 'manager', empty = false, failAgeRules = false, tab = 'players', extraMetrics = [], gameScores = [[66, 52]] } = {}) {
+async function setup(page, { failAssignment = false, role = 'manager', empty = false, failAgeRules = false, tab = 'players', extraMetrics = [], playerChart = {}, gameScores = [[66, 52]] } = {}) {
   const players = [profile('existing'), profile('candidate', 'Ben')];
   const roster = empty ? [] : [{ playerId: 'existing', firstName: 'Anna', lastName: 'Muster',
     jerseyNumber: 7, position: 'Guard', portraitUrl: null, primary: false }];
@@ -42,7 +42,7 @@ async function setup(page, { failAssignment = false, role = 'manager', empty = f
       { competitionSeasonId: 'unrelated-league', sportCode: 'basketball', kind: 'league', name: 'Fremde Liga' },
     ] });
     if (url.pathname.endsWith('/results/summary')) {
-      if (url.searchParams.has('playerId')) return respond({ playerMetric: 'points', playerSeries: [] });
+      if (url.searchParams.has('playerId')) return respond({ playerMetric: 'points', playerSeries: [], ...playerChart });
       const emptyScore = { played: 0, forPerGame: null, againstPerGame: null };
       const hasResults = url.searchParams.get('competitionSeasonId') !== 'league';
       const win = hasResults ? { played: 1, forPerGame: 66, againstPerGame: 52 } : emptyScore;
@@ -120,6 +120,28 @@ test('the mobile team chart keeps its card when a filter has no played games', a
   await expect(chart.getByText('In dieser Saison gibt es noch keine gespielten Resultate.')).toBeVisible();
   await expect(graph).toHaveCount(0);
   expect((await chart.boundingBox()).height).toBeGreaterThanOrEqual(224);
+});
+
+test('player chart names the player once and toggles game metrics by opponent', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 720 });
+  await setup(page, { tab: 'playerStats', playerChart: {
+    playerMetrics: [{ code: 'points', label: 'Points', unit: 'count' },
+      { code: 'minutes', label: 'Minutes played', unit: 'minutes' }],
+    playerSeries: [{ gameId: 'g1', startsAt: '2026-10-24T16:15:00Z', opponent: 'Wolves',
+      value: 0, measurements: { points: 0, minutes: 23 } }],
+  } });
+  const graph = page.getByRole('img', { name: 'Anna Muster', exact: true });
+  await expect(graph).toBeVisible();
+  const bounds = await graph.boundingBox();
+  const showGame = () => graph.click({ position: { x: Math.floor(bounds.width / 2), y: 50 } });
+  await showGame();
+  await expect(graph.getByText('Wolves', { exact: true })).toBeVisible();
+  await expect(graph.getByText('Punkte: 0', { exact: true })).toBeVisible();
+  await expect(graph.getByText('Minuten: 23 min', { exact: true })).toBeVisible();
+  await graph.locator('svg').getByText('Minuten', { exact: true }).click();
+  await showGame();
+  await expect(graph.getByText('Punkte: 0', { exact: true })).toBeVisible();
+  await expect(graph.getByText('Minuten: 23 min', { exact: true })).toHaveCount(0);
 });
 
 test('team chart cycles on swipe and shows signed win and loss margins', async ({ page }) => {

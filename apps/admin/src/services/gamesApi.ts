@@ -1,3 +1,4 @@
+import type { StatMetric } from './gameStatsApi.js';
 import { request, type Page } from './catalogApi.js';
 import { statisticsParams, type CompetitionPhase, type CompetitionPhaseTarget, type StatisticsScope } from './statisticsScope.js';
 
@@ -119,7 +120,8 @@ export interface TeamResultsSummary {
   recent: { gameId: string; startsAt: string; outcome: TeamMatchOutcome }[];
   series?: { gameId: string; startsAt: string; scored: number; conceded: number }[];
   playerMetric?: 'points' | 'goals';
-  playerSeries?: { gameId: string; startsAt: string; value: number | null }[];
+  playerMetrics?: StatMetric[];
+  playerSeries?: { gameId: string; startsAt: string; opponent?: string; measurements: Record<string, number>; value: number | null }[];
 }
 function enc(value: string) { return encodeURIComponent(value); }
 function competitionPhasePath(ownerId: string, target: CompetitionPhaseTarget) {

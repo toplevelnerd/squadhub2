@@ -158,12 +158,12 @@ describe('competition and game publication boundaries', () => {
       await client.query(
         'INSERT INTO player_team_memberships (player_id,team_id,season_id,is_primary) VALUES ($1,$2,$3,true)',
         [player, homeTeamId, seasonId]);
-      await expect(reader.getRosterPlayerScoring(homeTeamId, homeId, seasonId, player, 'points')).resolves.toEqual({});
+      await expect(reader.getRosterPlayerMeasurements(homeTeamId, homeId, seasonId, player)).resolves.toEqual({});
       await client.query(
         "INSERT INTO game_stat_values (game_id,team_id,club_id,player_id,metric_code,value) VALUES ($1,$2,$3,$4,'points',0)",
         [fixtureId, homeTeamId, homeId, player]);
-      await expect(reader.getRosterPlayerScoring(homeTeamId, homeId, seasonId, player, 'points'))
-        .resolves.toEqual({ [fixtureId]: 0 });
+      await expect(reader.getRosterPlayerMeasurements(homeTeamId, homeId, seasonId, player))
+        .resolves.toEqual({ [fixtureId]: { points: 0 } });
       const alternateTeam = await createTeam(homeId, 'Alternate');
       await client.query('INSERT INTO team_entries (competition_season_id,team_id) VALUES ($1,$2)', [editionId, alternateTeam]);
       await client.query('INSERT INTO player_team_memberships (player_id,team_id,season_id,is_primary) VALUES ($1,$2,$3,false)',
@@ -185,9 +185,9 @@ describe('competition and game publication boundaries', () => {
       await client.query('DELETE FROM player_team_memberships WHERE team_id=$1', [alternateTeam]);
       await client.query('DELETE FROM team_entries WHERE team_id=$1', [alternateTeam]);
       await client.query('DELETE FROM teams WHERE id=$1', [alternateTeam]);
-      await expect(reader.getRosterPlayerScoring(homeTeamId, homeId, seasonId, player, 'goals')).resolves.toEqual({});
-      await expect(reader.getRosterPlayerScoring(awayTeamId, awayId, seasonId, player, 'points')).resolves.toBeNull();
-      await expect(reader.getRosterPlayerScoring(homeTeamId, homeId, crypto.randomUUID(), player, 'points')).resolves.toBeNull();
+      expect((await reader.getRosterPlayerMeasurements(homeTeamId, homeId, seasonId, player))?.[fixtureId]).not.toHaveProperty('goals');
+      await expect(reader.getRosterPlayerMeasurements(awayTeamId, awayId, seasonId, player)).resolves.toBeNull();
+      await expect(reader.getRosterPlayerMeasurements(homeTeamId, homeId, crypto.randomUUID(), player)).resolves.toBeNull();
 
       const format = { mode: 'sum', unit: 'half', regularCount: 2 };
       await client.query('UPDATE games SET result_format=$2 WHERE id=$1', [fixtureId, format]);
@@ -267,8 +267,8 @@ describe('competition and game publication boundaries', () => {
         .toMatchObject([{ playerId: player, code: 'points', games: 1, total: 30 }]);
       expect((await playerStatistics.getSummary(homeId, player, seasonId, { matchScope: 'friendly' })).metrics
         .find(({ code }) => code === 'points')).toMatchObject({ games: 1, total: 90 });
-      expect(await reader.getRosterPlayerScoring(homeTeamId, homeId, seasonId, player, 'points', { phaseId: phase }))
-        .toEqual({ [playoffGame]: 30 });
+      expect(await reader.getRosterPlayerMeasurements(homeTeamId, homeId, seasonId, player, { phaseId: phase }))
+        .toEqual({ [playoffGame]: { points: 30 } });
       await client.query('SAVEPOINT mismatched_competition_phase');
       await expect(client.query('UPDATE games SET competition_phase_id=$1 WHERE id=$2', [phase, friendlyGame]))
         .rejects.toMatchObject({ code: '23503', constraint: 'game_competition_phase' });

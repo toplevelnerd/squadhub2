@@ -11,6 +11,8 @@ export interface Season {
   timezone: string;
 }
 export interface Competition {
+  ownerClubId?: string | null;
+  selected?: boolean;
   id: string;
   name: string;
   kind: 'league' | 'cup' | 'tournament' | 'friendly';
@@ -139,17 +141,22 @@ export const gamesApi = {
     startsOn: string, endsOn: string) =>
     request<{ id: string }>('/api/v1/admin/seasons/' + enc(seasonId) + '/phases',
       'POST', { code, startsOn, endsOn }),
-  listCompetitions: (seasonId?: string) =>
-    request<{ items: Competition[] }>('/api/v1/competitions' +
-      (seasonId ? '?seasonId=' + enc(seasonId) : '')),
-  createCompetition: (sportTypeId: string, name: string, kind: Competition['kind'], federationId: string | null = null) =>
-    request<{ id: string }>('/api/v1/admin/competitions', 'POST',
-      { sportTypeId, name, kind, federationId }),
+  listCompetitions: (seasonId?: string, clubId?: string, federationId?: string) => {
+    const q = new URLSearchParams();
+    if (seasonId) q.set('seasonId', seasonId);
+    if (clubId) q.set('clubId', clubId);
+    if (federationId) q.set('federationId', federationId);
+    return request<{ items: Competition[] }>('/api/v1/competitions' + (q.size ? '?' + q : ''));
+  },
+  selectCompetition: (id: string, clubId: string, selected: boolean) =>
+    request('/api/v1/admin/competitions/' + enc(id) + '/selection', 'PUT', { clubId, selected }),
+  createCompetition: (sportTypeId: string, name: string, kind: Competition['kind'], federationId: string | null = null, clubId?: string) =>
+    request<{ id: string }>('/api/v1/admin/competitions', 'POST', { sportTypeId, name, kind, federationId, clubId }),
   addEdition: (competitionId: string, seasonId: string, name: string | null) =>
     request<{ id: string }>('/api/v1/admin/competitions/' + enc(competitionId) + '/seasons',
       'POST', { seasonId, name }),
-  listCompetitionPhases: (ownerId: string, target: CompetitionPhaseTarget = 'edition') =>
-    request<{ items: CompetitionPhase[] }>('/api/v1' + competitionPhasePath(ownerId, target)),
+  listCompetitionPhases: (ownerId: string, target: CompetitionPhaseTarget = 'edition', clubId?: string) =>
+    request<{ items: CompetitionPhase[] }>('/api/v1' + competitionPhasePath(ownerId, target) + (clubId ? '?clubId=' + enc(clubId) : '')),
   saveCompetitionPhase: (ownerId: string, phaseId: string | null, phase: Omit<CompetitionPhase, 'id'>,
     target: CompetitionPhaseTarget) =>
     request<CompetitionPhase>('/api/v1/admin' + competitionPhasePath(ownerId, target) +

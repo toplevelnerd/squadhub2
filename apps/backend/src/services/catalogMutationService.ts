@@ -20,6 +20,7 @@ export interface ClubInput {
 }
 
 export interface AgeGroupInput {
+  effectiveSeasonId?: string;
   isActive?: boolean;
   federationId?: string | null;
   code: string;
@@ -63,7 +64,7 @@ export interface TeamEditor extends TeamInput {
 
 export interface CatalogMutationService {
   listSportTypes(): Promise<{ id: string; code: string; label: string }[]>;
-  listAgeGroups(sportTypeId: string, federationId?: string, includeInactive?: boolean): Promise<AgeGroup[]>;
+  listAgeGroups(sportTypeId: string, federationId?: string, includeInactive?: boolean, seasonId?: string): Promise<AgeGroup[]>;
   createAgeGroup(actor: Actor, sportTypeId: string, input: AgeGroupInput): Promise<AgeGroup>;
   updateAgeGroup(actor: Actor, id: string, input: AgeGroupInput): Promise<AgeGroup | null>;
   getAgeGroupUsage(actor: Actor, id: string): Promise<AgeGroupUsage | null>;
@@ -138,8 +139,14 @@ export function createCatalogMutationService(pool: Pool): CatalogMutationService
     );
   }
 
+  async function effectiveStart(client: PoolClient, seasonId: string, sportTypeId: string): Promise<string> {
+    const season = await client.query('SELECT starts_on::text AS start FROM seasons WHERE id=$1 AND sport_type_id=$2', [seasonId, sportTypeId]);
+    if (!season.rowCount) throw new AgeGroupRuleError('AGE_GROUP_SEASON_REQUIRED');
+    return season.rows[0].start;
+  }
+
   async function requireOfficialGroup(client: PoolClient, ageGroupId: string) {
-    const group = await client.query('SELECT id FROM age_groups WHERE id=$1 AND federation_id IS NOT NULL AND is_active FOR SHARE', [ageGroupId]);
+    const group = await client.query('SELECT id FROM age_groups a WHERE id=$1 AND federation_id IS NOT NULL AND EXISTS (SELECT 1 FROM effective_age_group(a.id,CURRENT_DATE) e WHERE e.is_active) FOR SHARE', [ageGroupId]);
     if (!group.rowCount) throw Object.assign(new Error('Choose an official federation age group'), { code: '23514' });
   }
 
@@ -189,14 +196,16 @@ export function createCatalogMutationService(pool: Pool): CatalogMutationService
       );
       return result.rows;
     },
-    async listAgeGroups(sportTypeId, federationId, includeInactive = false) {
+    async listAgeGroups(sportTypeId, federationId, includeInactive = false, seasonId) {
       const result = await pool.query<AgeGroup>(
-        `SELECT id, sport_type_id AS "sportTypeId", federation_id AS "federationId", is_active AS "isActive", code, label,
-                min_age AS "minAge", max_age AS "maxAge", gender_category AS "genderCategory",
+        `SELECT age_groups.id, age_groups.sport_type_id AS "sportTypeId", age_groups.federation_id AS "federationId", age_groups.is_active AS "isActive", age_groups.code, age_groups.label,
+                age_groups.min_age AS "minAge", age_groups.max_age AS "maxAge", age_groups.gender_category AS "genderCategory",
                 (SELECT name FROM federations WHERE id=age_groups.federation_id) AS "federationName"
-         FROM age_groups WHERE sport_type_id = $1 AND ($2::uuid IS NULL OR federation_id=$2) AND ($3::boolean OR is_active)
-         ORDER BY is_active DESC, federation_id NULLS FIRST, label, code`,
-        [sportTypeId, federationId ?? null, includeInactive],
+         FROM age_groups base CROSS JOIN LATERAL effective_age_group(base.id,
+           CASE WHEN $4::uuid IS NULL THEN CURRENT_DATE ELSE (SELECT starts_on FROM seasons WHERE id=$4 AND sport_type_id=$1) END) age_groups
+         WHERE age_groups.sport_type_id = $1 AND ($2::uuid IS NULL OR age_groups.federation_id=$2) AND ($3::boolean OR age_groups.is_active)
+         ORDER BY age_groups.is_active DESC, age_groups.federation_id NULLS FIRST, age_groups.label, age_groups.code`,
+        [sportTypeId, federationId ?? null, includeInactive, seasonId ?? null],
       );
       return result.rows;
     },
@@ -204,11 +213,11 @@ export function createCatalogMutationService(pool: Pool): CatalogMutationService
       return transact(actor, 'age_group.create', { type: 'age_group', id: null }, async (client) => {
         if (!input.federationId) throw Object.assign(new Error('Federation required'), { code: '23514' });
         const result = await client.query<AgeGroup>(
-          `INSERT INTO age_groups (sport_type_id, code, label, min_age, max_age, gender_category, federation_id, is_active)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+          `INSERT INTO age_groups (sport_type_id, code, label, min_age, max_age, gender_category, federation_id, is_active, available_from)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
            RETURNING id, sport_type_id AS "sportTypeId", federation_id AS "federationId", is_active AS "isActive", code, label,
                      min_age AS "minAge", max_age AS "maxAge", gender_category AS "genderCategory"`,
-          [sportTypeId, input.code, input.label, input.minAge, input.maxAge, input.genderCategory, input.federationId, input.isActive ?? true],
+          [sportTypeId, input.code, input.label, input.minAge, input.maxAge, input.genderCategory, input.federationId, input.isActive ?? true, input.effectiveSeasonId ? await effectiveStart(client, input.effectiveSeasonId, sportTypeId) : null],
         );
         const group = result.rows[0];
         await audit(client, actor, 'age_group.create', 'age_group', group.id, null, null, group);
@@ -225,6 +234,38 @@ export function createCatalogMutationService(pool: Pool): CatalogMutationService
         if (!previous.rows[0]) return null;
         if (input.federationId !== undefined && input.federationId !== previous.rows[0].federationId) {
           throw Object.assign(new Error('Age group federation is immutable'), { code: '23514' });
+        }
+        const base = previous.rows[0];
+        if (input.effectiveSeasonId) {
+          if (!base.federationId || input.code !== base.code) throw new AgeGroupRuleError('AGE_GROUP_CODE_IMMUTABLE');
+          const start = await effectiveStart(client, input.effectiveSeasonId, base.sportTypeId);
+          const period = await client.query(
+            "SELECT valid_from::text,valid_to::text FROM federation_age_group_rules WHERE federation_id=$1 AND age_group_id=$2 " +
+            "AND daterange(valid_from,valid_to,'[)') @> $3::date FOR UPDATE", [base.federationId,id,start]);
+          const old = period.rows[0];
+          const next = await client.query('SELECT min(valid_from)::text AS start FROM federation_age_group_rules ' +
+            'WHERE federation_id=$1 AND age_group_id=$2 AND valid_from>$3', [base.federationId,id,start]);
+          const effective = (await client.query('SELECT is_active FROM effective_age_group($1,$2)', [id,start])).rows[0];
+          if (!effective) throw new AgeGroupRuleError('AGE_GROUP_SEASON_REQUIRED');
+          const active = input.isActive ?? effective.is_active;
+          if (old?.valid_from === start) {
+            await client.query('UPDATE federation_age_group_rules SET label_override=$4,min_age_override=$5,max_age_override=$6,' +
+              'gender_category_override=$7,active_override=$8 WHERE federation_id=$1 AND age_group_id=$2 AND valid_from=$3',
+              [base.federationId,id,start,input.label,input.minAge,input.maxAge,input.genderCategory,active]);
+          } else {
+            if (old) await client.query('UPDATE federation_age_group_rules SET valid_to=$4 WHERE federation_id=$1 AND age_group_id=$2 AND valid_from=$3',
+              [base.federationId,id,old.valid_from,start]);
+            await client.query('INSERT INTO federation_age_group_rules(federation_id,age_group_id,valid_from,valid_to,label_override,' +
+              'min_age_override,max_age_override,gender_category_override,active_override) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+              [base.federationId,id,start,old?.valid_to ?? next.rows[0].start,input.label,input.minAge,input.maxAge,input.genderCategory,active]);
+          }
+          const group = { ...base, ...input, isActive: active };
+          await audit(client, actor, 'age_group.update', 'age_group', id, null, old ?? null, group);
+          return group;
+        }
+        if (base.federationId && (input.label !== base.label || input.code !== base.code || input.minAge !== base.minAge ||
+            input.maxAge !== base.maxAge || input.genderCategory !== base.genderCategory) && (await readAgeGroupUsage(client,id)).total) {
+          throw new AgeGroupRuleError('AGE_GROUP_SEASON_REQUIRED');
         }
         const result = await client.query<AgeGroup>(
           `UPDATE age_groups SET code = $2, label = $3, min_age = $4, max_age = $5, gender_category = $6, is_active = COALESCE($7, is_active)

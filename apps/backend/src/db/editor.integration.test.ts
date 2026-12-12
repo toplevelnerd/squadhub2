@@ -540,13 +540,14 @@ describe('authenticated MCP in PostgreSQL', () => {
       const list = await app.inject({
         method: 'POST', url: mcpPath, payload: { jsonrpc: '2.0', id: 1, method: 'tools/list' },
       });
-      expect(list.json().result.tools).toHaveLength(97);
+      expect(list.json().result.tools).toHaveLength(98);
       for (const name of ['create_opponent_team', 'update_opponent_team']) {
         expect(list.json().result.tools.find((tool: { name: string }) => tool.name === name))
           .toHaveProperty('inputSchema.properties.body.properties.ageGroupId');
       }
       expect(list.json().result.tools).toEqual(expect.arrayContaining([
         expect.objectContaining({ name: 'set_competition_participant' }),
+        expect.objectContaining({ name: 'select_club_competition' }),
         expect.objectContaining({ name: 'create_age_group' }),
         expect.objectContaining({ name: 'update_age_group' }),
         expect.objectContaining({ name: 'update_competition' }),

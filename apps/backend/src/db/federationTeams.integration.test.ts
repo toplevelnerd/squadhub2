@@ -1,5 +1,6 @@
 import pg from 'pg';
 import { afterAll, beforeAll, expect, it } from 'vitest';
+import { createGamesRepository } from '../repositories/gamesRepository.js';
 import { createFederationRepository } from '../repositories/federationRepository.js';
 
 let pool: pg.Pool;
@@ -90,6 +91,17 @@ it('keeps federation classes distinct and enforces one federation across team en
     await client.query('UPDATE age_groups SET is_active=true WHERE id=$1', [u18]);
     const reactivatedTeam = await makeTeam(u18, 'After reactivation');
     expect(reactivatedTeam).toBeTruthy();
+    const nextSeason = (await client.query("INSERT INTO seasons(sport_type_id,code,label,starts_on,ends_on) VALUES ($1,$2,'2027/28','2027-07-01','2028-07-01') RETURNING id", [sport,crypto.randomUUID()])).rows[0].id;
+    await client.query("INSERT INTO federation_age_group_rules(federation_id,age_group_id,valid_from,label_override,max_age_override,active_override) VALUES ($1,$2,'2027-07-01','New category',17,true)", [swiss,u18]);
+    expect((await createFederationRepository(client).rosterRules(swissTeam,season))[0].firstEligibleBirthDate).toBe('2009-01-01');
+    expect((await createFederationRepository(client).rosterRules(swissTeam,nextSeason))[0].firstEligibleBirthDate).toBe('2011-01-01');
+    const reader = createGamesRepository(client);
+    const otherClub = (await client.query("INSERT INTO clubs(sport_type_id,name) VALUES ($1,'Other club') RETURNING id", [sport])).rows[0].id;
+    const privateCup = (await client.query("INSERT INTO competitions(sport_type_id,federation_id,name,kind,owner_club_id) VALUES ($1,$2,'Private cup','cup',$3) RETURNING id", [sport,swiss,club])).rows[0].id;
+    await client.query('INSERT INTO club_competition_selections VALUES ($1,$2)', [club,privateCup]);
+    expect((await reader.listCompetitions(undefined,club)).some(c => c.id===privateCup)).toBe(true);
+    expect((await reader.listCompetitions(undefined,otherClub,swiss)).some(c => c.id===privateCup)).toBe(false);
+    expect((await reader.listCompetitions()).some(c => c.id===privateCup)).toBe(false);
   } finally {
     await client.query('ROLLBACK');
     client.release();

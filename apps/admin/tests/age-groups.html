@@ -10,6 +10,6 @@ import FederationsManager from '../src/components/FederationsManager.vue';
 import { i18n, setAppLocale } from '../src/i18n/index.ts';
 setAppLocale('de');
 createApp({ render: () => h(IonApp, null, { default: () => h(IonPage, null, {
-  default: () => h(IonContent, null, { default: () => h(FederationsManager, { sportTypeId: '883fcde5-b280-4df4-a062-f0a30f57a260' }) })
+  default: () => h(IonContent, null, { default: () => h(FederationsManager, { sportCode: 'basketball', systemAdmin: true, canManage: true, clubId: 'club', sportTypeId: '883fcde5-b280-4df4-a062-f0a30f57a260' }) })
 }) }) }).use(IonicVue, { mode: 'md', animated: false }).use(i18n).mount('#app');
 </script></body></html>

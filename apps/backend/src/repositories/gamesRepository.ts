@@ -102,7 +102,7 @@ const GAME_QUERY = [
   "JOIN sport_types sp ON sp.id = c.sport_type_id",
 
   GAME_PARTICIPANTS,
-  "LEFT JOIN age_groups ha ON ha.id=ht.age_group_id LEFT JOIN age_groups aa ON aa.id=at.age_group_id",
+  "LEFT JOIN LATERAL effective_age_group(ht.age_group_id,s.starts_on) ha ON true LEFT JOIN LATERAL effective_age_group(at.age_group_id,s.starts_on) aa ON true",
   "LEFT JOIN club_branding hcb ON hcb.club_id = hc.id",
   "LEFT JOIN club_branding acb ON acb.club_id = ac.id",
   "LEFT JOIN team_branding_overrides hb ON hb.team_id = ht.id",
@@ -217,22 +217,25 @@ export function createGamesRepository(pool: Pick<Pool, 'query'>) {
         id: r.id, code: r.code, startsOn: r.starts_on, endsOn: r.ends_on,
       }));
     },
-    async listCompetitions(seasonId?: string) {
+    async listCompetitions(seasonId?: string, clubId?: string, federationId?: string) {
       const query = "SELECT c.id, c.name, c.kind, s.code AS sport_code," +
-        " c.federation_id, cs.id AS competition_season_id, cs.season_id," +
+        " c.federation_id, c.owner_club_id, (sel.club_id IS NOT NULL) AS selected, cs.id AS competition_season_id, cs.season_id," +
         " coalesce(cs.name,c.name) AS edition_name" +
         " FROM competitions c JOIN sport_types s ON s.id = c.sport_type_id" +
         " LEFT JOIN competition_seasons cs ON cs.competition_id = c.id" +
-        (seasonId ? ' WHERE cs.season_id = $1' : '') +
+        ' LEFT JOIN club_competition_selections sel ON sel.competition_id=c.id AND sel.club_id=$2 ' +
+        ' WHERE ($1::uuid IS NULL OR cs.season_id=$1) AND (c.owner_club_id IS NULL OR c.owner_club_id=$2)' +
+        ' AND ($2::uuid IS NULL OR c.sport_type_id=(SELECT sport_type_id FROM clubs WHERE id=$2))' +
+        ' AND ($3::uuid IS NULL OR c.federation_id=$3) AND ($2::uuid IS NULL OR $3::uuid IS NOT NULL OR sel.club_id IS NOT NULL)' +
         ' ORDER BY c.name, cs.id';
       const result = await pool.query<{
         id: string; name: string; kind: string; sport_code: string;
         federation_id: string | null; competition_season_id: string | null;
-        season_id: string | null; edition_name: string | null;
-      }>(query, seasonId ? [seasonId] : []);
+        season_id: string | null; edition_name: string | null; owner_club_id: string | null; selected: boolean;
+      }>(query, [seasonId ?? null, clubId ?? null, federationId ?? null]);
       return result.rows.map((r) => ({
         id: r.id, name: r.name, kind: r.kind, sportCode: r.sport_code,
-        federationId: r.federation_id,
+        federationId: r.federation_id, ownerClubId: r.owner_club_id, selected: r.selected,
         competitionSeasonId: r.competition_season_id,
         seasonId: r.season_id,
         editionName: r.edition_name,
@@ -246,12 +249,15 @@ export function createGamesRepository(pool: Pick<Pool, 'query'>) {
         " coalesce(t.title_override, concat_ws(' ', c.name, a.label," +
         " nullif(t.variant_code, ''))) AS team_name, a.label AS age_group_label" +
         " FROM team_entries te JOIN teams t ON t.id = te.team_id" +
-        " JOIN clubs c ON c.id = t.club_id JOIN age_groups a ON a.id = t.age_group_id" +
+        " JOIN clubs c ON c.id = t.club_id" +
+        " JOIN competition_seasons cs ON cs.id=te.competition_season_id JOIN competitions comp ON comp.id=cs.competition_id" +
+        " JOIN seasons s ON s.id=cs.season_id CROSS JOIN LATERAL effective_age_group(t.age_group_id,s.starts_on) a" +
         " WHERE te.competition_season_id = $1" +
+        (viewerClubId ? ' AND (comp.owner_club_id IS NULL OR comp.owner_club_id=$2)' : ' AND comp.owner_club_id IS NULL') +
         (publishedOnly ? " AND c.is_published AND t.is_active" :
           viewerClubId ? " AND (c.id=$2 OR (c.is_published AND t.is_active))" : "") +
         " ORDER BY c.name, a.label, t.variant_code",
-      viewerClubId && !publishedOnly ? [competitionSeasonId, viewerClubId] : [competitionSeasonId]);
+      viewerClubId ? [competitionSeasonId, viewerClubId] : [competitionSeasonId]);
       return result.rows.map((r) => ({
         teamId: r.team_id, clubId: r.club_id,
         teamName: r.team_name, ageGroupLabel: r.age_group_label,

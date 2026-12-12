@@ -56,8 +56,9 @@ const teamSchema = teamDraftSchema.transform(({ teamName, variantCode, ...input 
   teamName: teamName ?? variantCode ?? '',
 }));
 
-const ageGroupsQuery = z.object({ sportTypeId: uuid, federationId: uuid.optional(), includeInactive: z.enum(['true', 'false']).optional() });
+const ageGroupsQuery = z.object({ sportTypeId: uuid, federationId: uuid.optional(), seasonId: uuid.optional(), includeInactive: z.enum(['true', 'false']).optional() });
 const ageGroupDraft = z.strictObject({
+  effectiveSeasonId: uuid.optional(),
   isActive: z.boolean().optional(),
   federationId: uuid.optional(),
   code: z.string().trim().min(1).max(100),
@@ -86,7 +87,7 @@ export function registerMaintenanceRoutes(
     'list_age_groups', 'List age groups for a sport, optionally filtered by federation. Unassigned legacy categories have no federation.', { query: ageGroupsQuery },
   ), async (request) => {
     const query = ageGroupsQuery.parse(request.query);
-    return { items: await catalog.listAgeGroups(query.sportTypeId, query.federationId, query.includeInactive === 'true') };
+    return { items: await catalog.listAgeGroups(query.sportTypeId, query.federationId, query.includeInactive === 'true', query.seasonId) };
   });
 
   app.get('/api/v1/me', mcpTool(

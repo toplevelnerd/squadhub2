@@ -12,7 +12,7 @@ export function createOpponentService(pool: Pick<Pool, 'query'>) {
       const teams = await pool.query<OpponentTeam>(
         'SELECT t.id,t.name,t.is_active AS active,t.logo_url AS "logoUrl",t.opponent_club_id AS "opponentClubId", ' +
         't.age_group_id AS "ageGroupId", a.label AS "ageGroupLabel", a.federation_id AS "federationId", f.name AS "federationName" ' +
-        'FROM opponent_teams t LEFT JOIN age_groups a ON a.id=t.age_group_id ' +
+        'FROM opponent_teams t LEFT JOIN LATERAL effective_age_group(t.age_group_id,CURRENT_DATE) a ON true ' +
         'LEFT JOIN federations f ON f.id=a.federation_id WHERE t.owner_club_id=$1 ORDER BY lower(t.name),t.id', [owner]);
       const byClub = new Map<string, OpponentTeam[]>();
       for (const team of teams.rows) {
@@ -24,7 +24,7 @@ export function createOpponentService(pool: Pick<Pool, 'query'>) {
     },
     async create(owner: string, opponent: string | null, name: string, ageGroupId?: string | null, logoUrl?: string | null) {
       if (opponent) {
-        const group = await pool.query('SELECT id FROM age_groups WHERE id=$1 AND federation_id IS NOT NULL AND is_active', [ageGroupId]);
+        const group = await pool.query('SELECT id FROM effective_age_group($1,CURRENT_DATE) WHERE federation_id IS NOT NULL AND is_active', [ageGroupId]);
         if (!group.rowCount) throw Object.assign(new Error('Official federation age group required'), { code: '23514' });
       }
       const result = opponent
@@ -41,7 +41,7 @@ export function createOpponentService(pool: Pick<Pool, 'query'>) {
     },
     async update(owner: string, opponent: string | null, id: string, input: OpponentInput & { active: boolean }) {
       if (opponent && input.ageGroupId) {
-        const group = await pool.query('SELECT id FROM age_groups WHERE id=$1 AND ((federation_id IS NOT NULL AND is_active) OR id IN ' +
+        const group = await pool.query('SELECT id FROM effective_age_group($1,CURRENT_DATE) WHERE ((federation_id IS NOT NULL AND is_active) OR id IN ' +
           '(SELECT age_group_id FROM opponent_teams WHERE id=$2 AND owner_club_id=$3 AND opponent_club_id=$4))',
         [input.ageGroupId, id, owner, opponent]);
         if (!group.rowCount) throw Object.assign(new Error('Official federation age group required'), { code: '23514' });

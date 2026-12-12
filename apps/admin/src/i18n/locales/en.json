@@ -1,5 +1,9 @@
 {
   "ui": {
+    "ageSeason": "Season",
+    "ageToday": "Today",
+    "ageEffectiveFrom": "Effective from season {season}.",
+    "ageSelectSeason": "Choose a season to change this age group.",
     "playerProfileTab": "Profile",
     "playerStatTab": "Statistics",
     "playerStatScopeHint": "Recorded in completed games for this club. Missing values do not count as zero.",
@@ -100,6 +104,9 @@
     "teams": "Teams",
     "playersRoster": "Players & roster",
     "coaches": "Coaches",
+    "privateCompetition": "Club competition",
+    "federationPreset": "Federation preset",
+    "publishPreset": "Publish as federation preset",
     "competitions": "Competitions",
     "games": "Games",
     "settings": "Settings",

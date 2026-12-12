@@ -9,7 +9,8 @@ import {
 } from '@ionic/vue';
 import { addOutline, trophyOutline } from 'ionicons/icons';
 import { computed, onMounted, reactive, ref, watch } from 'vue';
-import { catalogApi, type AgeGroup, type Team } from '../services/catalogApi.js';
+import { federationsApi, type Federation } from '../services/federationsApi.js';
+import type { Team } from '../services/catalogApi.js';
 import { opponentsApi, type OpponentClub } from '../services/opponentsApi.js';
 import { authProfile } from '../services/auth.js';
 import { gamesApi, type Competition, type CompetitionEntry, type CompetitionOpponentEntry, type Game, type Season } from '../services/gamesApi.js';
@@ -30,8 +31,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ 'select-competition': [id: string]; 'select-tab': [tab: CompetitionTab]; 'select-season': [id: string] }>();
 
-const groups = ref<AgeGroup[]>([]);
-const federationOptions = computed(() => [...new Map(groups.value.filter((g) => g.federationId).map((g) => [g.federationId!, { id: g.federationId!, name: g.federationName ?? g.federationId! }])).values()]);
+const federationOptions = ref<Federation[]>([]);
 const seasons = ref<Season[]>([]);
 const editions = ref<Competition[]>([]);
 const entries = ref<CompetitionEntry[]>([]);
@@ -65,6 +65,7 @@ const competitionOptions = computed(() =>
 const activeSeason = computed(() => seasons.value.find((season) => season.id === selection.value));
 const activeCompetition = computed(() =>
   competitionOptions.value.find((competition) => competition.id === selectedCompetition.value));
+const canAddEdition = computed(() => canManageGlobal.value || (canRegister.value && activeCompetition.value?.ownerClubId === props.clubId));
 const activeEdition = computed(() => editions.value.find((edition) =>
   edition.competitionSeasonId && edition.seasonId === selection.value &&
   edition.id === selectedCompetition.value));
@@ -103,15 +104,15 @@ async function load() {
   loading.value = true;
   error.value = '';
   try {
-    const [s, c, opponentsReply, ageGroups] = await Promise.all([
+    const [s, c, opponentsReply, federations] = await Promise.all([
       gamesApi.listSeasons(sportCode),
-      gamesApi.listCompetitions(),
+      gamesApi.listCompetitions(undefined, props.clubId),
       opponentsApi.list(props.clubId),
-      catalogApi.listAgeGroups(props.sportTypeId),
+      federationsApi.list(props.sportTypeId, props.clubId),
     ]);
     if (request !== catalogRequest) return;
     opponents.value = opponentsReply.items;
-    groups.value = ageGroups.items;
+    federationOptions.value = federations.items;
     seasons.value = s.items;
     editions.value = c.items.filter((item) => item.sportCode === sportCode);
     if (!activeSeason.value) {
@@ -209,17 +210,17 @@ async function execute(action: () => Promise<unknown>) {
   }
 }
 function createCompetition() {
-  if (!canManageGlobal.value || !newCompetition.name) return;
+  if (!canRegister.value || !newCompetition.name || !newCompetition.federationId) return;
   void execute(async () => {
     const saved = await gamesApi.createCompetition(
-      props.sportTypeId, newCompetition.name, newCompetition.kind, newCompetition.federationId || null);
+      props.sportTypeId, newCompetition.name, newCompetition.kind, newCompetition.federationId || null, props.clubId);
     emit('select-competition', saved.id);
     competitionFormOpen.value = false;
     newCompetition.name = '';
   });
 }
 function createEdition() {
-  if (!canManageGlobal.value || !activeCompetition.value || !activeSeason.value || activeEdition.value || saving.value) return;
+  if (!canAddEdition.value || !activeCompetition.value || !activeSeason.value || activeEdition.value || saving.value) return;
   void execute(async () => {
     await gamesApi.addEdition(selectedCompetition.value, selection.value, null);
   });
@@ -256,7 +257,7 @@ function setParticipant(kind: 'own' | 'opponent', teamId: string, selected: bool
         <p v-else-if="activeSeason && !activeEdition && !loading" class="empty">
           {{ t('ui.competitionSeasonNotSetup', { season: activeSeason.label }) }}
         </p>
-        <IonButton v-if="canManageGlobal && activeSeason && !activeEdition && !loading"
+        <IonButton v-if="canAddEdition && activeSeason && !activeEdition && !loading"
           size="small" fill="outline" :disabled="saving" @click="createEdition">
           {{ t('ui.competitionSeasonSetup') }}
         </IonButton>
@@ -265,17 +266,16 @@ function setParticipant(kind: 'own' | 'opponent', teamId: string, selected: bool
 
     <section v-if="!activeCompetition">
       <div class="records-toolbar">
-        <IonButton v-if="canManageGlobal && !competitionFormOpen" size="small" fill="outline"
+        <IonButton v-if="canRegister && !competitionFormOpen" size="small" fill="outline"
           :disabled="saving || !sportTypeId" :aria-expanded="competitionFormOpen"
           @click="competitionFormOpen = !competitionFormOpen">
           <IonIcon :icon="addOutline" slot="start" aria-hidden="true" /> {{ t('ui.competitionCreate') }}
         </IonButton>
       </div>
 
-        <div v-if="canManageGlobal && competitionFormOpen" class="section-form">
+        <div v-if="canRegister && competitionFormOpen" class="section-form">
           <IonList>
             <IonItem><IonSelect :label="t('ui.federation')" label-placement="stacked" :value="newCompetition.federationId" @ionChange="newCompetition.federationId = String($event.detail.value ?? '')">
-              <IonSelectOption value="">{{ t('ui.ageGroupUnassigned') }}</IonSelectOption>
               <IonSelectOption v-for="f in federationOptions" :key="f.id" :value="f.id">{{ f.name }}</IonSelectOption>
             </IonSelect></IonItem>
             <IonItem><IonInput :label="t('ui.competitionName')" label-placement="stacked"
@@ -291,7 +291,7 @@ function setParticipant(kind: 'own' | 'opponent', teamId: string, selected: bool
               </IonSelect>
             </IonItem>
           </IonList>
-          <IonButton :disabled="saving || !newCompetition.name" @click="createCompetition">
+          <IonButton :disabled="saving || !newCompetition.name || !newCompetition.federationId" @click="createCompetition">
             {{ t('ui.competitionCreate') }}
           </IonButton>
           <IonButton fill="clear" :disabled="saving" @click="competitionFormOpen = false">{{ t('ui.close') }}</IonButton>
@@ -328,14 +328,14 @@ function setParticipant(kind: 'own' | 'opponent', teamId: string, selected: bool
       <IonCard>
         <IonCardHeader><IonCardTitle>{{ t('ui.competitionPhaseTemplates') }}</IonCardTitle></IonCardHeader>
         <IonCardContent>
-          <CompetitionPhases :key="activeCompetition.id" :owner-id="activeCompetition.id" target="competition"
+          <CompetitionPhases :club-id="clubId" :key="activeCompetition.id" :owner-id="activeCompetition.id" target="competition"
             :can-manage="canManageGlobal" />
         </IonCardContent>
       </IonCard>
       <IonCard v-if="activeEdition?.competitionSeasonId">
         <IonCardHeader><IonCardTitle>{{ t('ui.competitionEditionPhases', { season: activeSeason?.label ?? '' }) }}</IonCardTitle></IonCardHeader>
         <IonCardContent>
-          <CompetitionPhases :key="activeEdition.competitionSeasonId" :owner-id="activeEdition.competitionSeasonId"
+          <CompetitionPhases :club-id="clubId" :key="activeEdition.competitionSeasonId" :owner-id="activeEdition.competitionSeasonId"
             target="edition" :can-manage="canManageGlobal" />
         </IonCardContent>
       </IonCard>

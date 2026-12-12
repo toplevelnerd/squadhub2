@@ -45,7 +45,7 @@ export function createFederationRepository(pool: Pick<Pool, 'query'>) {
     },
     async rosterRules(teamId: string, seasonId: string) {
       const result = await pool.query<FederationRow & {
-        age_code: string; max_age: number | null; age_override: number | null;
+        age_code: string; max_age: number | null; age_override: number | null; full_version: boolean;
         start_year: number; end_year: number;
       }>(`
         WITH context AS (
@@ -65,7 +65,7 @@ export function createFederationRepository(pool: Pick<Pool, 'query'>) {
               AND (m.valid_to IS NULL OR m.valid_to > x.starts_on)
         )
         SELECT f.id, f.code, f.name, f.age_cutoff_month, f.age_cutoff_day, f.age_cutoff_year_basis,
-          x.age_code, x.max_age, r.max_age_override AS age_override,
+          x.age_code, x.max_age, r.max_age_override AS age_override, r.active_override IS NOT NULL AS full_version,
           EXTRACT(YEAR FROM x.starts_on)::int AS start_year,
           EXTRACT(YEAR FROM x.ends_on - 1)::int AS end_year
         FROM context x JOIN federations f ON f.sport_type_id=x.sport_type_id
@@ -78,7 +78,7 @@ export function createFederationRepository(pool: Pick<Pool, 'query'>) {
         ORDER BY f.name, f.id
       `, [teamId, seasonId]);
       return result.rows.map((row) => {
-        const maxAge = row.age_override ?? underAgeFromCode(row.age_code) ?? row.max_age;
+        const maxAge = row.full_version ? row.age_override : row.age_override ?? underAgeFromCode(row.age_code) ?? row.max_age;
         const year = row.age_cutoff_year_basis === 'season_end' ? row.end_year : row.start_year;
         return {
           id: row.id, name: row.name,

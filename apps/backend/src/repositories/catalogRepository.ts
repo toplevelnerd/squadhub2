@@ -99,7 +99,7 @@ const TEAM_QUERY = `
     tb.secondary_color_mode, tb.secondary_color AS team_secondary_color
   FROM teams t
   JOIN clubs c ON c.id = t.club_id
-  JOIN age_groups a ON a.id = t.age_group_id
+  CROSS JOIN LATERAL effective_age_group(t.age_group_id,CURRENT_DATE) a
   LEFT JOIN federations f ON f.id=a.federation_id
   LEFT JOIN club_branding cb ON cb.club_id = c.id
   LEFT JOIN team_branding_overrides tb ON tb.team_id = t.id

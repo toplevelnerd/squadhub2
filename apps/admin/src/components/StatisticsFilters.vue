@@ -6,7 +6,7 @@ import { useI18n } from 'vue-i18n';
 import { gamesApi, type StatisticsEdition } from '../services/gamesApi.js';
 import { competitionPhaseKinds, type CompetitionPhase, type StatisticsScope } from '../services/statisticsScope.js';
 
-const props = defineProps<{ seasonId: string; sportCode: string; seasonLabel?: string; teamEditions?: StatisticsEdition[] }>();
+const props = defineProps<{ seasonId: string; sportCode: string; clubId?: string; seasonLabel?: string; teamEditions?: StatisticsEdition[] }>();
 const scope = defineModel<StatisticsScope>({ required: true });
 const { t } = useI18n({ useScope: 'global' });
 const open = ref(false);
@@ -42,7 +42,7 @@ const summary = computed(() => [
   matchOptions.value.find((option) => option.value === matchSelection.value)?.label,
 ].filter(Boolean).join(' · '));
 
-watch(() => [props.seasonId, props.sportCode, props.teamEditions !== undefined] as const,
+watch(() => [props.seasonId, props.sportCode, props.teamEditions !== undefined, props.clubId] as const,
   async ([seasonId, sportCode, teamScoped], _old, onCleanup) => {
     let current = true;
     onCleanup(() => { current = false; });
@@ -50,7 +50,7 @@ watch(() => [props.seasonId, props.sportCode, props.teamEditions !== undefined] 
     editionError.value = false;
     if (!seasonId || teamScoped) return;
     try {
-      const { items } = await gamesApi.listCompetitions(seasonId);
+      const { items } = await gamesApi.listCompetitions(seasonId, props.clubId);
       if (current) catalogEditions.value = items.flatMap((item) =>
         item.competitionSeasonId && item.sportCode === sportCode
           ? [{ id: item.competitionSeasonId, name: item.editionName ?? item.name, kind: item.kind, phases: [] }]
@@ -60,7 +60,7 @@ watch(() => [props.seasonId, props.sportCode, props.teamEditions !== undefined] 
     }
   }, { immediate: true });
 
-watch(() => [scope.value.competitionSeasonId, props.teamEditions !== undefined] as const,
+watch(() => [scope.value.competitionSeasonId, props.teamEditions !== undefined, props.clubId] as const,
   async ([id, teamScoped], _old, onCleanup) => {
     let current = true;
     onCleanup(() => { current = false; });
@@ -68,7 +68,7 @@ watch(() => [scope.value.competitionSeasonId, props.teamEditions !== undefined] 
     phaseError.value = false;
     if (!id || teamScoped) return;
     try {
-      const { items } = await gamesApi.listCompetitionPhases(id);
+      const { items } = await gamesApi.listCompetitionPhases(id, 'edition', props.clubId);
       if (current) catalogPhases.value = items;
     } catch {
       if (current) phaseError.value = true;

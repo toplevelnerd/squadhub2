@@ -56,7 +56,7 @@ watch(() => [props.playerId, props.clubId, seasonId.value, statisticsScope.value
         </IonSelectOption>
       </IonSelect>
     </IonItem>
-    <StatisticsFilters v-model="statisticsScope" :season-id="seasonId" :sport-code="sportCode" />
+    <StatisticsFilters :club-id="clubId" v-model="statisticsScope" :season-id="seasonId" :sport-code="sportCode" />
     <IonSpinner v-if="loading" />
     <p v-if="error" class="notice danger" role="alert">{{ error }}</p>
     <template v-if="statistics">

@@ -131,7 +131,7 @@ async function load() {
   try {
     const [s, c, g] = await Promise.all([
       gamesApi.listSeasons(props.sportCode),
-      gamesApi.listCompetitions(),
+      gamesApi.listCompetitions(undefined, props.clubId),
       gamesApi.listClubGames(props.clubId),
     ]);
     seasons.value = s.items;
@@ -177,7 +177,7 @@ watch(() => [draft.competitionSeasonId, editorOpen.value] as const, async ([id, 
   phaseLoadFailed.value = false;
   if (!id || !open) return;
   try {
-    const { items } = await gamesApi.listCompetitionPhases(id);
+    const { items } = await gamesApi.listCompetitionPhases(id, 'edition', props.clubId);
     if (current) gamePhases.value = items;
   } catch {
     if (current) phaseLoadFailed.value = true;

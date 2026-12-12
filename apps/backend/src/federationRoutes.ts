@@ -20,10 +20,13 @@ export function registerFederationRoutes(app: FastifyInstance, pool: Pool, auth:
   const systemAdmin = async (request: Parameters<typeof authenticateRequest>[1]) => {
     if (!(await authenticateRequest(auth, request)).systemAdmin) throw new AuthorizationError(403, 'ACCESS_DENIED');
   };
+  const listQuery = sport.extend({ clubId: z.uuid().optional() });
   app.get('/api/v1/admin/federations', mcpTool(
-    'list_federations', 'List federations and recurring roster age cutoff rules for a sport (system administrator).', { query: sport },
+    'list_federations', 'List federations and recurring roster age cutoff rules for a sport (system administrator).', { query: listQuery },
   ), async (request) => {
-    await systemAdmin(request);
+    const { clubId } = listQuery.parse(request.query);
+    if (clubId) await requireAction(await authenticateRequest(auth, request), 'club.read', { type: 'club', id: clubId }, auth.memberships);
+    else await systemAdmin(request);
     return { items: await repository.list(sport.parse(request.query).sportTypeId) };
   });
   app.post('/api/v1/admin/federations', mcpTool(

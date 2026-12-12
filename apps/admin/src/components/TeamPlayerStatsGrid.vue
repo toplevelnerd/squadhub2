@@ -13,11 +13,29 @@ const stats = ref<TeamPlayerStats | null>(null);
 const busy = ref(false);
 const failed = ref(false);
 const expandedWidth = ref(0);
+const scrollProgress = ref(0);
+// Use the first third of the gesture to shrink the name before fading it out.
+const shrink = computed(() => Math.min(1, scrollProgress.value * 3));
+const blend = computed(() => Math.max(0, (scrollProgress.value * 3 - 1) / 2));
+const columnStyle = computed(() => ({
+  '--name-size': (1 - shrink.value * 0.18) + 'em',
+  '--name-opacity': 1 - blend.value,
+  '--name-line': ((1 - blend.value) * 1.25) + 'em',
+  '--number-size': (0.82 + blend.value * 0.30) + 'em',
+  '--column-blend': blend.value,
+}));
 function onHorizontalScroll(event: Event) {
   const viewport = event.currentTarget as HTMLElement;
   // Preserve scroll range when the first column shrinks, including on narrow overflows.
-  if (viewport.scrollLeft <= 0) expandedWidth.value = 0;
-  else if (!expandedWidth.value) expandedWidth.value = viewport.scrollWidth;
+  const offset = Math.max(0, viewport.scrollLeft);
+  if (!offset) {
+    expandedWidth.value = 0;
+    scrollProgress.value = 0;
+    return;
+  }
+  if (!expandedWidth.value) expandedWidth.value = viewport.scrollWidth;
+  const distance = Math.min(120, Math.max(1, expandedWidth.value - viewport.clientWidth));
+  scrollProgress.value = Math.min(1, offset / distance);
 }
 const sortKey = ref('player');
 const ascending = ref(true);
@@ -54,6 +72,7 @@ watch(() => [props.teamId, props.seasonId, props.scope] as const, async ([team, 
   let current = true;
   onCleanup(() => { current = false; });
   expandedWidth.value = 0;
+  scrollProgress.value = 0;
   stats.value = null;
   busy.value = true;
   failed.value = false;
@@ -76,12 +95,12 @@ watch(() => [props.teamId, props.seasonId, props.scope] as const, async ([team, 
     <p v-else-if="failed" class="notice danger" role="alert">{{ t('ui.teamStatsFailed') }}</p>
     <template v-else-if="stats && roster.length">
       <p class="grid-hint">{{ t('ui.teamPlayerStatsHint') }}</p>
-      <div class="stats-scroll" :class="{ compact: expandedWidth > 0 }" @scroll.passive="onHorizontalScroll" role="region" :aria-label="t('ui.teamPlayerStatsTab')" tabindex="0">
+      <div class="stats-scroll" :style="columnStyle" :class="{ compact: scrollProgress === 1 }" @scroll.passive="onHorizontalScroll" role="region" :aria-label="t('ui.teamPlayerStatsTab')" tabindex="0">
         <table :style="expandedWidth ? { minWidth: expandedWidth + 'px' } : undefined">
           <thead>
             <tr>
               <th scope="col" :aria-sort="direction('player')">
-                <button type="button" :aria-label="t('ui.player')" @click="sort('player')">{{ expandedWidth ? '#' : t('ui.player') }}
+                <button type="button" :aria-label="t('ui.player')" @click="sort('player')">{{ blend >= 0.5 ? '#' : t('ui.player') }}
                   <span v-if="direction('player')" aria-hidden="true">{{ ascending ? '↑' : '↓' }}</span>
                 </button>
               </th>
@@ -99,7 +118,7 @@ watch(() => [props.teamId, props.seasonId, props.scope] as const, async ([team, 
               <th scope="row">
                 <button type="button" :aria-label="[player.firstName, player.lastName, player.jerseyNumber != null ? '#' + player.jerseyNumber : ''].filter(Boolean).join(' ')" :aria-pressed="activePlayerId === player.playerId"
                   @click.stop="emit('select-player', player.playerId)">
-                  <span v-if="!expandedWidth">{{ player.firstName }} {{ player.lastName }}</span>
+                  <span v-if="scrollProgress < 1" class="player-name">{{ player.firstName }} {{ player.lastName }}</span>
                   <small>{{ player.jerseyNumber != null ? '#' + player.jerseyNumber : '—' }}</small>
                 </button>
               </th>
@@ -127,12 +146,15 @@ tbody tr.selected th { box-shadow: inset .2rem 0 var(--sh-turquoise); }
 tbody tr:last-child > * { border-bottom: 0; }
 tbody th, tbody td { background: var(--row-surface); }
 thead th { min-width: 6rem; background: var(--stats-wash); }
-th:first-child { position: sticky; inset-inline-start: 0; z-index: 1; min-width: min(10rem, 41vw);
-  max-width: 13rem; border-inline-end: 1px solid var(--sh-line); }
-.compact th:first-child { width: 3.5rem; min-width: 3.5rem; max-width: 3.5rem; padding-inline: .35rem; }
-.compact th:first-child button { text-align: center; white-space: nowrap; }
-.compact th small { margin: 0; font: inherit; }
+th:first-child { position: sticky; inset-inline-start: 0; z-index: 1; --wide: min(12rem, 41vw);
+  --column-width: calc(var(--wide) + (3.5rem - var(--wide)) * var(--column-blend));
+  padding-inline: calc(.65rem - .30rem * var(--column-blend)); width: var(--column-width); min-width: var(--column-width); max-width: var(--column-width); border-inline-end: 1px solid var(--sh-line); }
+tbody th button { position: relative; display: flex; flex-direction: column; justify-content: center; min-height: 2.5rem; }
+.player-name { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  font-size: var(--name-size); line-height: var(--name-line); opacity: var(--name-opacity); }
+.compact th:first-child button { text-align: center; }
 th button { width: 100%; background: transparent; color: inherit; font: inherit; text-align: start; padding: 0; }
 th button:focus-visible, .stats-scroll:focus-visible { outline: 2px solid var(--stats-accent); outline-offset: 2px; }
-th small { display: block; font-weight: normal; margin-top: .18rem; }
+th small { position: relative; left: calc(50% * var(--column-blend)); transform: translateX(calc(-50% * var(--column-blend))); align-self: flex-start; display: block; font-size: var(--number-size); font-weight: 600;
+  margin-top: calc(.18rem * var(--name-opacity)); white-space: nowrap; }
 </style>

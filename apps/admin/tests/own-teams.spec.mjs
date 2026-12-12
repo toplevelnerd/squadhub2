@@ -120,7 +120,7 @@ test('the team row opens its titled detail and team and club branding are edited
   await expect(navbarTitle).toHaveCount(0);
   const tabs = page.locator('.team-detail-tabs');
   await expect(tabs.getByText('Statistik', { exact: true })).toBeVisible();
-  await expect(tabs.locator('ion-segment-button').nth(1)).toHaveAttribute('value', 'games');
+  await expect(tabs.locator('ion-segment-button').nth(1)).toHaveText('Spiele');
   const teamGames = page.waitForRequest((request) => {
     const url = new URL(request.url());
     return url.pathname === '/api/v1/admin/games' && url.searchParams.get('teamId') === team.id;

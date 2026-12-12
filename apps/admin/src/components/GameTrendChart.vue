@@ -32,7 +32,7 @@ const options = computed<Options>(() => {
     animation: false,
     textStyle: { fontFamily: 'inherit' },
     grid: { left: 42, right: 18, top: 12, bottom: 28 + (showLegend ? 28 : 0) + (showZoom ? 32 : 0) },
-    tooltip: { trigger: 'axis', triggerOn: 'mousemove|click', confine: true,
+    tooltip: { trigger: 'axis', confine: true,
       valueFormatter: (value) => typeof value === 'number' ? numbers.format(value) : '—' },
     legend: { show: showLegend, bottom: 0, data: props.series.map((line) => line.name) },
     xAxis: { type: 'category', data: dates.map((_, index) => String(index)),

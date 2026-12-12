@@ -133,7 +133,7 @@ async function saveEditor() {
       <IonNote v-if="!club.active">{{ t('ui.opponentInactive') }}</IonNote>
       <div class="opponent-section-heading">
         <h3>{{ t('ui.teams') }}</h3>
-        <IonButton v-if="canManage && club.active" fill="clear" :aria-label="t('ui.opponentTeamAdd')"
+        <IonButton v-if="editClub && canManage && club.active" fill="clear" :disabled="busy" :aria-label="t('ui.opponentTeamAdd')"
           @click="emit('select-team', 'new')">
           <IonIcon :icon="addOutline" slot="icon-only" />
         </IonButton>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { IonChip, IonIcon, IonPopover, IonSpinner } from '@ionic/vue';
-import { informationCircleOutline, statsChartOutline, trendingUpOutline } from 'ionicons/icons';
+import { chevronBackOutline, chevronForwardOutline, statsChart, informationCircleOutline, statsChartOutline, trendingUpOutline } from 'ionicons/icons';
 import { computed, defineAsyncComponent, ref, useId, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { gamesApi, type TeamResultsSummary } from '../services/gamesApi.js';
@@ -23,13 +23,41 @@ const playerFailed = ref(false);
 const playerSeries = ref<NonNullable<TeamResultsSummary['playerSeries']>>([]);
 const playerMetric = ref<TeamResultsSummary['playerMetric']>();
 const playerName = computed(() => props.player ? props.player.firstName + ' ' + props.player.lastName : '');
+const differential = ref(false);
+const showDifference = computed(() => props.mode === 'dashboard' && differential.value);
+const canSwitch = computed(() => props.mode === 'dashboard' && Boolean(data.value?.series?.length));
+let swipeStart: { x: number; y: number } | null = null;
+function beginSwipe(event: TouchEvent) {
+  swipeStart = null;
+  if (!canSwitch.value || event.touches.length !== 1) return;
+  const touch = event.touches[0];
+  const target = event.target as Element;
+  if (target.closest('button')) return;
+  const chart = target.closest('.game-trend');
+  if (chart) {
+    // The legend and range slider handle their own gestures below the plot.
+    const controlsHeight = (showDifference.value ? 0 : 28) + (dates.value.length > 10 ? 32 : 0);
+    if (touch.clientY >= chart.getBoundingClientRect().bottom - controlsHeight) return;
+  }
+  swipeStart = { x: touch.clientX, y: touch.clientY };
+}
+function endSwipe(event: TouchEvent) {
+  if (!swipeStart) return;
+  const { x, y } = swipeStart;
+  swipeStart = null;
+  if (event.touches.length || !event.changedTouches.length) return;
+  const touch = event.changedTouches[0];
+  const dx = Math.abs(touch.clientX - x);
+  if (dx >= 45 && dx > Math.abs(touch.clientY - y) * 1.5) differential.value = !differential.value;
+}
 const chartTitle = computed(() => props.player
   ? (playerMetric.value === 'goals'
     ? t('ui.teamStatsPlayerGoals', { player: playerName.value })
     : playerMetric.value === 'points'
       ? t('ui.teamStatsPlayerChart', { player: playerName.value })
       : playerName.value)
-  : t(props.mode === 'players' ? 'ui.teamPlayerChartTitle' : 'ui.teamStatsTeamChart'));
+  : showDifference.value ? t('ui.teamStatsDifference') :
+    t(props.mode === 'players' ? 'ui.teamPlayerChartTitle' : 'ui.teamStatsTeamChart'));
 const hasResults = computed(() => (data.value?.scoring.overall.played ?? 0) > 0);
 const chartBusy = computed(() => busy.value || props.rosterBusy || playerBusy.value);
 const emptyMessage = computed(() => {
@@ -105,6 +133,10 @@ const sets = computed(() => {
     return [{ key: 'player', color: seriesColors.player, name: chartTitle.value, values: playerSeries.value.map((g) => g.value) }];
   }
   const games = data.value?.series ?? [];
+  if (showDifference.value) {
+    return [{ key: 'difference', color: seriesColors.for, name: chartTitle.value,
+      values: games.map(({ scored, conceded }) => scored === null || conceded === null ? null : scored - conceded) }];
+  }
   return [
     { key: 'for', color: seriesColors.for, name: t('ui.teamStatsChartScored'), values: games.map((g) => g.scored) },
     { key: 'against', color: seriesColors.against, name: t('ui.teamStatsChartConceded'), values: games.map((g) => g.conceded) },
@@ -117,10 +149,19 @@ const hasValues = computed(() => sets.value.some((line) => line.values.some((v) 
 <template>
   <section class="team-statistics" :class="{ 'team-statistics-split': mode === 'dashboard' && hasResults }">
     <div class="stats-panel stats-chart" :class="{ 'stats-panel-secondary': mode === 'players' }"
+      @touchstart.capture.passive="beginSwipe" @touchend.capture.passive="endSwipe" @touchcancel="swipeStart = null"
       :aria-busy="chartBusy" aria-live="polite">
       <div class="chart-heading">
-        <span class="chart-icon"><IonIcon :icon="trendingUpOutline" aria-hidden="true" /></span>
+        <span class="chart-icon"><IonIcon :icon="showDifference ? statsChart : trendingUpOutline" aria-hidden="true" /></span>
         <h4>{{ chartTitle }}</h4>
+        <div v-if="canSwitch" class="chart-navigation">
+          <button type="button" :aria-label="t('ui.previousChart')" @click="differential = !differential">
+            <IonIcon :icon="chevronBackOutline" aria-hidden="true" />
+          </button>
+          <button type="button" :aria-label="t('ui.nextChart')" @click="differential = !differential">
+            <IonIcon :icon="chevronForwardOutline" aria-hidden="true" />
+          </button>
+        </div>
       </div>
       <div v-if="chartBusy" class="chart-state">
         <IonSpinner name="crescent" />
@@ -132,7 +173,8 @@ const hasValues = computed(() => sets.value.some((line) => line.values.some((v) 
         <IonIcon :icon="statsChartOutline" aria-hidden="true" />
         <p>{{ t(emptyMessage) }}</p>
       </div>
-      <GameTrendChart v-else :key="dates.join(',')" :title="chartTitle" :dates="dates" :series="sets" />
+      <GameTrendChart v-else :key="(showDifference ? 'bars:' : 'lines:') + dates.join(',')" :title="chartTitle" :dates="dates" :series="sets"
+        :loss-color="showDifference ? seriesColors.against : undefined" />
     </div>
 
     <div v-if="mode === 'dashboard' && data && hasResults" class="stats-panel stats-panel-secondary team-kpis">
@@ -196,6 +238,11 @@ const hasValues = computed(() => sets.value.some((line) => line.values.some((v) 
 }
 .stats-chart { display: flex; flex-direction: column; min-block-size: clamp(14rem, 38svh, 24rem); }
 .chart-heading { display: flex; align-items: center; gap: .65rem; }
+.chart-navigation { display: flex; margin-inline-start: auto; }
+.chart-navigation button {
+  display: grid; place-items: center; width: 2.75rem; height: 2.75rem;
+  background: transparent; color: var(--sh-muted); font-size: 1.15rem; cursor: pointer;
+}
 .chart-heading h4 { margin: 0; font-size: 1rem; font-weight: 750; overflow-wrap: anywhere; }
 .chart-icon {
   display: grid;

@@ -33,9 +33,6 @@ onMounted(() => mobileViewport.addEventListener('change', syncViewport));
 onUnmounted(() => mobileViewport.removeEventListener('change', syncViewport));
 const swipeLegend = computed(() => mobile.value && Boolean(props.opponents) && props.series.length > 1);
 const selected = ref<Record<string, boolean>>({});
-function updateSelection(event: { selected: Record<string, boolean> }) {
-  selected.value = event.selected;
-}
 function toggleMetric(key: string) {
   chart.value?.dispatchAction({ type: 'legendToggleSelect', name: key });
 }
@@ -114,7 +111,7 @@ const options = computed<Options>(() => {
 </script>
 
 <template>
-  <VChart ref="chart" class="game-trend" @legendselectchanged="updateSelection" :option="options" :init-options="{ renderer: 'svg' }"
+  <VChart ref="chart" class="game-trend" @legendselectchanged="selected = $event.selected" :option="options" :init-options="{ renderer: 'svg' }"
     autoresize role="img" :aria-label="title" />
   <div v-if="swipeLegend" class="metric-legend" role="group" :aria-label="title">
     <button v-for="line in series" :key="line.key" type="button"

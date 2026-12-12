@@ -394,19 +394,11 @@ async function deleteGame() {
         <GameMatchup :game="game" />
       </IonCardHeader>
       <IonCardContent>
-        <p>{{ game.seasonLabel }}<template
-          v-if="game.phaseName"> · {{ game.phaseName }}</template></p>
+        <p v-if="game.phaseName">{{ game.phaseName }}</p>
         <IonChip>{{ statusLabels[game.status] }}</IonChip>
-        <strong v-if="game.homeScore !== null && game.awayScore !== null">
-          {{ game.homeScore }} : {{ game.awayScore }}
-        </strong>
         <p v-if="game.venue">{{ game.venue }}</p>
-        <IonButton v-if="canEdit" fill="outline" size="small" @click="emit('select-game', game.id, 'details')">{{ t('ui.edit') }}</IonButton>
-        <IonButton v-if="canEdit" fill="outline" size="small" @click="emit('select-game', game.id, 'result')">
-          {{ t('ui.gameResultSection') }}
-        </IonButton>
-        <IonButton v-if="canEdit && statTeams(game).length" fill="outline" size="small" @click="emit('select-game', game.id, 'statistics')">
-          {{ t('ui.gameStatisticsSection') }}
+        <IonButton v-if="canEdit" expand="block" fill="outline" @click="emit('select-game', game.id, 'details')">
+          {{ t('ui.open') }}
         </IonButton>
       </IonCardContent>
     </IonCard>

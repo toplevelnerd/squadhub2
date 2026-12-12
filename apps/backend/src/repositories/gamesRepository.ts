@@ -1,5 +1,5 @@
 import type { Pool, QueryResultRow } from 'pg';
-import { defaultResultFormat, type ResultFormat, type ResultRuling } from '../domain/scoreRules.js';
+import { defaultResultFormat, type PeriodScore, type ResultFormat, type ResultRuling } from '../domain/scoreRules.js';
 import { aggregateTeamResults, type CompletedGame } from '../domain/teamResults.js';
 import type { CompetitionPhaseInput, StatisticsScope } from '../statisticsQuery.js';
 import { STATISTICS_COMPETITION_JOINS, statisticsConditions } from './statisticsScope.js';
@@ -51,6 +51,7 @@ interface GameRow extends QueryResultRow {
   away_club_id: string | null;
   home_team_name: string;
   away_team_name: string;
+  periods?: PeriodScore[];
   opponent_logo: string | null;
   home_logo: string | null;
   away_logo: string | null;
@@ -84,8 +85,13 @@ const PRIVATE_OPPONENT_LOGO = [
   'WHERE ot.owner_club_id=g.organizer_club_id AND ot.id=coalesce(g.home_opponent_team_id, g.away_opponent_team_id))',
 ].join(' ');
 
-const gameQuery = (publishedOnly: boolean) => [
+const PERIOD_SCORES = `coalesce((SELECT jsonb_agg(jsonb_build_object(
+  'number', p.period_number, 'kind', p.period_kind, 'homeScore', p.home_score, 'awayScore', p.away_score
+) ORDER BY p.period_number) FROM game_period_scores p WHERE p.game_id=g.id), '[]'::jsonb) AS periods,`;
+
+const gameQuery = (publishedOnly: boolean, includePeriods = false) => [
   "SELECT g.id, g.competition_season_id, g.competition_phase_id, cp.name AS competition_phase_name, cs.season_id,",
+  includePeriods ? PERIOD_SCORES : '',
   "s.label AS season_label, c.id AS competition_id, c.name AS competition_name,",
   "sp.code AS sport_code, g.home_team_id, g.away_team_id, g.organizer_club_id,",
   "ht.club_id AS home_club_id, at.club_id AS away_club_id,",
@@ -120,6 +126,7 @@ const gameQuery = (publishedOnly: boolean) => [
 export function mapGame(row: GameRow, includePrivateOpponentIds = false) {
   return {
     id: row.id,
+    ...(row.periods && { periods: row.periods }),
     competitionSeasonId: row.competition_season_id,
     phaseId: row.competition_phase_id,
     phaseName: row.competition_phase_name,
@@ -313,7 +320,7 @@ export function createGamesRepository(pool: Pick<Pool, 'query'>) {
       const limit = args.push(filter.limit);
       const offset = args.push(filter.offset);
       const result = await pool.query<GameRow>(
-        gameQuery(publishedOnly) + ' WHERE ' + (where.join(' AND ') || 'TRUE') +
+        gameQuery(publishedOnly, !publishedOnly) + ' WHERE ' + (where.join(' AND ') || 'TRUE') +
         ' ORDER BY g.starts_at DESC, g.id LIMIT $' + limit + ' OFFSET $' + offset,
         args,
       );

@@ -79,7 +79,13 @@ describe('competition and game publication boundaries', () => {
         [otherEdition, homeTeamId, awayTeamId, homeId, '2026-11-01T15:00:00Z',
           futureEdition, '2027-11-01T15:00:00Z'])).rows.map(({ id }) => id);
       const scope = { clubId: homeId, organizerClubId: homeId, competitionId: compId, seasonId, limit: 1, offset: 0 };
-      expect((await reader.listGames(scope, false)).map((game) => game.id)).toEqual([fixtureResult.rows[0].id]);
+      await client.query(
+        "INSERT INTO game_period_scores(game_id,period_number,period_kind,home_score,away_score) VALUES " +
+        "($1,2,'regular',21,20),($1,1,'regular',18,0)", [fixtureResult.rows[0].id]);
+      expect(await reader.listGames(scope, false)).toMatchObject([{ id: fixtureResult.rows[0].id, periods: [
+        { number: 1, kind: 'regular', homeScore: 18, awayScore: 0 },
+        { number: 2, kind: 'regular', homeScore: 21, awayScore: 20 },
+      ] }]);
       expect((await reader.listGames({ ...scope, competitionId: otherCompetitionId }, false)).map((game) => game.id))
         .toEqual([otherFixtures[0]]);
       expect((await reader.listGames({ ...scope, seasonId: nextSeasonId }, false)).map((game) => game.id))

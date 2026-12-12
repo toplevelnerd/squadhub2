@@ -24,7 +24,7 @@ test('the team row opens its titled detail and team and club branding are edited
   const game = {
     id: 'game', seasonId: 'season', seasonLabel: '2026/27', competitionSeasonId: 'edition',
     competitionName: 'Jugendliga', startsAt: '2026-12-10T18:00:00Z', status: 'completed', resultFormat: { mode: 'sum', unit: 'quarter', regularCount: 4 },
-    homeTeam: { id: 'team', clubId: 'club', name: 'Dornbirn Lions' },
+    homeTeam: { id: 'team', clubId: 'club', name: 'Dornbirn Lions', logoUrl: clubLogo },
     awayTeam: { id: 'visitor', clubId: null, name: 'Feldkirch' },
     homeScore: 80, awayScore: 72, periods: [],
   };
@@ -128,7 +128,14 @@ test('the team row opens its titled detail and team and club branding are edited
   await tabs.locator('ion-segment-button').filter({ hasText: 'Spiele' }).first().click();
   await teamGames;
   const panel = page.locator('.team-tab-panel');
-  await expect(panel.getByText('Dornbirn Lions – Feldkirch')).toBeVisible();
+  const matchup = panel.locator('header.matchup');
+  await expect(matchup.getByText('Jugendliga', { exact: true })).toBeVisible();
+  const sides = matchup.locator('.team');
+  await expect(sides.first().getByText('Dornbirn Lions', { exact: true })).toBeVisible();
+  await expect(sides.first().locator('img')).toHaveAttribute('src', clubLogo);
+  await expect(sides.last().getByText('Feldkirch', { exact: true })).toBeVisible();
+  await expect(sides.last().locator('.club-mark')).toHaveText('FE');
+  await expect(matchup.locator('time')).toHaveAttribute('datetime', game.startsAt);
   await panel.evaluate((element) => {
     const touch = (x) => new Touch({ identifier: 1, target: element, clientX: x, clientY: 180 });
     element.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, touches: [touch(60)] }));

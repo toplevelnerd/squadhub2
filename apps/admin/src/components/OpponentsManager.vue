@@ -8,6 +8,7 @@ import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { AgeGroup } from '../services/catalogApi.js';
 import { opponentsApi, type OpponentClub } from '../services/opponentsApi.js';
+import ClubListLogo from './ClubListLogo.vue';
 import DetailHeader from './DetailHeader.vue';
 import ImageCropField from './ImageCropField.vue';
 
@@ -152,7 +153,7 @@ async function saveEditor() {
       <p v-if="!items.length" class="empty">{{ t('ui.noOpponents') }}</p>
       <IonList v-else class="records-list">
         <IonItem v-for="item in items" :key="item.id" button :detail="true" @click="emit('select-opponent', item.id)">
-          <img v-if="item.logoUrl" slot="start" class="opponent-list-logo" :src="item.logoUrl" alt="" />
+          <ClubListLogo slot="start" :name="item.name" :logo-url="item.logoUrl" />
           <IonLabel>{{ item.name }}</IonLabel>
           <IonNote v-if="!item.active" slot="end">{{ t('ui.opponentInactive') }}</IonNote>
         </IonItem>

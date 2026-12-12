@@ -105,7 +105,7 @@ describe('secured catalog maintenance', () => {
     });
     clubId = club.id;
     await expect(authCatalog(pool).listClubRoles(admin)).resolves.toEqual([
-      { clubId, clubName: 'Pirates Test', role: 'manager' },
+      { clubId, clubName: 'Pirates Test', logoUrl: null, role: 'manager' },
     ]);
     const assignment = await pool.query(
       `SELECT after_value FROM domain_audit_events
@@ -262,7 +262,7 @@ describe('secured catalog maintenance', () => {
         const headers = { authorization: 'Bearer manager' };
         const me = () => app.inject({ url: '/api/v1/me', headers });
         expect((await me()).json().clubRoles).toEqual([
-          { clubId, clubName: 'Pirates 2026', role: 'manager' },
+          { clubId, clubName: 'Pirates 2026', logoUrl: body.logoUrl, role: 'manager' },
         ]);
         expect((await app.inject({ url: `${url}/teams`, headers })).json().items)
           .toMatchObject([{ id: teamId }]);
@@ -273,8 +273,8 @@ describe('secured catalog maintenance', () => {
           [otherClub.id, manager.id],
         );
         expect((await me()).json().clubRoles).toEqual([
-          { clubId, clubName: 'Pirates 2026', role: 'manager' },
-          { clubId: otherClub.id, clubName: 'Second Club', role: 'editor' },
+          { clubId, clubName: 'Pirates 2026', logoUrl: body.logoUrl, role: 'manager' },
+          { clubId: otherClub.id, clubName: 'Second Club', logoUrl: null, role: 'editor' },
         ]);
         expect((await app.inject({ url: `/api/v1/admin/clubs/${otherClub.id}`, headers })).statusCode)
           .toBe(200);

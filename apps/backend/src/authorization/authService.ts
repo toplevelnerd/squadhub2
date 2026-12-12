@@ -14,7 +14,7 @@ export function authenticateRequest(auth: AdminAuthentication, request: BrowserR
 
 export interface AdminAuthentication {
   authenticate(authorization: string | undefined, request?: BrowserRequest): Promise<Actor>;
-  listClubRoles(actor: Actor): Promise<{ clubId: string; clubName: string; role: 'manager' | 'editor' }[]>;
+  listClubRoles(actor: Actor): Promise<{ clubId: string; clubName: string; logoUrl: string | null; role: 'manager' | 'editor' }[]>;
   memberships: MembershipLookup;
 }
 
@@ -56,14 +56,15 @@ export function createAdminAuthentication(
       return { id: user.id, systemAdmin: user.system_admin };
     },
     async listClubRoles(actor) {
-      const result = await pool.query<{ club_id: string; club_name: string; role: 'manager' | 'editor' }>(
-        `SELECT m.club_id, c.name AS club_name, m.role
+      const result = await pool.query<{ club_id: string; club_name: string; logo_url: string | null; role: 'manager' | 'editor' }>(
+        `SELECT m.club_id, c.name AS club_name, b.logo_url, m.role
          FROM club_staff_memberships m JOIN clubs c ON c.id = m.club_id
+         LEFT JOIN club_branding b ON b.club_id = c.id
          WHERE m.user_id = $1 AND m.is_active
          ORDER BY c.name, c.id`,
         [actor.id],
       );
-      return result.rows.map((row) => ({ clubId: row.club_id, clubName: row.club_name, role: row.role }));
+      return result.rows.map((row) => ({ clubId: row.club_id, clubName: row.club_name, logoUrl: row.logo_url, role: row.role }));
     },
     memberships: {
       async getMembership(userId, clubId) {

@@ -305,6 +305,7 @@
     "homeScore": "Home score",
     "awayScore": "Away score",
     "overtime": "Overtime",
+    "quarterHeader": "Quarter",
     "period_quarter": "Quarter",
     "period_half": "Half",
     "period_third": "Third",

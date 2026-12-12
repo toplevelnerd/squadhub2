@@ -1,4 +1,5 @@
 import type { Pool } from 'pg';
+import { playerAgeClass, type SeasonAgeClass } from '../domain/ageCutoff.js';
 import { resolveTeamPresentation } from '../domain/teamPresentation.js';
 
 export interface PlayerPublic {
@@ -75,7 +76,34 @@ export function createPlayersRepository(pool: Pick<Pool, 'query'>) {
         'ORDER BY lower(p.last_name), lower(p.first_name), p.id LIMIT $2 OFFSET $3',
         [homeClubId, limit, offset],
       );
-      return result.rows.map(privateDto);
+      if (!result.rows.length) return [];
+      const rules = await pool.query<SeasonAgeClass>(`
+        WITH season AS (
+          SELECT s.* FROM seasons s JOIN clubs c ON c.sport_type_id=s.sport_type_id
+          WHERE c.id=$1 AND (CURRENT_TIMESTAMP AT TIME ZONE s.timezone)::date >= s.starts_on
+            AND (CURRENT_TIMESTAMP AT TIME ZONE s.timezone)::date < s.ends_on
+          ORDER BY s.starts_on DESC,s.id LIMIT 1
+        ), club_feds AS (
+          SELECT m.federation_id AS id FROM club_federation_memberships m, season s
+          WHERE m.club_id=$1 AND daterange(m.valid_from,m.valid_to,'[)') && daterange(s.starts_on,s.ends_on,'[)')
+          UNION SELECT a.federation_id FROM teams t JOIN age_groups a ON a.id=t.age_group_id
+          WHERE t.club_id=$1 AND t.is_active AND a.federation_id IS NOT NULL
+        ), sport_feds AS (
+          SELECT f.*, count(*) OVER () AS total FROM federations f JOIN season s ON s.sport_type_id=f.sport_type_id
+        )
+        SELECT f.id AS "federationId", g.code,g.label,g.min_age AS "minAge",g.max_age AS "maxAge",
+          r.max_age_override AS "ageOverride",r.active_override IS NOT NULL AS "fullVersion",
+          extract(year from CASE WHEN f.age_cutoff_year_basis='season_end' THEN s.ends_on-1 ELSE s.starts_on END)::int AS year,
+          f.age_cutoff_month AS month,f.age_cutoff_day AS day
+        FROM season s JOIN sport_feds f ON f.sport_type_id=s.sport_type_id
+        JOIN age_groups a ON a.federation_id=f.id
+        CROSS JOIN LATERAL effective_age_group(a.id,s.starts_on) g
+        LEFT JOIN federation_age_group_rules r ON r.age_group_id=a.id AND r.federation_id=f.id
+          AND daterange(r.valid_from,r.valid_to,'[)') @> s.starts_on
+        WHERE g.is_active AND f.age_cutoff_month IS NOT NULL AND
+          (f.id IN (SELECT id FROM club_feds) OR (f.total=1 AND NOT EXISTS (SELECT 1 FROM club_feds)))
+      `, [homeClubId]);
+      return result.rows.map(row => ({ ...privateDto(row), ageClass: playerAgeClass(row.birth_date, rules.rows) }));
     },
     async getPrivate(id: string) {
       const result = await pool.query<PlayerRow>(

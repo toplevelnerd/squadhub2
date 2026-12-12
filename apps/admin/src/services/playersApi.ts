@@ -16,6 +16,7 @@ export interface Player {
   phone: string | null;
   published: boolean;
 }
+export interface PlayerListEntry extends Player { ageClass: string | null }
 export type PlayerDraft = Omit<Player, 'id' | 'homeClubId'>;
 export interface RosterEntry {
   playerId: string;
@@ -78,7 +79,7 @@ export interface TransferRequest {
 const enc = encodeURIComponent;
 
 const list = (clubId: string, offset = 0) =>
-  request<Page<Player>>('/api/v1/admin/clubs/' + enc(clubId) + '/players?limit=100&offset=' + offset);
+  request<Page<PlayerListEntry>>('/api/v1/admin/clubs/' + enc(clubId) + '/players?limit=100&offset=' + offset);
 
 export const playersApi = {
   list,
